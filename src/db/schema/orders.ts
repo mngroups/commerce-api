@@ -1,0 +1,124 @@
+import { ORDER_STATUSES } from "@mono/commerce";
+import { sql } from "drizzle-orm";
+import {
+  char,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+import { buyers } from "./buyers.js";
+import { salesChannels } from "./channels.js";
+import { createdAt, inList, money, shopId, updatedAt } from "./columns.js";
+
+export const PAYMENT_METHODS = ["manual_transfer", "marketplace"] as const;
+export const STATUS_SOURCES = ["seller", "buyer", "system", "channel"] as const;
+export type StatusSource = (typeof STATUS_SOURCES)[number];
+
+export type BuyerSnapshot = { email?: string; name?: string; phone?: string };
+export type OrderAddress = Record<string, string>;
+
+/** Groups the per-shop orders of one buyer checkout (one payment under model B). */
+export const checkouts = pgTable("checkouts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  buyerId: uuid("buyer_id").references(() => buyers.id),
+  email: varchar("email", { length: 254 }).notNull(),
+  total: money("total").notNull(),
+  createdAt: createdAt(),
+});
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: shopId(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => salesChannels.id),
+    externalOrderId: varchar("external_order_id", { length: 120 }),
+    checkoutId: uuid("checkout_id").references(() => checkouts.id),
+    /** Null for marketplace orders: their buyers are not the shop's own customers. */
+    buyerId: uuid("buyer_id").references(() => buyers.id),
+    buyerSnapshot: jsonb("buyer_snapshot").$type<BuyerSnapshot>().notNull(),
+    number: varchar("number", { length: 20 }).notNull(),
+    status: text("status", { enum: ORDER_STATUSES }).notNull(),
+    statusTokenHash: char("status_token_hash", { length: 64 }).notNull().unique(),
+    subtotal: money("subtotal").notNull(),
+    discountAmount: money("discount_amount").notNull().default(0),
+    voucherCode: varchar("voucher_code", { length: 32 }),
+    shippingCost: money("shipping_cost").notNull().default(0),
+    taxAmount: money("tax_amount").notNull().default(0),
+    total: money("total").notNull(),
+    paymentMethod: text("payment_method", { enum: PAYMENT_METHODS })
+      .notNull()
+      .default("manual_transfer"),
+    paymentExpiresAt: timestamp("payment_expires_at", { withTimezone: true }),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    address: jsonb("address").$type<OrderAddress>().notNull(),
+    courier: varchar("courier", { length: 60 }).notNull(),
+    service: varchar("service", { length: 60 }).notNull(),
+    trackingNumber: varchar("tracking_number", { length: 64 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("orders_shop_number").on(t.shopId, t.number),
+    unique("orders_channel_external").on(t.channelId, t.externalOrderId),
+    check("orders_status_check", sql.raw(`status in (${inList(ORDER_STATUSES)})`)),
+    check("orders_payment_method_check", sql.raw(`payment_method in (${inList(PAYMENT_METHODS)})`)),
+    index("orders_shop_created_idx").on(t.shopId, t.createdAt.desc()),
+    index("orders_pending_idx").on(t.status, t.paymentExpiresAt),
+  ]
+);
+
+export const orderLines = pgTable(
+  "order_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    shopId: shopId(),
+    variantId: uuid("variant_id").notNull(),
+    productName: varchar("product_name", { length: 200 }).notNull(),
+    variantLabel: varchar("variant_label", { length: 200 }).notNull(),
+    sku: varchar("sku", { length: 64 }).notNull(),
+    unitPrice: money("unit_price").notNull(),
+    qty: integer("qty").notNull(),
+    weightGrams: integer("weight_grams").notNull(),
+    lineTotal: money("line_total").notNull(),
+  },
+  (t) => [index("order_lines_order_idx").on(t.orderId)]
+);
+
+export const orderStatusHistory = pgTable(
+  "order_status_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: shopId(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    fromStatus: text("from_status", { enum: ORDER_STATUSES }),
+    toStatus: text("to_status", { enum: ORDER_STATUSES }).notNull(),
+    source: text("source", { enum: STATUS_SOURCES }).notNull(),
+    actor: text("actor").notNull(),
+    note: text("note").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("order_status_history_source_check", sql.raw(`source in (${inList(STATUS_SOURCES)})`)),
+    index("order_status_history_order_idx").on(t.orderId, t.createdAt),
+  ]
+);
+
+export type CheckoutRow = typeof checkouts.$inferSelect;
+export type OrderRow = typeof orders.$inferSelect;
+export type OrderLineRow = typeof orderLines.$inferSelect;
+export type OrderStatusHistoryRow = typeof orderStatusHistory.$inferSelect;
