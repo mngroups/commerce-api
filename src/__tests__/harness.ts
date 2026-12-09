@@ -1,6 +1,6 @@
 import type { DevIssuer } from "@mono/server-kit/dev";
 import type { FastifyInstance } from "fastify";
-import { buildApp } from "../app.js";
+import { type BuildAppOptions, buildApp } from "../app.js";
 import type { Notification } from "../ports/notifications.js";
 import { createTestDb } from "./db.js";
 import { bearer, startTestIssuer, testEnv, tokenFor } from "./helpers.js";
@@ -20,7 +20,10 @@ export type Harness = {
  * Registers per-file hooks: one dev issuer per file, a fresh migrated DB + app per test.
  * Read the harness inside tests (`h().app`), never at module load.
  */
-export function setupApp(envOverrides: Record<string, string> = {}): () => Harness {
+export function setupApp(
+  envOverrides: Record<string, string> = {},
+  appOptions: Partial<Omit<BuildAppOptions, "env" | "db">> = {}
+): () => Harness {
   let issuer: DevIssuer;
   let current: Harness & { close(): Promise<void> };
   beforeAll(async () => {
@@ -34,6 +37,7 @@ export function setupApp(envOverrides: Record<string, string> = {}): () => Harne
       env: testEnv(issuer.issuer(), envOverrides),
       db: t.db,
       notifier: { send: async (m) => void mails.push(m) },
+      ...appOptions,
     });
     current = {
       app,

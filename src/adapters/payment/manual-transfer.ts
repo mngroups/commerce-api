@@ -22,7 +22,7 @@ export function createManualTransferProvider(): PaymentProvider {
       if (payable.kind !== "order") throw new AppError(422, MESSAGES_PAYMENT.checkoutPayable);
       return {
         instructions: transferInstructions(shop.bankTransfer, amount),
-        externalRef: payable.number,
+        externalRef: payable.id,
       };
     },
     async parseWebhook() {

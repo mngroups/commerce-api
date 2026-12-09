@@ -26,6 +26,8 @@ import { attachmentRoutes } from "./features/attachments/routes.js";
 import { catalogRoutes } from "./features/catalog/routes.js";
 import { createCatalogService } from "./features/catalog/service.js";
 import { cronRoutes } from "./features/cron/routes.js";
+import { sellerOrderRoutes } from "./features/seller-orders/routes.js";
+import { createSellerOrdersService } from "./features/seller-orders/service.js";
 import { createShopsRepository } from "./features/shops/repository.js";
 import { shopRoutes } from "./features/shops/routes.js";
 import { createShopsService } from "./features/shops/service.js";
@@ -35,6 +37,7 @@ import { voucherRoutes } from "./features/vouchers/routes.js";
 import { createVouchersService } from "./features/vouchers/service.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
 import type { NotificationSender } from "./ports/notifications.js";
+import type { PaymentProvider } from "./ports/payment.js";
 import { storeScope } from "./store/scope.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
@@ -51,6 +54,8 @@ export type BuildAppOptions = {
   presigner?: Presigner;
   /** Defaults to SMTP from env, or a console logger when SMTP_URL is unset. */
   notifier?: NotificationSender;
+  /** Extra payment gateways by webhook name (project 2); tests inject a fake. */
+  paymentProviders?: Record<string, PaymentProvider>;
   /** Outbound HTTP for jobs (storefront revalidation); tests inject a fake. */
   fetch?: typeof fetch;
 };
@@ -158,10 +163,18 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(catalogRoutes, { service: createCatalogService(opts.db) });
   await app.register(stockRoutes, { service: createStockService(opts.db) });
 
+  await app.register(sellerOrderRoutes, { service: createSellerOrdersService(opts.db) });
+
   const vouchers = createVouchersService(opts.db);
   await app.register(voucherRoutes, { service: vouchers });
 
-  await app.register(storeScope, { prefix: "/store/v1", db: opts.db, env, vouchers });
+  await app.register(storeScope, {
+    prefix: "/store/v1",
+    db: opts.db,
+    env,
+    vouchers,
+    paymentProviders: opts.paymentProviders,
+  });
 
   await app.register(cronRoutes, {
     secret: env.CRON_SECRET,

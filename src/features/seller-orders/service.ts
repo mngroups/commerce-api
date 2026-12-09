@@ -1,0 +1,211 @@
+import { AppError } from "@mono/server-kit";
+import type { ShopCaller } from "../../auth-context.js";
+import type { Db } from "../../db/client.js";
+import type { OrderRow, SalesChannelRow } from "../../db/schema/index.js";
+import { withShop } from "../../db/with-shop.js";
+import { newToken } from "../../lib/tokens.js";
+import { confirmPaid } from "../orders/confirm.js";
+import { postLedger } from "../orders/ledger.js";
+import { ordersRepository } from "../orders/repository.js";
+import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
+import { recordMovement, releaseReservation } from "../stock/service.js";
+import { sellerOrdersRepository as repo } from "./repository.js";
+import type { CancelBody, OrderDetail, OrderListItem, OrderListQuery, ShipBody } from "./schema.js";
+
+function toItem(order: OrderRow, channel: SalesChannelRow): OrderListItem {
+  return {
+    id: order.id,
+    number: order.number,
+    status: order.status,
+    channel: { id: channel.id, type: channel.type, name: channel.name },
+    buyer_name: order.address.recipient ?? order.buyerSnapshot.name ?? "",
+    total: order.total,
+    created_at: order.createdAt.toISOString(),
+  };
+}
+
+export function createSellerOrdersService(db: Db) {
+  const scoped = <T>(caller: ShopCaller, fn: (tx: Db) => Promise<T>) =>
+    withShop(db, caller.shopId, fn);
+
+  async function locked(tx: Db, id: string): Promise<OrderRow> {
+    const order = await ordersRepository.lock(tx, id);
+    if (!order) throw new AppError(404, MESSAGES_ORDERS.notFound);
+    return order;
+  }
+
+  async function detail(tx: Db, id: string): Promise<OrderDetail> {
+    const found = await repo.find(tx, id);
+    if (!found) throw new AppError(404, MESSAGES_ORDERS.notFound);
+    const { order, channel } = found;
+    const [lines, history, ledger] = await Promise.all([
+      ordersRepository.linesOf(tx, [id]),
+      repo.history(tx, id),
+      repo.ledger(tx, id),
+    ]);
+    return {
+      ...toItem(order, channel),
+      external_order_id: order.externalOrderId,
+      buyer: {
+        email: order.buyerSnapshot.email ?? null,
+        name: order.buyerSnapshot.name ?? null,
+        phone: order.buyerSnapshot.phone ?? null,
+      },
+      address: order.address,
+      subtotal: order.subtotal,
+      discount_amount: order.discountAmount,
+      voucher_code: order.voucherCode,
+      shipping_cost: order.shippingCost,
+      tax_amount: order.taxAmount,
+      payment: {
+        method: order.paymentMethod,
+        expires_at: order.paymentExpiresAt?.toISOString() ?? null,
+        paid_at: order.paidAt?.toISOString() ?? null,
+      },
+      shipment: {
+        courier: order.courier,
+        service: order.service,
+        tracking_number: order.trackingNumber,
+      },
+      lines: lines.map((l) => ({
+        variant_id: l.variantId,
+        product_name: l.productName,
+        variant_label: l.variantLabel,
+        sku: l.sku,
+        unit_price: l.unitPrice,
+        qty: l.qty,
+        line_total: l.lineTotal,
+      })),
+      history: history.map((e) => ({
+        from_status: e.fromStatus,
+        to_status: e.toStatus,
+        source: e.source,
+        actor: e.actor,
+        note: e.note,
+        created_at: e.createdAt.toISOString(),
+      })),
+      ledger: ledger.map((e) => ({
+        type: e.type,
+        amount: e.amount,
+        occurred_at: e.occurredAt.toISOString(),
+      })),
+    };
+  }
+
+  return {
+    list(caller: ShopCaller, q: OrderListQuery) {
+      return scoped(caller, async (tx) => {
+        const { rows, total } = await repo.list(tx, {
+          offset: (q.page - 1) * q.page_size,
+          limit: q.page_size,
+          status: q.status,
+          channelId: q.channel_id,
+          search: q.search,
+        });
+        return { items: rows.map((r) => toItem(r.order, r.channel)), total };
+      });
+    },
+
+    get(caller: ShopCaller, id: string): Promise<OrderDetail> {
+      return scoped(caller, (tx) => detail(tx, id));
+    },
+
+    /** Idempotent (Review Focus 3): a second confirm changes nothing. */
+    confirmPayment(caller: ShopCaller, id: string): Promise<OrderDetail> {
+      return scoped(caller, async (tx) => {
+        await confirmPaid(tx, id, { source: "seller", actor: caller.userName, now: new Date() });
+        return detail(tx, id);
+      });
+    },
+
+    ship(caller: ShopCaller, id: string, body: ShipBody): Promise<OrderDetail> {
+      return scoped(caller, async (tx) => {
+        const order = await locked(tx, id);
+        await transitionOrder(tx, {
+          order,
+          to: "shipped",
+          source: "seller",
+          actor: caller.userName,
+          patch: {
+            trackingNumber: body.tracking_number,
+            ...(body.courier ? { courier: body.courier } : {}),
+          },
+        });
+        return detail(tx, id);
+      });
+    },
+
+    complete(caller: ShopCaller, id: string): Promise<OrderDetail> {
+      return scoped(caller, async (tx) => {
+        await transitionOrder(tx, {
+          order: await locked(tx, id),
+          to: "completed",
+          source: "seller",
+          actor: caller.userName,
+        });
+        return detail(tx, id);
+      });
+    },
+
+    /**
+     * Unpaid: the reservation is released. Paid/processing: the sold units come back with a
+     * `return` movement; `refunded` posts the money going back.
+     */
+    cancel(caller: ShopCaller, id: string, body: CancelBody): Promise<OrderDetail> {
+      return scoped(caller, async (tx) => {
+        const order = await locked(tx, id);
+        const wasSold = order.status === "paid" || order.status === "processing";
+        await transitionOrder(tx, {
+          order,
+          to: "cancelled",
+          source: "seller",
+          actor: caller.userName,
+          note: body.reason,
+        });
+        if (!wasSold) {
+          await releaseReservation(tx, id, caller.userName);
+        } else {
+          for (const line of await ordersRepository.linesOf(tx, [id])) {
+            if (!(await repo.tracked(tx, line.variantId))) continue;
+            await recordMovement(tx, {
+              shopId: order.shopId,
+              variantId: line.variantId,
+              type: "return",
+              qty: line.qty,
+              channelId: order.channelId,
+              refType: "order",
+              refId: id,
+              actor: caller.userName,
+              note: body.reason,
+            });
+          }
+          if (body.refunded) {
+            await postLedger(tx, [
+              {
+                shopId: order.shopId,
+                orderId: id,
+                channelId: order.channelId,
+                type: "refund",
+                amount: -order.total,
+                externalRef: order.number,
+              },
+            ]);
+          }
+        }
+        return detail(tx, id);
+      });
+    },
+
+    /** A new link for the buyer's status page; the old one stops working. */
+    rotateStatusToken(caller: ShopCaller, id: string): Promise<{ status_token: string }> {
+      return scoped(caller, async (tx) => {
+        await locked(tx, id);
+        const { token, hash } = newToken();
+        await repo.setStatusTokenHash(tx, id, hash);
+        return { status_token: token };
+      });
+    },
+  };
+}
+
+export type SellerOrdersService = ReturnType<typeof createSellerOrdersService>;

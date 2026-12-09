@@ -9,10 +9,12 @@ import { cartRoutes } from "../features/cart/routes.js";
 import { createCartService } from "../features/cart/service.js";
 import { checkoutRoutes } from "../features/checkout/routes.js";
 import { createCheckoutService } from "../features/checkout/service.js";
+import { paymentRoutes } from "../features/payments/routes.js";
 import { storeCatalogRoutes } from "../features/store-catalog/routes.js";
 import { createStoreCatalogService } from "../features/store-catalog/service.js";
 import { storeVoucherRoutes } from "../features/vouchers/routes.js";
 import type { VouchersService } from "../features/vouchers/service.js";
+import type { PaymentProvider } from "../ports/payment.js";
 import { createBuyerAuth } from "./buyer-auth.js";
 import { resolveShop } from "./resolve-shop.js";
 
@@ -24,7 +26,8 @@ export const storeScope: FastifyPluginAsync<{
   db: Db;
   env: Env;
   vouchers: VouchersService;
-}> = async (app, { db, env, vouchers }) => {
+  paymentProviders?: Record<string, PaymentProvider>;
+}> = async (app, { db, env, vouchers, paymentProviders = {} }) => {
   app.decorateRequest("buyer", null);
   app.addHook("onRoute", (route) => {
     route.config = { ...route.config, public: true };
@@ -47,15 +50,20 @@ export const storeScope: FastifyPluginAsync<{
     service: createStoreCatalogService(db, { mediaBaseUrl: env.MEDIA_BASE_URL }),
     shopOf,
   });
+  const manualTransfer = createManualTransferProvider();
   const carts = createCartService(db);
   await app.register(cartRoutes, { service: carts, auth });
   await app.register(checkoutRoutes, {
     service: createCheckoutService(db, {
-      payment: createManualTransferProvider(),
+      payment: manualTransfer,
       shipping: createFlatRateProvider(),
       carts,
     }),
     auth,
   });
   await app.register(storeVoucherRoutes, { service: vouchers });
+  await app.register(paymentRoutes, {
+    db,
+    providers: { manual_transfer: manualTransfer, ...paymentProviders },
+  });
 };
