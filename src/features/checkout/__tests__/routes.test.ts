@@ -4,8 +4,10 @@ import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { ADDRESS, storeClient } from "../../../__tests__/store.js";
 import {
+  buyers,
   checkouts,
   orders,
+  outbox,
   products,
   shops,
   stockReservations,
@@ -74,6 +76,18 @@ describe("checkout", () => {
     expect(orderA.number).toMatch(/^INV\/\d{6}\/0001$/);
     expect(orderA.status_token).toEqual(expect.any(String));
     expect(await h().db.select().from(checkouts)).toHaveLength(1);
+    // A guest's first checkout fills the profile, so the shop's customer list has a name.
+    const [buyer] = await h().db.select().from(buyers);
+    expect(buyer).toMatchObject({
+      email: "a@x.com",
+      name: "Budi Santoso",
+      phone: "081234567890",
+      phoneVerified: false,
+    });
+    const [mail] = (await h().db.select().from(outbox)).filter(
+      (r) => r.topic === "notification.send"
+    );
+    expect(String(mail?.payload.text)).toMatch(/Bayar sebelum .* WITA\./);
     expect(await reserved(a)).toBe(2);
     expect(await reserved(b)).toBe(1);
     expect((await h().app.inject({ url: "/store/v1/cart", headers: cart })).statusCode).toBe(404);

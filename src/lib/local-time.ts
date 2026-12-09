@@ -22,3 +22,17 @@ export function localMonthStart(now: Date): Date {
   const s = shifted(now);
   return new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), 1) - OFFSET_MS);
 }
+
+const LOCAL_FORMAT = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Makassar",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** For buyers and sellers: `10 Des 2026, 16.54 WITA`. */
+export function formatLocal(at: Date): string {
+  return `${LOCAL_FORMAT.format(at)} WITA`;
+}

@@ -10,6 +10,7 @@ import type { Db } from "../../db/client.js";
 import type { BuyerRow, CartItemRow, ShopRow } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
+import { formatLocal } from "../../lib/local-time.js";
 import { hashToken, newToken } from "../../lib/tokens.js";
 import type { PaymentProvider } from "../../ports/payment.js";
 import type { ShippingProvider } from "../../ports/shipping.js";
@@ -130,8 +131,16 @@ export function createCheckoutService(
     if (items.length === 0) throw new AppError(422, MESSAGES_CHECKOUT.emptyCart);
     const plans = await plan(tx, input, items, ctx.now);
 
-    const buyer =
+    let buyer =
       ctx.buyer ?? (await buyersRepository.upsertBuyer(tx, input.email.trim().toLowerCase()));
+    if (!buyer.name || !buyer.phone) {
+      // The first address fills an empty profile, so the shop's customer list has a name.
+      // The phone stays unverified.
+      buyer = await buyersRepository.updateBuyer(tx, buyer.id, {
+        name: buyer.name ?? input.address.recipient,
+        phone: buyer.phone ?? input.address.phone,
+      });
+    }
     const email = buyer.email;
     const checkout = await orders.insertCheckout(tx, {
       buyerId: buyer.id,
@@ -227,7 +236,7 @@ export function createCheckoutService(
           subject: `Menunggu pembayaran — ${order.number}`,
           text: `Terima kasih, pesanan ${order.number} dari ${p.shop.name} sudah kami terima.\n${
             payment.instructions ?? ""
-          }\nBayar sebelum ${expiresAt.toISOString()}.`,
+          }\nBayar sebelum ${formatLocal(expiresAt)}.`,
         },
       });
       placed.push(view);
