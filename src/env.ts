@@ -65,6 +65,11 @@ export const envSchema = z
     // Unset outside production: mail is logged instead of sent.
     SMTP_URL: z.string().min(1).optional(),
     MAIL_FROM: z.string().min(1).default("Monexa <no-reply@monexa.id>"),
+
+    // Jual putus: pin the Store API to this shop and disable creating more.
+    SINGLE_SHOP_ID: z.uuid().optional(),
+    // SaaS: `<slug><suffix>` hosts resolve to that shop, e.g. `.monexa.shop`.
+    PLATFORM_HOST_SUFFIX: z.string().startsWith(".").optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && !env.SMTP_URL) {

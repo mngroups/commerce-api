@@ -24,6 +24,9 @@ import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
 import { cronRoutes } from "./features/cron/routes.js";
+import { createShopsRepository } from "./features/shops/repository.js";
+import { shopRoutes } from "./features/shops/routes.js";
+import { createShopsService } from "./features/shops/service.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
 import type { NotificationSender } from "./ports/notifications.js";
 
@@ -137,6 +140,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     presigner: opts.presigner ?? presignerFromEnv(env),
     maxBytes: env.UPLOAD_MAX_BYTES,
     allowedTypes: env.UPLOAD_ALLOWED_TYPES,
+  });
+
+  await app.register(shopRoutes, {
+    service: createShopsService(opts.db, createShopsRepository(), {
+      singleShopId: env.SINGLE_SHOP_ID,
+    }),
   });
 
   await app.register(cronRoutes, {

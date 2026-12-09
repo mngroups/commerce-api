@@ -1,0 +1,67 @@
+import { CHANNEL_TYPES } from "@mono/commerce";
+import { z } from "zod";
+
+export const SLUG_RE = /^[a-z0-9](?:-?[a-z0-9])*$/;
+
+export const createShopBodySchema = z.object({
+  /** The monexa-auth org id: the shop and the org are one tenant. */
+  id: z.uuid(),
+  slug: z.string().trim().min(2).max(60).regex(SLUG_RE),
+  name: z.string().trim().min(1).max(120),
+  domain: z.string().trim().toLowerCase().max(255).optional(),
+});
+
+export const bankTransferSchema = z.object({
+  bank: z.string().trim().min(1).max(40),
+  account_number: z.string().trim().min(1).max(40),
+  account_name: z.string().trim().min(1).max(100),
+});
+
+export const settingsPatchSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    domain: z.string().trim().toLowerCase().max(255).nullable(),
+    bank_transfer: bankTransferSchema.nullable(),
+    order_expiry_hours: z.number().int().min(1).max(168),
+    flat_shipping_cost: z.number().int().min(0).max(100_000_000),
+    storefront_revalidate_url: z.url().nullable(),
+    storefront_revalidate_secret: z.string().min(1).max(200).nullable(),
+  })
+  .partial();
+
+export const shopSettingsSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  domain: z.string().nullable(),
+  status: z.enum(["active", "suspended"]),
+  order_expiry_hours: z.number(),
+  bank_transfer: bankTransferSchema.nullable(),
+  flat_shipping_cost: z.number(),
+  storefront_revalidate_url: z.string().nullable(),
+  /** The secret itself is write-only. */
+  has_revalidate_secret: z.boolean(),
+  platform_fee_bps: z.number(),
+  created_at: z.string(),
+});
+
+export const shopListSchema = z.object({ items: z.array(shopSettingsSchema), total: z.number() });
+
+export const pageQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  page_size: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const channelSchema = z.object({
+  id: z.string(),
+  type: z.enum(CHANNEL_TYPES),
+  name: z.string(),
+  status: z.enum(["active", "paused"]),
+  stock_buffer: z.number(),
+});
+export const channelListSchema = z.object({ items: z.array(channelSchema) });
+
+export type CreateShopBody = z.infer<typeof createShopBodySchema>;
+export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
+export type ShopSettings = z.infer<typeof shopSettingsSchema>;
+export type Channel = z.infer<typeof channelSchema>;

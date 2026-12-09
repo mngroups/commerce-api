@@ -27,7 +27,8 @@
     "dev:issuer": "tsx scripts/dev-issuer.ts",
     "registry:run": "node scripts/with-gitlab-registry-auth.mjs",
     "deps:mono": "node scripts/with-gitlab-registry-auth.mjs update \"@mono/*\" --latest",
-    "worker": "tsx watch --env-file=.env src/jobs/worker.ts"
+    "worker": "tsx watch --env-file=.env src/jobs/worker.ts",
+    "shop:create": "tsx --env-file-if-exists=.env scripts/shop-create.ts"
   },
   "lint-staged": {
     "*.{js,cjs,mjs,ts,json,jsonc,md}": "biome check --write --no-errors-on-unmatched"
