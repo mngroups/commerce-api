@@ -27,6 +27,8 @@ import { cronRoutes } from "./features/cron/routes.js";
 import { createShopsRepository } from "./features/shops/repository.js";
 import { shopRoutes } from "./features/shops/routes.js";
 import { createShopsService } from "./features/shops/service.js";
+import { stockRoutes } from "./features/stock/routes.js";
+import { createStockService } from "./features/stock/service.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
 import type { NotificationSender } from "./ports/notifications.js";
 
@@ -147,6 +149,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       singleShopId: env.SINGLE_SHOP_ID,
     }),
   });
+
+  await app.register(stockRoutes, { service: createStockService(opts.db) });
 
   await app.register(cronRoutes, {
     secret: env.CRON_SECRET,
