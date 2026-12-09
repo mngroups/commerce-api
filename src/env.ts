@@ -57,8 +57,23 @@ export const envSchema = z
     S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     UPLOAD_MAX_BYTES: int(10485760),
     UPLOAD_ALLOWED_TYPES: list(["application/pdf", "image/jpeg", "image/png"]),
+
+    // Bearer secret Vercel Cron sends to /internal/cron/*.
+    CRON_SECRET: z.string().min(16),
+    // Docker worker: how often it sweeps expired orders and drains the outbox.
+    WORKER_INTERVAL_MS: int(5000),
+    // Unset outside production: mail is logged instead of sent.
+    SMTP_URL: z.string().min(1).optional(),
+    MAIL_FROM: z.string().min(1).default("Monexa <no-reply@monexa.id>"),
   })
   .superRefine((env, ctx) => {
+    if (env.NODE_ENV === "production" && !env.SMTP_URL) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["SMTP_URL"],
+        message: "SMTP_URL is required in production",
+      });
+    }
     if (Boolean(env.S3_ACCESS_KEY_ID) !== Boolean(env.S3_SECRET_ACCESS_KEY)) {
       ctx.addIssue({
         code: "custom",

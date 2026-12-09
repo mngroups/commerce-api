@@ -37,6 +37,7 @@ export function testEnv(issuer: string, overrides: Record<string, string> = {}):
     S3_REGION: "us-east-1",
     S3_ACCESS_KEY_ID: "test",
     S3_SECRET_ACCESS_KEY: "test-secret",
+    CRON_SECRET: "test-cron-secret-0001",
     ...overrides,
   });
 }

@@ -14,6 +14,7 @@ export const OPENAPI_ENV = {
   AUTH_CLIENT_SECRET: "openapi",
   S3_BUCKET: "openapi",
   S3_REGION: "us-east-1",
+  CRON_SECRET: "openapi-cron-secret",
 } satisfies NodeJS.ProcessEnv;
 
 /** The OpenAPI document `@fastify/swagger` built from every route's Zod schemas. */

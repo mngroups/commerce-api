@@ -11,7 +11,30 @@ const minimal = {
   AUTH_CLIENT_SECRET: "dev-secret",
   S3_BUCKET: "monexa-dev",
   S3_REGION: "us-east-1",
+  CRON_SECRET: "a-cron-secret-of-16+",
 };
+
+describe("loadEnv (jobs and mail)", () => {
+  it("defaults the worker interval and sender", () => {
+    expect(loadEnv(minimal)).toMatchObject({
+      WORKER_INTERVAL_MS: 5000,
+      MAIL_FROM: "Monexa <no-reply@monexa.id>",
+    });
+  });
+
+  it("requires a cron secret of at least 16 characters", () => {
+    const { CRON_SECRET: _, ...rest } = minimal;
+    expect(() => loadEnv(rest)).toThrow(/CRON_SECRET/);
+    expect(() => loadEnv({ ...minimal, CRON_SECRET: "short" })).toThrow(/CRON_SECRET/);
+  });
+
+  it("requires SMTP_URL in production", () => {
+    expect(() => loadEnv({ ...minimal, NODE_ENV: "production" })).toThrow(/SMTP_URL/);
+    expect(() =>
+      loadEnv({ ...minimal, NODE_ENV: "production", SMTP_URL: "smtp://u:p@mail:587" })
+    ).not.toThrow();
+  });
+});
 
 describe("loadEnv", () => {
   it("applies defaults to a minimal env", () => {

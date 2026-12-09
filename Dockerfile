@@ -33,4 +33,5 @@ COPY --from=builder /app/dist ./dist
 # Release step before rollout: docker run --rm --env-file .env <image> node dist/db/migrate.js
 EXPOSE 8080
 USER node
+# Worker (outbox + expiry sweep): same image, command `node dist/jobs/worker.js`.
 CMD ["node", "dist/server.js"]

@@ -23,6 +23,9 @@ import {
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
+import { cronRoutes } from "./features/cron/routes.js";
+import { createJobs, notifierFromEnv } from "./jobs/runner.js";
+import type { NotificationSender } from "./ports/notifications.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -36,6 +39,10 @@ export type BuildAppOptions = {
   db: Db;
   closeDb?: () => Promise<void>;
   presigner?: Presigner;
+  /** Defaults to SMTP from env, or a console logger when SMTP_URL is unset. */
+  notifier?: NotificationSender;
+  /** Outbound HTTP for jobs (storefront revalidation); tests inject a fake. */
+  fetch?: typeof fetch;
 };
 
 function presignerFromEnv(env: Env): Presigner {
@@ -130,6 +137,15 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     presigner: opts.presigner ?? presignerFromEnv(env),
     maxBytes: env.UPLOAD_MAX_BYTES,
     allowedTypes: env.UPLOAD_ALLOWED_TYPES,
+  });
+
+  await app.register(cronRoutes, {
+    secret: env.CRON_SECRET,
+    jobs: createJobs({
+      db: opts.db,
+      notifier: opts.notifier ?? notifierFromEnv(env),
+      fetch: opts.fetch,
+    }),
   });
 
   const { closeDb } = opts;

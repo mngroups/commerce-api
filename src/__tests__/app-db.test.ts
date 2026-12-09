@@ -29,3 +29,39 @@ describe("buildApp with an unreachable database", () => {
     expect(closed).toBe(true);
   });
 });
+
+describe("cron wiring", () => {
+  it("runs the outbox job behind the cron secret, without a staff token", async () => {
+    const { createTestDb } = await import("./db.js");
+    const { enqueue } = await import("../jobs/outbox.js");
+    const t = await createTestDb();
+    const mails: unknown[] = [];
+    const app = await buildApp({
+      env: testEnv(issuer.issuer()),
+      db: t.db,
+      notifier: { send: async (m) => void mails.push(m) },
+    });
+    await enqueue(t.db, {
+      shopId: null,
+      topic: "notification.send",
+      payload: { to: "a@x.com", subject: "Hai", text: "Halo" },
+    });
+    const auth = { authorization: "Bearer test-cron-secret-0001" };
+    expect((await app.inject({ url: "/internal/cron/outbox" })).statusCode).toBe(401);
+    const res = await app.inject({ url: "/internal/cron/outbox", headers: auth });
+    expect(res.json().data).toEqual({ processed: 1 });
+    expect(mails).toHaveLength(1);
+    const sweep = await app.inject({ url: "/internal/cron/sweep", headers: auth });
+    expect(sweep.json().data).toEqual({ processed: 0 });
+    await app.close();
+    await t.close();
+  });
+
+  it("falls back to the console sender without SMTP", async () => {
+    const { notifierFromEnv } = await import("../jobs/runner.js");
+    expect(notifierFromEnv({ SMTP_URL: undefined, MAIL_FROM: "x" })).toHaveProperty("send");
+    expect(notifierFromEnv({ SMTP_URL: "smtp://u:p@localhost:1", MAIL_FROM: "x" })).toHaveProperty(
+      "send"
+    );
+  });
+});

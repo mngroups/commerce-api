@@ -1,0 +1,70 @@
+import { and, eq, isNull, lte, sql } from "drizzle-orm";
+import type { Db } from "../db/client.js";
+import { outbox } from "../db/schema/index.js";
+
+export type OutboxTopic =
+  | "product.changed"
+  | "stock.changed"
+  | "order.status_changed"
+  | "notification.send";
+
+export type OutboxPayload = Record<string, unknown>;
+
+export type OutboxHandlers = Partial<
+  Record<OutboxTopic, (payload: OutboxPayload, ctx: { shopId: string | null }) => Promise<void>>
+>;
+
+/** After this many failures an event is closed with its last error (dead letter). */
+export const MAX_ATTEMPTS = 10;
+
+/** Writes an event in the caller's transaction, so it exists only if the change commits. */
+export async function enqueue(
+  tx: Db,
+  e: { shopId: string | null; topic: OutboxTopic; payload: OutboxPayload }
+): Promise<void> {
+  await tx.insert(outbox).values(e);
+}
+
+/**
+ * Delivers due events at least once. Rows are claimed with `FOR UPDATE SKIP LOCKED`, so
+ * concurrent drains (worker + cron) never hand one row to two handlers.
+ */
+export function drainOutbox(
+  db: Db,
+  handlers: OutboxHandlers,
+  limit = 50
+): Promise<{ done: number; failed: number }> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select()
+      .from(outbox)
+      .where(and(isNull(outbox.doneAt), lte(outbox.availableAt, sql`now()`)))
+      .orderBy(outbox.id)
+      .limit(limit)
+      .for("update", { skipLocked: true });
+    let done = 0;
+    let failed = 0;
+    for (const row of rows) {
+      const handler = handlers[row.topic as OutboxTopic];
+      try {
+        await handler?.(row.payload, { shopId: row.shopId });
+        await tx.update(outbox).set({ doneAt: sql`now()` }).where(eq(outbox.id, row.id));
+        done += 1;
+      } catch (err) {
+        const attempts = row.attempts + 1;
+        const backoff = Math.min(2 ** attempts, 3600);
+        await tx
+          .update(outbox)
+          .set({
+            attempts,
+            lastError: err instanceof Error ? err.message : String(err),
+            availableAt: sql`now() + make_interval(secs => ${backoff})`,
+            doneAt: attempts >= MAX_ATTEMPTS ? sql`now()` : null,
+          })
+          .where(eq(outbox.id, row.id));
+        failed += 1;
+      }
+    }
+    return { done, failed };
+  });
+}

@@ -1,0 +1,47 @@
+import { timingSafeEqual } from "node:crypto";
+import { AppError, envelopeSchema } from "@mono/server-kit";
+import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import { z } from "zod";
+import type { Jobs } from "../../jobs/runner.js";
+
+function secretMatches(header: string | undefined, secret: string): boolean {
+  const expected = Buffer.from(`Bearer ${secret}`);
+  const given = Buffer.from(header ?? "");
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+/**
+ * Vercel Cron endpoints (GET, bearer `CRON_SECRET`), hidden from the spec and rate limits.
+ * On Docker the worker runs the same jobs in a loop.
+ */
+export const cronRoutes: FastifyPluginAsyncZod<{ secret: string; jobs: Jobs }> = async (
+  app,
+  { secret, jobs }
+) => {
+  const guard = async (request: { headers: { authorization?: string } }) => {
+    if (!secretMatches(request.headers.authorization, secret)) {
+      throw new AppError(401, "Tidak diizinkan");
+    }
+  };
+  const opts = {
+    onRequest: guard,
+    // `public` skips the JWT hook; the secret guard replaces it.
+    config: { public: true, rateLimit: false as const },
+  };
+  const result = envelopeSchema(z.object({ processed: z.number() }));
+
+  app.get(
+    "/internal/cron/sweep",
+    { ...opts, schema: { hide: true, response: { 200: result } } },
+    async (_request, reply) => {
+      reply.ok({ processed: await jobs.sweep() });
+    }
+  );
+  app.get(
+    "/internal/cron/outbox",
+    { ...opts, schema: { hide: true, response: { 200: result } } },
+    async (_request, reply) => {
+      reply.ok({ processed: await jobs.outbox() });
+    }
+  );
+};
