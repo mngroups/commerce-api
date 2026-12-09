@@ -44,7 +44,7 @@
     "openapi-types": "^12.1.3",
     "pg": "^8.23.1",
     "zod": "^4.6.7",
-    "@mono/commerce": "file:../.local-packages/mono-commerce-0.1.0.tgz",
+    "@mono/commerce": "file:../.local-packages/mono-commerce-0.1.1.tgz",
     "nodemailer": "^7.0.10"
   },
   "devDependencies": {
