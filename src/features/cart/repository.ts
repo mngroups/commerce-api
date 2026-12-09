@@ -20,6 +20,7 @@ export type VariantInfo = {
   sku: string;
   options: Record<string, string>;
   price: number;
+  weightGrams: number;
   trackStock: boolean;
   onHand: number;
   reserved: number;
@@ -38,8 +39,13 @@ export const cartRepository = {
     return row as CartRow;
   },
 
-  async byTokenHash(tx: Db, tokenHash: string): Promise<CartRow | null> {
-    const [row] = await tx.select().from(carts).where(eq(carts.tokenHash, tokenHash));
+  async byTokenHash(
+    tx: Db,
+    tokenHash: string,
+    opts: { lock?: boolean } = {}
+  ): Promise<CartRow | null> {
+    const q = tx.select().from(carts).where(eq(carts.tokenHash, tokenHash));
+    const [row] = opts.lock ? await q.for("update") : await q;
     return row ?? null;
   },
 
@@ -115,6 +121,7 @@ export const cartRepository = {
         sku: variants.sku,
         options: variants.options,
         price: variants.price,
+        weightGrams: variants.weightGrams,
         trackStock: variants.trackStock,
         onHand: variants.onHand,
         reserved: variants.reserved,

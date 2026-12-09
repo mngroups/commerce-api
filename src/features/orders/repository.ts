@@ -1,0 +1,151 @@
+import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
+import type { Db } from "../../db/client.js";
+import {
+  type CheckoutRow,
+  checkouts,
+  type OrderLineRow,
+  type OrderRow,
+  orderLines,
+  orderStatusHistory,
+  orders,
+  products,
+  type SalesChannelRow,
+  type ShopRow,
+  salesChannels,
+  shops,
+  type VariantRow,
+  variants,
+} from "../../db/schema/index.js";
+
+type OrderInsert = typeof orders.$inferInsert;
+type LineInsert = typeof orderLines.$inferInsert;
+type HistoryInsert = typeof orderStatusHistory.$inferInsert;
+
+/**
+ * Queries only. Seller code passes a withShop transaction; checkout and the sweep run
+ * outside RLS, so lookups that could cross shops take the shop id explicitly.
+ */
+export const ordersRepository = {
+  async shop(tx: Db, id: string): Promise<ShopRow | null> {
+    const [row] = await tx.select().from(shops).where(eq(shops.id, id));
+    return row ?? null;
+  },
+
+  async shopNames(tx: Db, ids: string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await tx
+      .select({ id: shops.id, name: shops.name })
+      .from(shops)
+      .where(inArray(shops.id, ids));
+    return new Map(rows.map((r) => [r.id, r.name]));
+  },
+
+  async channel(tx: Db, id: string): Promise<SalesChannelRow | null> {
+    const [row] = await tx.select().from(salesChannels).where(eq(salesChannels.id, id));
+    return row ?? null;
+  },
+
+  async shopChannel(
+    tx: Db,
+    shopId: string,
+    type: "own_store" | "mall"
+  ): Promise<SalesChannelRow | null> {
+    const [row] = await tx
+      .select()
+      .from(salesChannels)
+      .where(and(eq(salesChannels.shopId, shopId), eq(salesChannels.type, type)))
+      .orderBy(asc(salesChannels.createdAt))
+      .limit(1);
+    return row ?? null;
+  },
+
+  async insertCheckout(
+    tx: Db,
+    v: { buyerId: string | null; email: string; total: number }
+  ): Promise<CheckoutRow> {
+    const [row] = await tx.insert(checkouts).values(v).returning();
+    return row as CheckoutRow;
+  },
+
+  async insertOrder(tx: Db, v: OrderInsert): Promise<OrderRow> {
+    const [row] = await tx.insert(orders).values(v).returning();
+    return row as OrderRow;
+  },
+
+  async insertLines(tx: Db, v: LineInsert[]): Promise<OrderLineRow[]> {
+    return tx.insert(orderLines).values(v).returning();
+  },
+
+  async insertHistory(tx: Db, v: HistoryInsert) {
+    await tx.insert(orderStatusHistory).values(v);
+  },
+
+  /** Moves status only from the status the caller read; null when it changed meanwhile. */
+  async setStatus(tx: Db, order: OrderRow, patch: Partial<OrderInsert>): Promise<OrderRow | null> {
+    const [row] = await tx
+      .update(orders)
+      .set(patch)
+      .where(and(eq(orders.id, order.id), eq(orders.status, order.status)))
+      .returning();
+    return row ?? null;
+  },
+
+  async byExternal(tx: Db, channelId: string, externalOrderId: string): Promise<OrderRow | null> {
+    const [row] = await tx
+      .select()
+      .from(orders)
+      .where(and(eq(orders.channelId, channelId), eq(orders.externalOrderId, externalOrderId)));
+    return row ?? null;
+  },
+
+  async byTokenHash(tx: Db, hash: string): Promise<OrderRow | null> {
+    const [row] = await tx.select().from(orders).where(eq(orders.statusTokenHash, hash));
+    return row ?? null;
+  },
+
+  async byBuyer(tx: Db, buyerId: string, limit: number): Promise<OrderRow[]> {
+    return tx
+      .select()
+      .from(orders)
+      .where(eq(orders.buyerId, buyerId))
+      .orderBy(desc(orders.createdAt))
+      .limit(limit);
+  },
+
+  async lock(tx: Db, id: string): Promise<OrderRow | null> {
+    const [row] = await tx.select().from(orders).where(eq(orders.id, id)).for("update");
+    return row ?? null;
+  },
+
+  async duePending(tx: Db, now: Date, limit: number): Promise<{ id: string; shopId: string }[]> {
+    return tx
+      .select({ id: orders.id, shopId: orders.shopId })
+      .from(orders)
+      .where(and(eq(orders.status, "pending_payment"), lt(orders.paymentExpiresAt, now)))
+      .orderBy(asc(orders.paymentExpiresAt))
+      .limit(limit);
+  },
+
+  async linesOf(tx: Db, orderIds: string[]): Promise<OrderLineRow[]> {
+    if (orderIds.length === 0) return [];
+    return tx
+      .select()
+      .from(orderLines)
+      .where(inArray(orderLines.orderId, orderIds))
+      .orderBy(asc(orderLines.id));
+  },
+
+  async shopVariants(
+    tx: Db,
+    shopId: string,
+    ids: string[]
+  ): Promise<(VariantRow & { productName: string })[]> {
+    if (ids.length === 0) return [];
+    const rows = await tx
+      .select({ variant: variants, productName: products.name })
+      .from(variants)
+      .innerJoin(products, eq(products.id, variants.productId))
+      .where(and(eq(variants.shopId, shopId), inArray(variants.id, ids)));
+    return rows.map((r) => ({ ...r.variant, productName: r.productName }));
+  },
+};

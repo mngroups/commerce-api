@@ -1,10 +1,14 @@
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
+import { createManualTransferProvider } from "../adapters/payment/manual-transfer.js";
+import { createFlatRateProvider } from "../adapters/shipping/flat-rate.js";
 import type { Db } from "../db/client.js";
 import type { Env } from "../env.js";
 import { buyerRoutes } from "../features/buyers/routes.js";
 import { createBuyersService } from "../features/buyers/service.js";
 import { cartRoutes } from "../features/cart/routes.js";
 import { createCartService } from "../features/cart/service.js";
+import { checkoutRoutes } from "../features/checkout/routes.js";
+import { createCheckoutService } from "../features/checkout/service.js";
 import { storeCatalogRoutes } from "../features/store-catalog/routes.js";
 import { createStoreCatalogService } from "../features/store-catalog/service.js";
 import { storeVoucherRoutes } from "../features/vouchers/routes.js";
@@ -43,6 +47,15 @@ export const storeScope: FastifyPluginAsync<{
     service: createStoreCatalogService(db, { mediaBaseUrl: env.MEDIA_BASE_URL }),
     shopOf,
   });
-  await app.register(cartRoutes, { service: createCartService(db), auth });
+  const carts = createCartService(db);
+  await app.register(cartRoutes, { service: carts, auth });
+  await app.register(checkoutRoutes, {
+    service: createCheckoutService(db, {
+      payment: createManualTransferProvider(),
+      shipping: createFlatRateProvider(),
+      carts,
+    }),
+    auth,
+  });
   await app.register(storeVoucherRoutes, { service: vouchers });
 };

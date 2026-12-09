@@ -1,0 +1,301 @@
+import type {
+  Address,
+  CheckoutInput,
+  CheckoutResult,
+  ShippingQuote,
+  StoreOrder,
+} from "@mono/commerce";
+import { AppError } from "@mono/server-kit";
+import type { Db } from "../../db/client.js";
+import type { BuyerRow, CartItemRow, ShopRow } from "../../db/schema/index.js";
+import { withSystem } from "../../db/with-shop.js";
+import { enqueue } from "../../jobs/outbox.js";
+import { hashToken, newToken } from "../../lib/tokens.js";
+import type { PaymentProvider } from "../../ports/payment.js";
+import type { ShippingProvider } from "../../ports/shipping.js";
+import { buyersRepository } from "../buyers/repository.js";
+import { cartRepository, type VariantInfo } from "../cart/repository.js";
+import { type CartService, MESSAGES_CART, variantLabel } from "../cart/service.js";
+import { nextOrderNumber } from "../orders/numbering.js";
+import { ordersRepository as orders } from "../orders/repository.js";
+import { MESSAGES_ORDERS, toStoreOrder } from "../orders/service.js";
+import { reserve } from "../stock/service.js";
+import { calcDiscount } from "../vouchers/calc.js";
+import { vouchersRepository } from "../vouchers/repository.js";
+import { MESSAGES_VOUCHERS, redeem } from "../vouchers/service.js";
+
+export const MESSAGES_CHECKOUT = {
+  emptyCart: "Keranjang kosong",
+  priceChanged: "Harga berubah",
+  badShipping: "Pilihan pengiriman tidak valid",
+  unavailable: (name: string) => `Produk ${name} tidak tersedia lagi`,
+} as const;
+
+/** Thrown inside the transaction so it rolls back; answered as 409 with the fresh cart. */
+class PriceChanged extends Error {}
+
+type ShopPlan = {
+  shop: ShopRow;
+  items: { item: CartItemRow; info: VariantInfo }[];
+  subtotal: number;
+  voucherCode: string | null;
+  discount: number;
+  quote: ShippingQuote;
+  total: number;
+};
+
+const HOUR_MS = 60 * 60 * 1000;
+
+export function createCheckoutService(
+  db: Db,
+  deps: { payment: PaymentProvider; shipping: ShippingProvider; carts: CartService }
+) {
+  async function shopOrFail(tx: Db, id: string): Promise<ShopRow> {
+    const shop = await orders.shop(tx, id);
+    if (shop?.status !== "active") throw new AppError(404, "Toko tidak ditemukan");
+    return shop;
+  }
+
+  async function quoteFor(
+    shop: ShopRow,
+    address: Address,
+    items: { info: VariantInfo; item: CartItemRow }[]
+  ) {
+    return deps.shipping.quote({
+      shop,
+      destination: address,
+      items: items.map(({ info, item }) => ({ weightGrams: info.weightGrams, qty: item.qty })),
+    });
+  }
+
+  /** Everything checked and priced per shop; no writes yet. */
+  async function plan(
+    tx: Db,
+    input: CheckoutInput,
+    items: CartItemRow[],
+    now: Date
+  ): Promise<ShopPlan[]> {
+    const info = await cartRepository.variantInfo(
+      tx,
+      items.map((i) => i.variantId)
+    );
+    let drifted = false;
+    const byShop = new Map<string, { item: CartItemRow; info: VariantInfo }[]>();
+    for (const item of items) {
+      const v = info.get(item.variantId) as VariantInfo;
+      if (!v.sellable) throw new AppError(422, MESSAGES_CHECKOUT.unavailable(v.productName));
+      if (v.price !== item.seenUnitPrice) drifted = true;
+      byShop.set(item.shopId, [...(byShop.get(item.shopId) ?? []), { item, info: v }]);
+    }
+    const plans: ShopPlan[] = [];
+    for (const [shopId, shopItems] of byShop) {
+      const shop = await shopOrFail(tx, shopId);
+      const subtotal = shopItems.reduce((s, { item, info: v }) => s + v.price * item.qty, 0);
+      const code = input.vouchers[shopId]?.trim().toUpperCase() ?? null;
+      let discount = 0;
+      if (code) {
+        const v = await vouchersRepository.findByCode(tx, shopId, code);
+        const result = v ? calcDiscount(v, subtotal, now) : null;
+        if (!result?.ok) throw new AppError(422, MESSAGES_VOUCHERS.invalid);
+        discount = result.amount;
+      }
+      const chosen = input.shipping[shopId]?.option_id;
+      const quote = (await quoteFor(shop, input.address, shopItems)).find(
+        (q) => q.option_id === chosen
+      );
+      if (!quote) throw new AppError(422, MESSAGES_CHECKOUT.badShipping);
+      plans.push({
+        shop,
+        items: shopItems,
+        subtotal,
+        voucherCode: code,
+        discount,
+        quote,
+        total: subtotal - discount + quote.cost,
+      });
+    }
+    const grand = plans.reduce((s, p) => s + p.total, 0);
+    if (drifted || grand !== input.expected_total) throw new PriceChanged();
+    return plans;
+  }
+
+  async function placeIn(
+    tx: Db,
+    input: CheckoutInput,
+    ctx: { buyer: BuyerRow | null; now: Date }
+  ): Promise<CheckoutResult> {
+    const cart = await cartRepository.byTokenHash(tx, hashToken(input.cart_token), { lock: true });
+    if (!cart) throw new AppError(404, MESSAGES_CART.notFound);
+    const items = await cartRepository.items(tx, cart.id);
+    if (items.length === 0) throw new AppError(422, MESSAGES_CHECKOUT.emptyCart);
+    const plans = await plan(tx, input, items, ctx.now);
+
+    const buyer =
+      ctx.buyer ?? (await buyersRepository.upsertBuyer(tx, input.email.trim().toLowerCase()));
+    const email = buyer.email;
+    const checkout = await orders.insertCheckout(tx, {
+      buyerId: buyer.id,
+      email,
+      total: plans.reduce((s, p) => s + p.total, 0),
+    });
+
+    const placed: StoreOrder[] = [];
+    for (const p of plans) {
+      const channel = await orders.shopChannel(tx, p.shop.id, input.via);
+      if (!channel) throw new AppError(404, "Toko tidak ditemukan");
+      const status = newToken();
+      const expiresAt = new Date(ctx.now.getTime() + p.shop.orderExpiryHours * HOUR_MS);
+      const order = await orders.insertOrder(tx, {
+        shopId: p.shop.id,
+        channelId: channel.id,
+        checkoutId: checkout.id,
+        buyerId: buyer.id,
+        buyerSnapshot: { email, name: input.address.recipient, phone: input.address.phone },
+        number: await nextOrderNumber(tx, p.shop.id, ctx.now),
+        status: "pending_payment",
+        statusTokenHash: status.hash,
+        subtotal: p.subtotal,
+        discountAmount: p.discount,
+        voucherCode: p.voucherCode,
+        shippingCost: p.quote.cost,
+        total: p.total,
+        paymentMethod: deps.payment.method,
+        paymentExpiresAt: expiresAt,
+        address: { ...input.address },
+        courier: p.quote.courier,
+        service: p.quote.service,
+      });
+      const lines = await orders.insertLines(
+        tx,
+        p.items.map(({ item, info }) => ({
+          orderId: order.id,
+          shopId: p.shop.id,
+          variantId: info.variantId,
+          productName: info.productName,
+          variantLabel: variantLabel(info),
+          sku: info.sku,
+          unitPrice: info.price,
+          qty: item.qty,
+          weightGrams: info.weightGrams,
+          lineTotal: info.price * item.qty,
+        }))
+      );
+      await orders.insertHistory(tx, {
+        shopId: p.shop.id,
+        orderId: order.id,
+        fromStatus: null,
+        toStatus: "pending_payment",
+        source: "buyer",
+        actor: email,
+      });
+      if (p.voucherCode) {
+        await redeem(tx, {
+          shopId: p.shop.id,
+          code: p.voucherCode,
+          orderId: order.id,
+          buyerEmail: email,
+          subtotal: p.subtotal,
+          now: ctx.now,
+        });
+      }
+      await reserve(tx, {
+        shopId: p.shop.id,
+        orderId: order.id,
+        lines: p.items.map(({ item }) => ({ variantId: item.variantId, qty: item.qty })),
+        channelId: channel.id,
+        expiresAt,
+        actor: email,
+      });
+      const payment = await deps.payment.createPayment({
+        shop: p.shop,
+        payable: { kind: "order", id: order.id, number: order.number },
+        amount: order.total,
+        buyer: { email },
+      });
+      const view = toStoreOrder(order, lines, p.shop, status.token);
+      view.payment.instructions = payment.instructions ?? null;
+      await enqueue(tx, {
+        shopId: p.shop.id,
+        topic: "order.status_changed",
+        payload: { order_id: order.id, number: order.number, from: null, to: "pending_payment" },
+      });
+      await enqueue(tx, {
+        shopId: p.shop.id,
+        topic: "notification.send",
+        payload: {
+          to: email,
+          subject: `Menunggu pembayaran — ${order.number}`,
+          text: `Terima kasih, pesanan ${order.number} dari ${p.shop.name} sudah kami terima.\n${
+            payment.instructions ?? ""
+          }\nBayar sebelum ${expiresAt.toISOString()}.`,
+        },
+      });
+      placed.push(view);
+    }
+    await cartRepository.deleteCart(tx, cart.id);
+    return { checkout_id: checkout.id, orders: placed };
+  }
+
+  return {
+    /**
+     * One transaction for every shop in the cart: all orders are placed or none. A changed
+     * price or total answers 409 with the refreshed cart and holds no stock.
+     */
+    async place(
+      input: CheckoutInput,
+      ctx: { buyer: BuyerRow | null; now: Date }
+    ): Promise<CheckoutResult> {
+      try {
+        return await withSystem(db, (tx) => placeIn(tx, input, ctx));
+      } catch (err) {
+        if (!(err instanceof PriceChanged)) throw err;
+        const cart = await deps.carts.get(input.cart_token);
+        throw new AppError(409, MESSAGES_CHECKOUT.priceChanged, { data: { cart } });
+      }
+    },
+
+    quote(p: { shop_id: string; cart_token: string; address: Address }): Promise<ShippingQuote[]> {
+      return withSystem(db, async (tx) => {
+        const shop = await shopOrFail(tx, p.shop_id);
+        const cart = await cartRepository.byTokenHash(tx, hashToken(p.cart_token));
+        if (!cart) throw new AppError(404, MESSAGES_CART.notFound);
+        const items = (await cartRepository.items(tx, cart.id)).filter((i) => i.shopId === shop.id);
+        const info = await cartRepository.variantInfo(
+          tx,
+          items.map((i) => i.variantId)
+        );
+        return quoteFor(
+          shop,
+          p.address,
+          items.map((item) => ({ item, info: info.get(item.variantId) as VariantInfo }))
+        );
+      });
+    },
+
+    /** Guest status lookup by the token from the checkout result. */
+    byToken(token: string): Promise<StoreOrder> {
+      return withSystem(db, async (tx) => {
+        const order = await orders.byTokenHash(tx, hashToken(token));
+        if (!order) throw new AppError(404, MESSAGES_ORDERS.notFound);
+        const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
+        return toStoreOrder(order, await orders.linesOf(tx, [order.id]), shop);
+      });
+    },
+
+    forBuyer(buyerId: string): Promise<{ items: StoreOrder[] }> {
+      return withSystem(db, async (tx) => {
+        const rows = await orders.byBuyer(tx, buyerId, 50);
+        const lines = await orders.linesOf(
+          tx,
+          rows.map((o) => o.id)
+        );
+        const shops = new Map<string, ShopRow>();
+        for (const id of new Set(rows.map((o) => o.shopId)))
+          shops.set(id, (await orders.shop(tx, id)) as ShopRow);
+        return { items: rows.map((o) => toStoreOrder(o, lines, shops.get(o.shopId) as ShopRow)) };
+      });
+    },
+  };
+}
+
+export type CheckoutService = ReturnType<typeof createCheckoutService>;

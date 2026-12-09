@@ -22,12 +22,17 @@ export const vouchersRepository = {
     return row ?? null;
   },
 
+  /** Filters by shop explicitly too: checkout runs outside RLS. */
   async findByCode(
     tx: Db,
+    shopId: string,
     code: string,
     opts: { lock?: boolean } = {}
   ): Promise<VoucherRow | null> {
-    const q = tx.select().from(vouchers).where(eq(vouchers.code, code));
+    const q = tx
+      .select()
+      .from(vouchers)
+      .where(and(eq(vouchers.shopId, shopId), eq(vouchers.code, code)));
     const [row] = opts.lock ? await q.for("update") : await q;
     return row ?? null;
   },

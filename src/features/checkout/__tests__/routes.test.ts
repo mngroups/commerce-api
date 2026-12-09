@@ -1,0 +1,247 @@
+import { eq } from "drizzle-orm";
+import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { setupApp } from "../../../__tests__/harness.js";
+import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
+import { ADDRESS, storeClient } from "../../../__tests__/store.js";
+import {
+  checkouts,
+  orders,
+  products,
+  shops,
+  stockReservations,
+  variants,
+  voucherRedemptions,
+  vouchers,
+} from "../../../db/schema/index.js";
+
+const h = setupApp();
+const store = storeClient(h);
+let a: string;
+let b: string;
+
+beforeEach(async () => {
+  await seedShop(h().db, SHOP_A);
+  await seedShop(h().db, SHOP_B);
+  await h()
+    .db.update(shops)
+    .set({
+      flatShippingCost: 10000,
+      bankTransfer: { bank: "BCA", account_number: "1234567890", account_name: "Toko A" },
+    })
+    .where(eq(shops.id, SHOP_A));
+  a = (await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 })).variant.id;
+  b = (await seedProduct(h().db, SHOP_B, { onHand: 5, price: 20000, sku: "b" })).variant.id;
+});
+
+async function voucher(patch: Partial<typeof vouchers.$inferInsert> = {}) {
+  await h()
+    .db.insert(vouchers)
+    .values({
+      shopId: SHOP_A,
+      code: "HEMAT",
+      kind: "fixed",
+      value: 10000,
+      startsAt: new Date(Date.now() - 60_000),
+      endsAt: new Date(Date.now() + 3_600_000),
+      ...patch,
+    });
+}
+const reserved = async (id: string) =>
+  (await h().db.select().from(variants).where(eq(variants.id, id)))[0]?.reserved;
+
+describe("checkout", () => {
+  it("makes one order per shop, holds stock, empties the cart", async () => {
+    const cart = await store.newCart();
+    await store.add(cart, a, 2);
+    await store.add(cart, b, 1);
+    const res = await store.checkout(cart, { expected_total: 130000, shops: [SHOP_A, SHOP_B] });
+    expect(res.statusCode).toBe(201);
+    const { orders: placed } = res.json().data;
+    expect(placed).toHaveLength(2);
+    const orderA = placed.find((o: { shop_id: string }) => o.shop_id === SHOP_A);
+    expect(orderA).toMatchObject({
+      status: "pending_payment",
+      subtotal: 100000,
+      shipping_cost: 10000,
+      total: 110000,
+      shop_name: "Toko toko-a",
+      payment: {
+        method: "manual_transfer",
+        instructions: "Transfer ke BCA 1234567890 a.n. Toko A sebesar Rp110.000",
+      },
+      shipment: { courier: "Kurir Toko", service: "Reguler", tracking_number: null },
+    });
+    expect(orderA.number).toMatch(/^INV\/\d{6}\/0001$/);
+    expect(orderA.status_token).toEqual(expect.any(String));
+    expect(await h().db.select().from(checkouts)).toHaveLength(1);
+    expect(await reserved(a)).toBe(2);
+    expect(await reserved(b)).toBe(1);
+    expect((await h().app.inject({ url: "/store/v1/cart", headers: cart })).statusCode).toBe(404);
+
+    const lookup = await h().app.inject({ url: `/store/v1/orders/${orderA.status_token}` });
+    expect(lookup.statusCode).toBe(200);
+    expect(lookup.json().data).toMatchObject({
+      id: orderA.id,
+      status_token: null,
+      address_masked: "Budi, Jakarta Selatan, 08*******890",
+    });
+    expect(lookup.json().data.lines[0]).toMatchObject({
+      qty: 2,
+      unit_price: 50000,
+      variant_label: "M",
+    });
+    expect((await h().app.inject({ url: "/store/v1/orders/nope" })).statusCode).toBe(404);
+  });
+
+  it("uses the mall channel when asked", async () => {
+    const cart = await store.newCart();
+    await store.add(cart, b, 1);
+    const res = await store.checkout(cart, { expected_total: 20000, shops: [SHOP_B], via: "mall" });
+    expect(res.statusCode).toBe(201);
+    const [order] = await h().db.select().from(orders);
+    const mall = await h().db.query.salesChannels.findFirst({
+      where: (c, { eq: is }) => is(c.id, order!.channelId),
+    });
+    expect(mall?.type).toBe("mall");
+  });
+
+  it("lets only one of two racing checkouts take the last unit (Review Focus 1)", async () => {
+    await h().db.update(variants).set({ onHand: 1 }).where(eq(variants.id, a));
+    const c1 = await store.newCart();
+    const c2 = await store.newCart();
+    await store.add(c1, a, 1);
+    await store.add(c2, a, 1);
+    const results = await Promise.all([
+      store.checkout(c1, { expected_total: 60000, shops: [SHOP_A] }),
+      store.checkout(c2, { expected_total: 60000, shops: [SHOP_A], email: "b@x.com" }),
+    ]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect(results.find((r) => r.statusCode === 409)?.json().message).toBe("Stok tidak cukup");
+    expect(await reserved(a)).toBe(1);
+    expect(await h().db.select().from(orders)).toHaveLength(1);
+  });
+
+  it("refuses a changed price with the refreshed cart, then accepts it (Review Focus 5)", async () => {
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    await h().db.update(variants).set({ price: 55000 }).where(eq(variants.id, a));
+    const res = await store.checkout(cart, { expected_total: 60000, shops: [SHOP_A] });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe("Harga berubah");
+    expect(res.json().data.cart.lines[0].unit_price).toBe(55000);
+    expect(await h().db.select().from(stockReservations)).toHaveLength(0);
+    expect(await h().db.select().from(orders)).toHaveLength(0);
+    const retry = await store.checkout(cart, { expected_total: 65000, shops: [SHOP_A] });
+    expect(retry.statusCode).toBe(201);
+  });
+
+  it("refuses a wrong expected total even when prices held", async () => {
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    const res = await store.checkout(cart, { expected_total: 1, shops: [SHOP_A] });
+    expect(res.statusCode).toBe(409);
+  });
+
+  it("names a product no longer on sale", async () => {
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    await h().db.update(products).set({ status: "archived" }).where(eq(products.shopId, SHOP_A));
+    const res = await store.checkout(cart, { expected_total: 60000, shops: [SHOP_A] });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("Produk Kaos tidak tersedia lagi");
+  });
+
+  it("refuses an empty cart, an unknown cart and a missing shipping option", async () => {
+    const cart = await store.newCart();
+    const empty = await store.checkout(cart, { expected_total: 0, shops: [] });
+    expect(empty.statusCode).toBe(422);
+    expect(empty.json().message).toBe("Keranjang kosong");
+    expect(
+      (await store.checkout({ "x-cart-token": "nope" }, { expected_total: 0, shops: [] }))
+        .statusCode
+    ).toBe(404);
+    await store.add(cart, a, 1);
+    const noShip = await store.checkout(cart, { expected_total: 60000, shops: [] });
+    expect(noShip.statusCode).toBe(422);
+    expect(noShip.json().message).toBe("Pilihan pengiriman tidak valid");
+  });
+
+  it("applies a voucher; quota 1 holds under a race (Review Focus 4)", async () => {
+    await voucher({ quota: 1, perBuyerLimit: 5 });
+    const c1 = await store.newCart();
+    const c2 = await store.newCart();
+    await store.add(c1, a, 1);
+    await store.add(c2, a, 1);
+    const p = { expected_total: 50000, shops: [SHOP_A], vouchers: { [SHOP_A]: "hemat" } };
+    const results = await Promise.all([
+      store.checkout(c1, p),
+      store.checkout(c2, { ...p, email: "b@x.com" }),
+    ]);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 422]);
+    const ok = results.find((r) => r.statusCode === 201)?.json().data.orders[0];
+    expect(ok).toMatchObject({ discount_amount: 10000, total: 50000 });
+    expect(await h().db.select().from(voucherRedemptions)).toHaveLength(1);
+    expect((await h().db.select().from(vouchers))[0]?.usedCount).toBe(1);
+  });
+
+  it("counts a guest's use against the same email after login (Review Focus 4)", async () => {
+    await voucher();
+    const guest = await store.newCart();
+    await store.add(guest, a, 1);
+    const p = { expected_total: 50000, shops: [SHOP_A], vouchers: { [SHOP_A]: "HEMAT" } };
+    expect((await store.checkout(guest, p)).statusCode).toBe(201);
+    const buyer = await store.login("A@x.com");
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    const res = await store.checkout(cart, { ...p, headers: buyer });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("Voucher tidak berlaku");
+  });
+
+  it("refuses a voucher from another shop", async () => {
+    await voucher({ shopId: SHOP_B });
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    const res = await store.checkout(cart, {
+      expected_total: 50000,
+      shops: [SHOP_A],
+      vouchers: { [SHOP_A]: "HEMAT" },
+    });
+    expect(res.statusCode).toBe(422);
+  });
+
+  it("lists a buyer's orders, including guest orders under their email", async () => {
+    const guest = await store.newCart();
+    await store.add(guest, a, 1);
+    await store.checkout(guest, { expected_total: 60000, shops: [SHOP_A] });
+    const buyer = await store.login("a@x.com");
+    const cart = await store.newCart();
+    await store.add(cart, b, 1);
+    await store.checkout(cart, { expected_total: 20000, shops: [SHOP_B], headers: buyer });
+    const res = await h().app.inject({ url: "/store/v1/me/orders", headers: buyer });
+    expect(res.json().data.items).toHaveLength(2);
+    expect(res.json().data.items[0].status_token).toBeNull();
+    expect((await h().app.inject({ url: "/store/v1/me/orders" })).statusCode).toBe(401);
+  });
+});
+
+describe("shipping quote", () => {
+  it("quotes the flat rate for a shop", async () => {
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    const res = await h().app.inject({
+      method: "POST",
+      url: "/store/v1/shipping/quote",
+      payload: { shop_id: SHOP_A, cart_token: cart["x-cart-token"], address: ADDRESS },
+    });
+    expect(res.json().data).toEqual([
+      {
+        option_id: "flat",
+        courier: "Kurir Toko",
+        service: "Reguler",
+        cost: 10000,
+        etd_days: "2-4",
+      },
+    ]);
+  });
+});

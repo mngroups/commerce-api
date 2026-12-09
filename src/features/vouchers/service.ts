@@ -74,7 +74,7 @@ export async function redeem(
   }
 ): Promise<{ voucherId: string; amount: number }> {
   const email = p.buyerEmail.trim().toLowerCase();
-  const v = await repo.findByCode(tx, p.code.trim().toUpperCase(), { lock: true });
+  const v = await repo.findByCode(tx, p.shopId, p.code.trim().toUpperCase(), { lock: true });
   const result = v ? calcDiscount(v, p.subtotal, p.now) : null;
   if (!v || !result?.ok || (await repo.buyerUses(tx, v.id, email)) >= v.perBuyerLimit) {
     throw new AppError(422, MESSAGES_VOUCHERS.invalid);
@@ -138,7 +138,7 @@ export function createVouchersService(db: Db) {
     /** Store API preview; the real check happens again in `redeem`. Never throws for a bad code. */
     check(p: { shop_id: string; code: string; subtotal: number }): Promise<VoucherCheck> {
       return withShop(db, p.shop_id, async (tx) => {
-        const v = await repo.findByCode(tx, p.code.trim().toUpperCase());
+        const v = await repo.findByCode(tx, p.shop_id, p.code.trim().toUpperCase());
         const result = v ? calcDiscount(v, p.subtotal, new Date()) : null;
         if (result?.ok)
           return { valid: true, amount: result.amount, message: MESSAGES_VOUCHERS.valid };
