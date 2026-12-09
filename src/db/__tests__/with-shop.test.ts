@@ -38,8 +38,10 @@ describe("withShop (row-level security)", () => {
 
   it("drops the role and setting when the transaction ends", async () => {
     await withShop(t.db, SHOP_A, async () => undefined);
-    const res = await t.db.execute(sql`select current_user as u`);
-    expect((res.rows[0] as { u: string }).u).not.toBe("commerce_app");
+    const res = (await t.db.execute(sql`select current_user as u`)) as unknown as {
+      rows: { u: string }[];
+    };
+    expect(res.rows[0]?.u).not.toBe("commerce_app");
   });
 
   it("withSystem sees every shop", async () => {
