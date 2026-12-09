@@ -33,6 +33,7 @@ import { stockRoutes } from "./features/stock/routes.js";
 import { createStockService } from "./features/stock/service.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
 import type { NotificationSender } from "./ports/notifications.js";
+import { storeScope } from "./store/scope.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -154,6 +155,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   await app.register(catalogRoutes, { service: createCatalogService(opts.db) });
   await app.register(stockRoutes, { service: createStockService(opts.db) });
+
+  await app.register(storeScope, { prefix: "/store/v1", db: opts.db, env });
 
   await app.register(cronRoutes, {
     secret: env.CRON_SECRET,

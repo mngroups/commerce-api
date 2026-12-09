@@ -1,0 +1,69 @@
+import { envelopeSchema } from "@mono/server-kit";
+import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import { z } from "zod";
+import { type BuyerAuth, buyerTokenOf, currentBuyer } from "../../store/buyer-auth.js";
+import {
+  buyerProfileSchema,
+  buyerSessionSchema,
+  otpRequestSchema,
+  otpVerifySchema,
+  profilePatchSchema,
+} from "./schema.js";
+import { type BuyersService, toProfile } from "./service.js";
+
+/** Registered inside the Store API scope (`/store/v1`). */
+export const buyerRoutes: FastifyPluginAsyncZod<{
+  service: BuyersService;
+  auth: BuyerAuth;
+}> = async (app, { service, auth }) => {
+  app.post(
+    "/auth/otp",
+    { schema: { body: otpRequestSchema, response: { 200: envelopeSchema(z.null()) } } },
+    async (request, reply) => {
+      await service.requestOtp(request.body.email);
+      reply.ok(null, { message: "Kode masuk sudah dikirim ke email Anda" });
+    }
+  );
+
+  app.post(
+    "/auth/verify",
+    { schema: { body: otpVerifySchema, response: { 200: envelopeSchema(buyerSessionSchema) } } },
+    async (request, reply) => {
+      reply.ok(await service.verifyOtp(request.body.email, request.body.code));
+    }
+  );
+
+  app.post(
+    "/auth/logout",
+    { schema: { response: { 200: envelopeSchema(z.null()) } } },
+    async (request, reply) => {
+      const token = buyerTokenOf(request);
+      if (token) await service.logout(token);
+      reply.ok(null, { message: "Anda sudah keluar" });
+    }
+  );
+
+  app.get(
+    "/me",
+    {
+      preHandler: auth.requireBuyer,
+      schema: { response: { 200: envelopeSchema(buyerProfileSchema) } },
+    },
+    async (request, reply) => {
+      reply.ok(toProfile(currentBuyer(request)));
+    }
+  );
+
+  app.patch(
+    "/me",
+    {
+      preHandler: auth.requireBuyer,
+      schema: { body: profilePatchSchema, response: { 200: envelopeSchema(buyerProfileSchema) } },
+    },
+    async (request, reply) => {
+      reply.ok(await service.updateProfile(currentBuyer(request), request.body), {
+        message: "Profil disimpan",
+      });
+    }
+  );
+};

@@ -70,6 +70,10 @@ export const envSchema = z
     SINGLE_SHOP_ID: z.uuid().optional(),
     // SaaS: `<slug><suffix>` hosts resolve to that shop, e.g. `.monexa.shop`.
     PLATFORM_HOST_SUFFIX: z.string().startsWith(".").optional(),
+
+    // Store API buyer login.
+    OTP_TTL_SECONDS: int(300),
+    BUYER_SESSION_DAYS: int(30),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && !env.SMTP_URL) {
