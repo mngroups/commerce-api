@@ -74,6 +74,8 @@ export const envSchema = z
     // Store API buyer login.
     OTP_TTL_SECONDS: int(300),
     BUYER_SESSION_DAYS: int(30),
+    // Public base for product media keys (CDN or bucket URL); unset → the bare key.
+    MEDIA_BASE_URL: z.url().optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && !env.SMTP_URL) {

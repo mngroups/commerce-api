@@ -31,6 +31,8 @@ import { shopRoutes } from "./features/shops/routes.js";
 import { createShopsService } from "./features/shops/service.js";
 import { stockRoutes } from "./features/stock/routes.js";
 import { createStockService } from "./features/stock/service.js";
+import { voucherRoutes } from "./features/vouchers/routes.js";
+import { createVouchersService } from "./features/vouchers/service.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
 import type { NotificationSender } from "./ports/notifications.js";
 import { storeScope } from "./store/scope.js";
@@ -156,7 +158,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(catalogRoutes, { service: createCatalogService(opts.db) });
   await app.register(stockRoutes, { service: createStockService(opts.db) });
 
-  await app.register(storeScope, { prefix: "/store/v1", db: opts.db, env });
+  const vouchers = createVouchersService(opts.db);
+  await app.register(voucherRoutes, { service: vouchers });
+
+  await app.register(storeScope, { prefix: "/store/v1", db: opts.db, env, vouchers });
 
   await app.register(cronRoutes, {
     secret: env.CRON_SECRET,

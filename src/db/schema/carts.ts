@@ -28,6 +28,8 @@ export const cartItems = pgTable(
     qty: integer("qty").notNull(),
     /** The price the buyer last saw; checkout refuses when it drifted. */
     seenUnitPrice: money("seen_unit_price").notNull(),
+    /** Lines show in the order they were first added. */
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("cart_items_cart_variant").on(t.cartId, t.variantId)]
 );

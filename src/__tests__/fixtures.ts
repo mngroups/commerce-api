@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { products, salesChannels, shops, variants } from "../db/schema/index.js";
+import { orders, products, salesChannels, shops, variants } from "../db/schema/index.js";
 import { SHOP_A, SHOP_B } from "./helpers.js";
 
 /** Inserts a shop row (bypassing RLS; tests run as the table owner). */
@@ -42,4 +44,30 @@ export async function seedProduct(
     })
     .returning();
   return { product: product!, variant: variant! };
+}
+
+/** A bare pending order on the shop's own-store channel. */
+export async function seedOrder(db: Db, shopId: string, number = randomUUID().slice(0, 8)) {
+  const [channel] = await db
+    .select()
+    .from(salesChannels)
+    .where(eq(salesChannels.shopId, shopId))
+    .limit(1);
+  const [order] = await db
+    .insert(orders)
+    .values({
+      shopId,
+      channelId: channel!.id,
+      buyerSnapshot: { email: "a@x.com", name: "A", phone: "08123456789" },
+      number,
+      status: "pending_payment",
+      statusTokenHash: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+      subtotal: 0,
+      total: 0,
+      address: {},
+      courier: "flat",
+      service: "reguler",
+    } as typeof orders.$inferInsert)
+    .returning();
+  return order!;
 }
