@@ -23,6 +23,8 @@ import {
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
+import { catalogRoutes } from "./features/catalog/routes.js";
+import { createCatalogService } from "./features/catalog/service.js";
 import { cronRoutes } from "./features/cron/routes.js";
 import { createShopsRepository } from "./features/shops/repository.js";
 import { shopRoutes } from "./features/shops/routes.js";
@@ -150,6 +152,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     }),
   });
 
+  await app.register(catalogRoutes, { service: createCatalogService(opts.db) });
   await app.register(stockRoutes, { service: createStockService(opts.db) });
 
   await app.register(cronRoutes, {

@@ -33,7 +33,6 @@ describe("catalog schema", () => {
     });
     const row = {
       shopId: SHOP_A,
-      // biome-ignore lint/style/noNonNullAssertion: seeded above
       channelId: channel!.id,
       variantId: variant.id,
       externalItemId: "SHP-1",

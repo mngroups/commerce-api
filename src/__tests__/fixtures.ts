@@ -16,7 +16,6 @@ export async function seedShop(db: Db, id = SHOP_A, slug = id === SHOP_B ? "toko
     .insert(salesChannels)
     .values({ shopId: id, type: "mall", name: "Monexa Mall" })
     .returning();
-  // biome-ignore lint/style/noNonNullAssertion: inserts return their row
   return { shop: shop!, ownStore: ownStore!, mall: mall! };
 }
 
@@ -34,7 +33,6 @@ export async function seedProduct(
     .insert(variants)
     .values({
       shopId,
-      // biome-ignore lint/style/noNonNullAssertion: insert returns its row
       productId: product!.id,
       sku: opts.sku ?? `${slug}-m`,
       options: { Ukuran: "M" },
@@ -43,6 +41,5 @@ export async function seedProduct(
       onHand: opts.onHand ?? 0,
     })
     .returning();
-  // biome-ignore lint/style/noNonNullAssertion: inserts return their row
   return { product: product!, variant: variant! };
 }

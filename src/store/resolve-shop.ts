@@ -21,12 +21,12 @@ export async function resolveShop(
     ? eq(shops.id, env.SINGLE_SHOP_ID)
     : input.slug
       ? eq(shops.slug, input.slug)
-      : host && suffix && host.endsWith(suffix)
+      : suffix && host?.endsWith(suffix)
         ? eq(shops.slug, host.slice(0, -suffix.length))
         : host
           ? eq(shops.domain, host)
           : undefined;
   const [row] = where ? await db.select().from(shops).where(where) : [];
-  if (!row || row.status !== "active") throw new AppError(404, MESSAGE_SHOP_NOT_FOUND);
+  if (row?.status !== "active") throw new AppError(404, MESSAGE_SHOP_NOT_FOUND);
   return row;
 }
