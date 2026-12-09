@@ -4,6 +4,9 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: true,
+    // PGlite instances are CPU-heavy when many test files run in parallel.
+    hookTimeout: 30_000,
+    testTimeout: 30_000,
     include: ["{src,api,scripts}/**/__tests__/**/*.test.ts"],
     exclude: [...configDefaults.exclude, "dist/**"],
     coverage: {
