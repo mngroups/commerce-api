@@ -37,6 +37,7 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 
 - Run **one** worker per database. More are safe, because the outbox drain uses `FOR UPDATE SKIP LOCKED` and the sweep locks each order, but they add nothing.
 - The worker needs the same env as the API, including `SMTP_URL` in production.
+- Block the containers' egress to private ranges and cloud metadata (169.254.169.254). The API refuses internal revalidate URLs by address, but a public name can still resolve to a private IP.
 - SaaS shop hosts: set `PLATFORM_HOST_SUFFIX` (e.g. `.monexa.shop`). A shop's own domain goes in `shops.domain` (back-office settings).
 
 ## 3. Vercel (jual putus only)
@@ -50,18 +51,18 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 
 All template variables (auth, S3, rate limits) are documented in the README. The commerce variables are:
 
-| Variable               | Required          | Purpose                                                     |
-| ---------------------- | ----------------- | ----------------------------------------------------------- |
-| `CRON_SECRET`          | yes (≥ 16 chars)  | Bearer for `/internal/cron/*`                               |
-| `WORKER_INTERVAL_MS`   | no (5000)         | Docker worker loop                                          |
-| `SMTP_URL`             | yes in production | OTP and order mail                                          |
-| `MAIL_FROM`            | no                | Sender, e.g. `Toko Contoh <no-reply@contoh.id>`             |
-| `SINGLE_SHOP_ID`       | jual putus        | Pins the Store API to this shop and disables creating shops |
-| `PLATFORM_HOST_SUFFIX` | SaaS              | `<slug><suffix>` → shop                                     |
-| `OTP_TTL_SECONDS`      | no (300)          | Buyer login code lifetime                                   |
-| `BUYER_SESSION_DAYS`   | no (30)           | Buyer session length                                        |
-| `MEDIA_BASE_URL`       | recommended       | Public base for product images (CDN or bucket URL)          |
-| `TRUST_PROXY`          | behind a proxy    | `true` so checkout's per-IP rate limit sees the real client |
+| Variable               | Required          | Purpose                                                                                                                                                                     |
+| ---------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CRON_SECRET`          | yes (≥ 16 chars)  | Bearer for `/internal/cron/*`                                                                                                                                               |
+| `WORKER_INTERVAL_MS`   | no (5000)         | Docker worker loop                                                                                                                                                          |
+| `SMTP_URL`             | yes in production | OTP and order mail                                                                                                                                                          |
+| `MAIL_FROM`            | no                | Sender, e.g. `Toko Contoh <no-reply@contoh.id>`                                                                                                                             |
+| `SINGLE_SHOP_ID`       | jual putus        | Pins the Store API to this shop and disables creating shops                                                                                                                 |
+| `PLATFORM_HOST_SUFFIX` | SaaS              | `<slug><suffix>` → shop                                                                                                                                                     |
+| `OTP_TTL_SECONDS`      | no (300)          | Buyer login code lifetime                                                                                                                                                   |
+| `BUYER_SESSION_DAYS`   | no (30)           | Buyer session length                                                                                                                                                        |
+| `MEDIA_BASE_URL`       | recommended       | Public base for product images (CDN or bucket URL)                                                                                                                          |
+| `TRUST_PROXY`          | behind a proxy    | `true` only behind a proxy you control that overwrites `X-Forwarded-For`; otherwise a client can choose its own rate-limit bucket. Checkout is limited per cart, not per IP |
 
 ## 5. After the first deploy
 

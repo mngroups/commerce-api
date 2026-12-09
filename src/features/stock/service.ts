@@ -81,7 +81,7 @@ export async function recordMovement(tx: Db, m: Movement): Promise<VariantRow> {
 }
 
 async function release(tx: Db, r: StockReservationRow, actor: string): Promise<void> {
-  await repo.setReservationStatus(tx, r.id, "released");
+  if (!(await repo.setReservationStatus(tx, r.id, "released"))) return;
   await recordMovement(tx, {
     shopId: r.shopId,
     variantId: r.variantId,
@@ -144,7 +144,7 @@ export async function reserve(
 export async function convertReservation(tx: Db, orderId: string, actor: string): Promise<number> {
   const held = await repo.heldForOrder(tx, orderId);
   for (const r of held) {
-    await repo.setReservationStatus(tx, r.id, "converted");
+    if (!(await repo.setReservationStatus(tx, r.id, "converted"))) continue;
     await recordMovement(tx, {
       shopId: r.shopId,
       variantId: r.variantId,

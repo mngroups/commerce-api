@@ -133,9 +133,9 @@ export function createCheckoutService(
 
     let buyer =
       ctx.buyer ?? (await buyersRepository.upsertBuyer(tx, input.email.trim().toLowerCase()));
-    if (!buyer.name || !buyer.phone) {
-      // The first address fills an empty profile, so the shop's customer list has a name.
-      // The phone stays unverified.
+    if (ctx.buyer && (!buyer.name || !buyer.phone)) {
+      // A logged-in (verified) buyer's first address fills their empty profile; the phone
+      // stays unverified. A guest's details stay on the order only: anyone can type an email.
       buyer = await buyersRepository.updateBuyer(tx, buyer.id, {
         name: buyer.name ?? input.address.recipient,
         phone: buyer.phone ?? input.address.phone,
@@ -149,6 +149,8 @@ export function createCheckoutService(
     });
 
     const placed: StoreOrder[] = [];
+    // Shop id order: the per-shop advisory locks are taken in one global order.
+    plans.sort((x, y) => x.shop.id.localeCompare(y.shop.id));
     for (const p of plans) {
       const channel = await orders.shopChannel(tx, p.shop.id, input.via);
       if (!channel) throw new AppError(404, "Toko tidak ditemukan");
@@ -197,6 +199,15 @@ export function createCheckoutService(
         source: "buyer",
         actor: email,
       });
+      await reserve(tx, {
+        shopId: p.shop.id,
+        orderId: order.id,
+        lines: p.items.map(({ item }) => ({ variantId: item.variantId, qty: item.qty })),
+        channelId: channel.id,
+        expiresAt,
+        actor: email,
+      });
+      // After the variants: every path locks variants before the voucher.
       if (p.voucherCode) {
         await redeem(tx, {
           shopId: p.shop.id,
@@ -207,14 +218,6 @@ export function createCheckoutService(
           now: ctx.now,
         });
       }
-      await reserve(tx, {
-        shopId: p.shop.id,
-        orderId: order.id,
-        lines: p.items.map(({ item }) => ({ variantId: item.variantId, qty: item.qty })),
-        channelId: channel.id,
-        expiresAt,
-        actor: email,
-      });
       const payment = await deps.payment.createPayment({
         shop: p.shop,
         payable: { kind: "order", id: order.id, number: order.number },

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, or, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type BuyerRow,
@@ -9,7 +9,17 @@ import {
 } from "../../db/schema/index.js";
 import { escapeLike } from "../../lib/like.js";
 
-export type CustomerRow = { customer: ShopCustomerRow; buyer: BuyerRow };
+export type CustomerRow = {
+  customer: ShopCustomerRow;
+  buyer: BuyerRow;
+  /** The address on the buyer's latest order with this shop: names guests who never logged in. */
+  lastAddress: Record<string, string> | null;
+};
+
+const lastAddress = sql<Record<string, string> | null>`(
+  select ${orders.address} from ${orders}
+  where ${orders.buyerId} = ${shopCustomers.buyerId} and ${orders.shopId} = ${shopCustomers.shopId}
+  order by ${orders.createdAt} desc limit 1)`;
 
 /** Queries only; callers pass a withShop transaction, so RLS keeps `shop_customers` to the shop. */
 export const customersRepository = {
@@ -29,7 +39,7 @@ export const customersRepository = {
         : [desc(shopCustomers.lastOrderAt), asc(shopCustomers.buyerId)];
     const [rows, totals] = await Promise.all([
       tx
-        .select({ customer: shopCustomers, buyer: buyers })
+        .select({ customer: shopCustomers, buyer: buyers, lastAddress })
         .from(shopCustomers)
         .innerJoin(buyers, eq(buyers.id, shopCustomers.buyerId))
         .where(where)
@@ -47,7 +57,7 @@ export const customersRepository = {
 
   async find(tx: Db, buyerId: string): Promise<CustomerRow | null> {
     const [row] = await tx
-      .select({ customer: shopCustomers, buyer: buyers })
+      .select({ customer: shopCustomers, buyer: buyers, lastAddress })
       .from(shopCustomers)
       .innerJoin(buyers, eq(buyers.id, shopCustomers.buyerId))
       .where(eq(shopCustomers.buyerId, buyerId));

@@ -161,6 +161,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(shopRoutes, {
     service: createShopsService(opts.db, createShopsRepository(), {
       singleShopId: env.SINGLE_SHOP_ID,
+      // Dev storefronts run on http://localhost; production may only call public https hosts.
+      allowPrivateRevalidate: env.NODE_ENV !== "production",
     }),
   });
 

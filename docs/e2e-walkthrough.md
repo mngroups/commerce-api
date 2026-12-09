@@ -84,6 +84,6 @@ docker compose exec -T postgres psql -U monexa \
 
 ## Findings from the 2026-12-09 run (fixed)
 
-- A guest's buyer profile had no name or phone, so the customer list and CSV showed blanks. The first checkout address now fills an empty profile. The phone stays unverified.
+- The customer list and CSV showed blanks for guests. They now fall back to the address on the buyer's latest order with that shop. After the final review, a guest checkout never writes the platform-wide buyer profile; only a logged-in buyer's checkout fills an empty profile.
 - The "Menunggu pembayaran" mail showed the deadline as a raw ISO timestamp. It now reads like `10 Des 2026, 16.54 WITA`.
 - `pnpm dev:issuer` printed the template's user names. It now lists owner, staff and operator.

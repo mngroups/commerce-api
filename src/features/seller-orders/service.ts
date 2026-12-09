@@ -9,6 +9,7 @@ import { postLedger } from "../orders/ledger.js";
 import { ordersRepository } from "../orders/repository.js";
 import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
 import { recordMovement, releaseReservation } from "../stock/service.js";
+import { releaseRedemption } from "../vouchers/service.js";
 import { sellerOrdersRepository as repo } from "./repository.js";
 import type { CancelBody, OrderDetail, OrderListItem, OrderListQuery, ShipBody } from "./schema.js";
 
@@ -164,8 +165,12 @@ export function createSellerOrdersService(db: Db) {
         });
         if (!wasSold) {
           await releaseReservation(tx, id, caller.userName);
+          await releaseRedemption(tx, id);
         } else {
-          for (const line of await ordersRepository.linesOf(tx, [id])) {
+          const lines = await ordersRepository.linesOf(tx, [id]);
+          // Variant order, like every other stock path, so concurrent writers can't deadlock.
+          lines.sort((a, b) => a.variantId.localeCompare(b.variantId));
+          for (const line of lines) {
             if (!(await repo.tracked(tx, line.variantId))) continue;
             await recordMovement(tx, {
               shopId: order.shopId,

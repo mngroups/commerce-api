@@ -3,10 +3,12 @@ import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import type { SalesChannelRow, ShopRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
+import { isPublicHttpsUrl } from "../../lib/public-url.js";
 import type { ShopsRepository } from "./repository.js";
 import type { Channel, CreateShopBody, SettingsPatch, ShopSettings } from "./schema.js";
 
 export const MESSAGES_SHOPS = {
+  revalidateUrl: "URL revalidasi harus https dan bukan alamat internal",
   duplicate: "Toko sudah terdaftar",
   notFound: "Toko tidak ditemukan",
   singleShop: "Tidak tersedia pada mode satu toko",
@@ -35,7 +37,11 @@ const toChannel = (row: SalesChannelRow): Channel => ({
   stock_buffer: row.stockBuffer,
 });
 
-export function createShopsService(db: Db, repo: ShopsRepository, opts: { singleShopId?: string }) {
+export function createShopsService(
+  db: Db,
+  repo: ShopsRepository,
+  opts: { singleShopId?: string; allowPrivateRevalidate?: boolean }
+) {
   async function ownShop(caller: ShopCaller): Promise<ShopRow> {
     // system: `shops` is the tenant table itself; filtered by the caller's own id.
     const row = await withSystem(db, (tx) => repo.findShop(tx, caller.shopId));
@@ -71,6 +77,10 @@ export function createShopsService(db: Db, repo: ShopsRepository, opts: { single
     },
 
     async updateSettings(caller: ShopCaller, patch: SettingsPatch): Promise<ShopSettings> {
+      const url = patch.storefront_revalidate_url;
+      if (url && !opts.allowPrivateRevalidate && !isPublicHttpsUrl(url)) {
+        throw new AppError(422, MESSAGES_SHOPS.revalidateUrl);
+      }
       await ownShop(caller);
       // system: `shops` is the tenant table itself; filtered by the caller's own id.
       const row = await withSystem(db, (tx) =>

@@ -4,6 +4,7 @@ import type { Db } from "../../db/client.js";
 import { type OrderRow, type StatusSource, shopCustomers, shops } from "../../db/schema/index.js";
 import { stockRepository } from "../stock/repository.js";
 import { convertReservation, MESSAGES_STOCK, reserve } from "../stock/service.js";
+import { reclaimRedemption } from "../vouchers/service.js";
 import { paymentEntries, postLedger } from "./ledger.js";
 import { ordersRepository as repo } from "./repository.js";
 import { SOLD_STATUSES, transitionOrder } from "./service.js";
@@ -66,6 +67,7 @@ export async function confirmPaid(
   if (order.status === "pending_payment" || order.status === "expired") {
     await sellStock(tx, order, p.actor, p.now);
   }
+  if (order.status === "expired") await reclaimRedemption(tx, order);
   const paid = await transitionOrder(tx, { order, to: "paid", source: p.source, actor: p.actor });
   const [shop] = await tx
     .select({ bps: shops.platformFeeBps })

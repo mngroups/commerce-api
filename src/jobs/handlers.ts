@@ -27,6 +27,8 @@ export function createHandlers(deps: {
         ...(shop.secret ? { authorization: `Bearer ${shop.secret}` } : {}),
       },
       body: JSON.stringify({ tags }),
+      // A storefront that hangs must not hold the outbox batch (and its row locks).
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) throw new Error(`storefront revalidate failed: ${res.status}`);
   }

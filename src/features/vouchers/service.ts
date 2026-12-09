@@ -88,6 +88,43 @@ export async function redeem(
   return { voucherId: v.id, amount: result.amount };
 }
 
+/**
+ * An unpaid order that expires or is cancelled gives its voucher use back (quota and the
+ * buyer's limit). Called after the stock is released, so locks go variants → voucher.
+ */
+export async function releaseRedemption(tx: Db, orderId: string): Promise<boolean> {
+  const r = await repo.redemptionFor(tx, orderId);
+  if (!r) return false;
+  await repo.lockById(tx, r.voucherId);
+  await repo.unredeem(tx, r.voucherId, orderId);
+  return true;
+}
+
+/**
+ * A late payment for an expired order takes the voucher use again when the quota still
+ * allows; otherwise the discount the buyer already paid stands, unrecorded.
+ */
+export async function reclaimRedemption(
+  tx: Db,
+  order: {
+    id: string;
+    shopId: string;
+    voucherCode: string | null;
+    buyerSnapshot: { email?: string };
+  }
+): Promise<boolean> {
+  if (!order.voucherCode || (await repo.redemptionFor(tx, order.id))) return false;
+  const found = await repo.findByCode(tx, order.shopId, order.voucherCode, { lock: true });
+  if (!found || (found.quota !== null && found.usedCount >= found.quota)) return false;
+  await repo.redeem(tx, {
+    shopId: order.shopId,
+    voucherId: found.id,
+    orderId: order.id,
+    buyerEmail: (order.buyerSnapshot.email ?? "").toLowerCase(),
+  });
+  return true;
+}
+
 export function createVouchersService(db: Db) {
   const scoped = <T>(caller: ShopCaller, fn: (tx: Db) => Promise<T>) =>
     withShop(db, caller.shopId, fn);

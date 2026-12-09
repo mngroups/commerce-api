@@ -18,12 +18,12 @@ export const CSV_HEADER = [
 ];
 const EXPORT_PAGE = 500;
 
-function toCustomer({ customer: c, buyer: b }: CustomerRow): Customer {
+function toCustomer({ customer: c, buyer: b, lastAddress }: CustomerRow): Customer {
   return {
     buyer_id: b.id,
-    name: b.name,
+    name: b.name ?? lastAddress?.recipient ?? null,
     email: b.email,
-    phone: b.phone,
+    phone: b.phone ?? lastAddress?.phone ?? null,
     order_count: c.orderCount,
     total_spent: c.totalSpent,
     last_order_at: c.lastOrderAt.toISOString(),

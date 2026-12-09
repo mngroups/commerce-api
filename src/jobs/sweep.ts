@@ -3,6 +3,7 @@ import { withShop } from "../db/with-shop.js";
 import { ordersRepository } from "../features/orders/repository.js";
 import { transitionOrder } from "../features/orders/service.js";
 import { releaseReservation } from "../features/stock/service.js";
+import { releaseRedemption } from "../features/vouchers/service.js";
 
 const BATCH = 100;
 
@@ -23,6 +24,7 @@ export async function sweepExpired(
       if (order?.status !== "pending_payment") return;
       await transitionOrder(tx, { order, to: "expired", source: "system", actor: "system" });
       releasedReservations += await releaseReservation(tx, order.id, "system");
+      await releaseRedemption(tx, order.id);
       expiredOrders += 1;
     });
   }

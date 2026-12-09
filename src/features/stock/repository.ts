@@ -52,28 +52,48 @@ export const stockRepository = {
   },
 
   heldExpired(tx: Db, variantIds: string[]): Promise<StockReservationRow[]> {
-    return tx
-      .select()
-      .from(stockReservations)
-      .where(
-        and(
-          inArray(stockReservations.variantId, variantIds),
-          eq(stockReservations.status, "held"),
-          lte(stockReservations.expiresAt, sql`now()`)
+    return (
+      tx
+        .select()
+        .from(stockReservations)
+        .where(
+          and(
+            inArray(stockReservations.variantId, variantIds),
+            eq(stockReservations.status, "held"),
+            lte(stockReservations.expiresAt, sql`now()`)
+          )
         )
-      );
+        // Rows another transaction is already releasing (sweep, confirm) are skipped, not awaited:
+        // waiting on them while holding the variant locks would deadlock.
+        .orderBy(asc(stockReservations.variantId))
+        .for("update", { skipLocked: true })
+    );
   },
 
   heldForOrder(tx: Db, orderId: string): Promise<StockReservationRow[]> {
-    return tx
-      .select()
-      .from(stockReservations)
-      .where(and(eq(stockReservations.orderId, orderId), eq(stockReservations.status, "held")))
-      .for("update");
+    return (
+      tx
+        .select()
+        .from(stockReservations)
+        .where(and(eq(stockReservations.orderId, orderId), eq(stockReservations.status, "held")))
+        // Variant order, like `lockVariants`, so every stock path locks in the same order.
+        .orderBy(asc(stockReservations.variantId))
+        .for("update")
+    );
   },
 
-  async setReservationStatus(tx: Db, id: string, status: "converted" | "released"): Promise<void> {
-    await tx.update(stockReservations).set({ status }).where(eq(stockReservations.id, id));
+  /** Moves a reservation out of `held`; false when it already left (never counted twice). */
+  async setReservationStatus(
+    tx: Db,
+    id: string,
+    status: "converted" | "released"
+  ): Promise<boolean> {
+    const rows = await tx
+      .update(stockReservations)
+      .set({ status })
+      .where(and(eq(stockReservations.id, id), eq(stockReservations.status, "held")))
+      .returning({ id: stockReservations.id });
+    return rows.length > 0;
   },
 
   async insertReservation(tx: Db, values: typeof stockReservations.$inferInsert): Promise<void> {

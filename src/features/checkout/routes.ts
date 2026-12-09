@@ -8,6 +8,7 @@ import {
 import { envelopeSchema } from "@mono/server-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { hashToken } from "../../lib/tokens.js";
 import { type BuyerAuth, currentBuyer } from "../../store/buyer-auth.js";
 import type { CheckoutService } from "./service.js";
 
@@ -19,7 +20,17 @@ export const checkoutRoutes: FastifyPluginAsyncZod<{
   app.post(
     "/checkout",
     {
-      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      // Per cart, not per IP: the storefront server calls for every buyer from one address.
+      config: {
+        rateLimit: {
+          max: 10,
+          timeWindow: "1 minute",
+          keyGenerator: (request) => {
+            const token = (request.body as { cart_token?: unknown } | undefined)?.cart_token;
+            return typeof token === "string" ? `cart:${hashToken(token)}` : `ip:${request.ip}`;
+          },
+        },
+      },
       schema: {
         body: checkoutInputSchema,
         response: { 201: envelopeSchema(checkoutResultSchema) },
