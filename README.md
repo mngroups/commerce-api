@@ -24,10 +24,21 @@ docker compose up -d         # Postgres :5432, MinIO :9002 (console :9003), buck
 pnpm dev:issuer              # stand-in for the central auth service on :9000
 cp .env.example .env
 pnpm db:migrate
+pnpm seed:demo               # "Toko Contoh": 6 products, stock, voucher HEMAT10
 pnpm dev                     # http://localhost:8080
+pnpm worker                  # outbox + order expiry (or call /internal/cron/* by hand)
 ```
 
 Dev users (`dev/issuer.json`, all in shop `Toko Contoh`): `owner` / `owner123` (`shop:all`), `staff` / `staff123` (orders + products), `operator` / `operator123` (`platform:all`, creates shops).
+
+## How the commerce core fits together
+
+- **Tenancy.** A shop is a monexa-auth org (`shops.id` = org id). Seller code takes the shop from `shopCallerOf(request.user)` and queries inside `withShop(db, shopId, fn)`, which switches to the `commerce_app` role so Postgres RLS hides other shops' rows. `withSystem` (RLS off) is only for platform-wide tables and cross-shop flows (cart, checkout, webhooks); every call carries a `// system:` comment saying why, and a test enforces it.
+- **Store API** (`/store/v1`, `src/store/scope.ts`). Public to the staff JWT hook. The storefront server forwards the buyer's host as `x-shop-host` (or `?shop=<slug>` for the mall), the cart token as `x-cart-token`, and the buyer session as `authorization: Buyer <token>`.
+- **Money and stock.** Integer rupiah. `ledger_entries` is append-only. Stock changes only through `recordMovement`, and checkout reserves stock until payment or expiry.
+- **Orders.** Every status change goes through `transitionOrder` (`src/features/orders/state-machine.ts` has the table). Payment, by seller confirm or gateway webhook, goes through `confirmPaid`, which is idempotent.
+- **Background work.** Writes enqueue rows in `outbox` in the same transaction. The worker (Docker) or Vercel Cron drains them and expires unpaid orders. Correctness never depends on the timing: expired reservations stop counting at checkout.
+- **Ports.** `src/ports/` holds the payment, shipping, notification and channel interfaces. Project 1 ships manual transfer, a flat shipping rate, and SMTP/console mail.
 
 ## Adding a feature
 
@@ -46,7 +57,7 @@ Then:
 3. Register the routes in `src/app.ts`.
 4. Run `pnpm openapi`. A test fails while `openapi/openapi.json` is stale.
 
-In routes that have a response schema, **call** `reply.ok(...)` and don't `return` it.
+In routes that have a response schema, **call** `reply.ok(...)` and don't `return` it. The exception is a streamed response (the CSV export): it must `return reply`, or Fastify ends the response empty.
 
 ## Environment
 
@@ -69,6 +80,13 @@ In routes that have a response schema, **call** `reply.ok(...)` and don't `retur
 | `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE`                  | – / `false`              | For S3-compatible storage such as MinIO                                                                                                                                                              |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`            | –                        | Set both or neither. With neither, the AWS credential chain is used                                                                                                                                  |
 | `UPLOAD_MAX_BYTES`, `UPLOAD_ALLOWED_TYPES`            | `10485760`, pdf/jpeg/png | Limits for presigned uploads                                                                                                                                                                         |
+| `CRON_SECRET`                                         | required                 | At least 16 characters. The bearer that Vercel Cron sends to `/internal/cron/*`                                                                                                                      |
+| `WORKER_INTERVAL_MS`                                  | `5000`                   | Docker worker loop                                                                                                                                                                                   |
+| `SMTP_URL`, `MAIL_FROM`                               | – / `Monexa <…>`         | Mail for OTP and order notices. Required in production. Unset in dev: messages are logged                                                                                                            |
+| `SINGLE_SHOP_ID`                                      | –                        | Jual putus: pins the Store API to this shop and disables creating shops                                                                                                                              |
+| `PLATFORM_HOST_SUFFIX`                                | –                        | SaaS: `<slug><suffix>` hosts resolve to that shop, e.g. `.monexa.shop`                                                                                                                               |
+| `OTP_TTL_SECONDS`, `BUYER_SESSION_DAYS`               | `300`, `30`              | Buyer login                                                                                                                                                                                          |
+| `MEDIA_BASE_URL`                                      | –                        | Public base for product media keys (CDN or bucket URL)                                                                                                                                               |
 
 An empty value counts as unset. A bad env fails at boot, and the error names the keys but never their values.
 
@@ -83,6 +101,8 @@ An empty value counts as unset. A bad env fails at boot, and the error names the
 Permissions come from the token's `permissions` claim, which the central service manages per client. A change takes effect at the next token refresh.
 
 ## Deployment
+
+See [`docs/deploy.md`](docs/deploy.md) for the commerce setup: the API and worker on Docker, single-shop on Vercel, the database role grant, and the business prerequisites. The template notes below still apply.
 
 - **Vercel:** Git integration, with a preview per branch and production on `main`. `vercel.json` writes `.npmrc` to `/tmp` through `scripts/write-npmrc.sh` (never into the deployed directory), serves only the empty `public/` as static files, and routes everything else to `api/index.ts`. Set `GITLAB_NPM_TOKEN` and `GITLAB_PACKAGE_GROUP_ID` in Vercel, and put the function region next to the database.
   - **Migrations** run in the build (`scripts/vercel-build.sh`), but **only for production**. Previews skip them, because a preview would otherwise apply an unreviewed branch's migrations to the Preview database, which is often the production one.
@@ -102,4 +122,4 @@ Migrations never run at boot.
 
 ## Scripts
 
-`registry:run`, `dev`, `dev:issuer`, `build`, `start`, `db:generate`, `db:migrate`, `db:studio`, `openapi`, `lint`, `typecheck`, `test:coverage`.
+`registry:run`, `dev`, `dev:issuer`, `build`, `start`, `db:generate`, `db:migrate`, `db:studio`, `openapi`, `lint`, `typecheck`, `test:coverage`, `worker` (outbox + expiry loop), `shop:create` (a new shop for an existing org), `seed:demo` (idempotent demo data).

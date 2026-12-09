@@ -246,6 +246,7 @@ export function createCheckoutService(
       ctx: { buyer: BuyerRow | null; now: Date }
     ): Promise<CheckoutResult> {
       try {
+        // system: one checkout spans shops; every lookup names its shop explicitly.
         return await withSystem(db, (tx) => placeIn(tx, input, ctx));
       } catch (err) {
         if (!(err instanceof PriceChanged)) throw err;
@@ -255,6 +256,7 @@ export function createCheckoutService(
     },
 
     quote(p: { shop_id: string; cart_token: string; address: Address }): Promise<ShippingQuote[]> {
+      // system: one checkout spans shops; every lookup names its shop explicitly.
       return withSystem(db, async (tx) => {
         const shop = await shopOrFail(tx, p.shop_id);
         const cart = await cartRepository.byTokenHash(tx, hashToken(p.cart_token));
@@ -274,6 +276,7 @@ export function createCheckoutService(
 
     /** Guest status lookup by the token from the checkout result. */
     byToken(token: string): Promise<StoreOrder> {
+      // system: one checkout spans shops; every lookup names its shop explicitly.
       return withSystem(db, async (tx) => {
         const order = await orders.byTokenHash(tx, hashToken(token));
         if (!order) throw new AppError(404, MESSAGES_ORDERS.notFound);
@@ -283,6 +286,7 @@ export function createCheckoutService(
     },
 
     forBuyer(buyerId: string): Promise<{ items: StoreOrder[] }> {
+      // system: one checkout spans shops; every lookup names its shop explicitly.
       return withSystem(db, async (tx) => {
         const rows = await orders.byBuyer(tx, buyerId, 50);
         const lines = await orders.linesOf(

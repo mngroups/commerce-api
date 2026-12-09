@@ -39,6 +39,7 @@ export function createBuyersService(db: Db, opts: BuyersOptions) {
     async requestOtp(rawEmail: string): Promise<void> {
       const email = normalize(rawEmail);
       const now = new Date();
+      // system: buyers, sessions and login codes are platform-wide.
       await withSystem(db, async (tx) => {
         const recent = await repo.countRecentCodes(tx, email, new Date(now.getTime() - WINDOW_MS));
         if (recent >= REQUESTS_PER_WINDOW) throw new AppError(429, MESSAGES_BUYERS.tooMany);
@@ -73,6 +74,7 @@ export function createBuyersService(db: Db, opts: BuyersOptions) {
         throw new AppError(422, MESSAGES_BUYERS.badCode);
       }
       if (live.codeHash !== hashToken(code)) throw new AppError(422, MESSAGES_BUYERS.badCode);
+      // system: buyers, sessions and login codes are platform-wide.
       return withSystem(db, async (tx) => {
         if (!(await repo.consumeCode(tx, live.id, now))) {
           throw new AppError(422, MESSAGES_BUYERS.badCode);

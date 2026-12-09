@@ -1,0 +1,78 @@
+# Deploying the commerce API
+
+There are two shapes, chosen per client.
+
+| Shape                     | Target           | Runs                                        | Background work                              |
+| ------------------------- | ---------------- | ------------------------------------------- | -------------------------------------------- |
+| **SaaS** (many shops)     | Docker           | API container + worker container + Postgres | The worker loop (`WORKER_INTERVAL_MS`)       |
+| **Jual putus** (one shop) | Docker or Vercel | API (+ worker on Docker)                    | Worker, or Vercel Cron on `/internal/cron/*` |
+
+Both shapes run the same code. A single-shop deployment is one tenant with `SINGLE_SHOP_ID` set.
+
+## 1. Database
+
+Postgres 16 or newer. Migrations create the `commerce_app` role and the row-level security policies (`src/db/migrations/0002_rls.sql`). Inside `withShop` the app runs `set local role commerce_app`, so **the user in `DATABASE_URL` must be a member of that role**:
+
+```sql
+-- once per database, as the owner or a superuser, after the first migration
+grant commerce_app to <db user>;
+```
+
+Without the grant, every seller request fails with `permission denied to set role`. The app user should own the tables (or at least not be subject to RLS) for the `withSystem` paths: cart, checkout, webhooks, the sweep.
+
+Run migrations as a release step, never at boot: `node dist/db/migrate.js` in the image, or `pnpm db:migrate`.
+
+## 2. Docker (SaaS, or jual putus with steady traffic)
+
+Build once and run the same image twice:
+
+```bash
+docker build --secret id=gitlab_npm_token,env=GITLAB_NPM_TOKEN \
+  --build-arg GITLAB_PACKAGE_GROUP_ID=... -t commerce-api .
+
+docker run --rm --env-file .env commerce-api node dist/db/migrate.js   # release step
+docker run -d --env-file .env -p 8080:8080 commerce-api                # API
+docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
+```
+
+- Run **one** worker per database. More are safe, because the outbox drain uses `FOR UPDATE SKIP LOCKED` and the sweep locks each order, but they add nothing.
+- The worker needs the same env as the API, including `SMTP_URL` in production.
+- SaaS shop hosts: set `PLATFORM_HOST_SUFFIX` (e.g. `.monexa.shop`). A shop's own domain goes in `shops.domain` (back-office settings).
+
+## 3. Vercel (jual putus only)
+
+- Create the shop first with `pnpm shop:create --id <org-uuid> --slug <slug> --name "<name>"`, then set `SINGLE_SHOP_ID` to that id.
+- `vercel.json` schedules `GET /internal/cron/sweep` and `GET /internal/cron/outbox` every minute with `CRON_SECRET` as the bearer. Per-minute crons need a paid Vercel plan. On Hobby, use the daily maximum and accept slower mail; stock stays correct because expired reservations stop counting at checkout.
+- Point `DATABASE_URL` at a pooler and keep `DB_POOL_MAX` at 1–3. Set `MIGRATION_DATABASE_URL` to a direct connection.
+- Migrations run in the production build only (`scripts/vercel-build.sh`).
+
+## 4. Environment
+
+All template variables (auth, S3, rate limits) are documented in the README. The commerce variables are:
+
+| Variable               | Required          | Purpose                                                     |
+| ---------------------- | ----------------- | ----------------------------------------------------------- |
+| `CRON_SECRET`          | yes (≥ 16 chars)  | Bearer for `/internal/cron/*`                               |
+| `WORKER_INTERVAL_MS`   | no (5000)         | Docker worker loop                                          |
+| `SMTP_URL`             | yes in production | OTP and order mail                                          |
+| `MAIL_FROM`            | no                | Sender, e.g. `Toko Contoh <no-reply@contoh.id>`             |
+| `SINGLE_SHOP_ID`       | jual putus        | Pins the Store API to this shop and disables creating shops |
+| `PLATFORM_HOST_SUFFIX` | SaaS              | `<slug><suffix>` → shop                                     |
+| `OTP_TTL_SECONDS`      | no (300)          | Buyer login code lifetime                                   |
+| `BUYER_SESSION_DAYS`   | no (30)           | Buyer session length                                        |
+| `MEDIA_BASE_URL`       | recommended       | Public base for product images (CDN or bucket URL)          |
+| `TRUST_PROXY`          | behind a proxy    | `true` so checkout's per-IP rate limit sees the real client |
+
+## 5. After the first deploy
+
+1. Create the shop: `pnpm shop:create ...` (operator users can also use `POST /v1/platform/shops`).
+2. In the back-office settings, set the bank transfer details, the flat shipping cost, the order expiry, and the storefront revalidation URL and secret.
+3. Smoke test: `GET /health`, `GET /ready`, `GET /store/v1/products?shop=<slug>`.
+
+## 6. Business prerequisites (start early, outside engineering)
+
+These have lead time, so the business side should start them before the projects that need them:
+
+- **Payment and shipping accounts** (project 2): merchant onboarding with Midtrans or Xendit, and Biteship or RajaOngkir. Until then, payment is manual transfer confirmed by the seller, and shipping is the shop's flat rate.
+- **Marketplace partner registration** (project 5): Shopee Open Platform and TikTok Shop Partner (ISV) both go through review. TikTok Shop also covers Tokopedia.
+- **Payment regulation** (project 4B): check the Indonesian rules on a platform holding buyer funds before choosing the single-checkout payment flow.

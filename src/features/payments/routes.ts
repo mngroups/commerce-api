@@ -41,6 +41,7 @@ export const paymentRoutes: FastifyPluginAsyncZod<{
       const provider = Object.hasOwn(providers, name) ? providers[name] : undefined;
       if (!provider) throw new AppError(404, MESSAGES_PAYMENTS.unknownProvider);
       const event = await provider.parseWebhook({ headers: request.headers, body: request.body });
+      // system: a webhook names no shop until its order is found by id.
       const result = await withSystem(db, async (tx) => {
         try {
           await tx.transaction(async (sp) => {

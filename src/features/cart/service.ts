@@ -86,6 +86,7 @@ export function createCartService(db: Db) {
 
   return {
     create(): Promise<Cart> {
+      // system: a cart spans shops; each variant read joins its own shop.
       return withSystem(db, async (tx) => {
         const { token, hash } = newToken();
         return view(tx, await repo.create(tx, hash), token);
@@ -93,10 +94,12 @@ export function createCartService(db: Db) {
     },
 
     get(token: string | null): Promise<Cart> {
+      // system: a cart spans shops; each variant read joins its own shop.
       return withSystem(db, async (tx) => view(tx, await cartOf(tx, token)));
     },
 
     add(token: string | null, input: CartAddInput): Promise<Cart> {
+      // system: a cart spans shops; each variant read joins its own shop.
       return withSystem(db, async (tx) => {
         const cart = await cartOf(tx, token);
         const existing = await repo.itemByVariant(tx, cart.id, input.variant_id);
@@ -107,6 +110,7 @@ export function createCartService(db: Db) {
     },
 
     update(token: string | null, itemId: string, qty: number): Promise<Cart> {
+      // system: a cart spans shops; each variant read joins its own shop.
       return withSystem(db, async (tx) => {
         const cart = await cartOf(tx, token);
         const item = await repo.item(tx, cart.id, itemId);
@@ -127,6 +131,7 @@ export function createCartService(db: Db) {
      * storefront's cart token keeps working. Quantities add up, capped at availability.
      */
     merge(token: string | null, buyerId: string): Promise<Cart> {
+      // system: a cart spans shops; each variant read joins its own shop.
       return withSystem(db, async (tx) => {
         const cart = await cartOf(tx, token);
         for (const other of await repo.otherBuyerCarts(tx, buyerId, cart.id)) {
