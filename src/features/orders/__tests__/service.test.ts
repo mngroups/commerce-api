@@ -23,15 +23,15 @@ beforeEach(async () => {
 afterEach(() => t.close());
 
 describe("nextOrderNumber", () => {
-  it("counts per shop per Jakarta day", async () => {
-    const day = new Date("2026-12-09T10:00:00+07:00");
+  it("counts per shop per WITA day", async () => {
+    const day = new Date("2026-12-09T10:00:00+08:00");
     const n1 = await withShop(t.db, SHOP_A, (tx) => nextOrderNumber(tx, SHOP_A, day));
     expect(n1).toBe("INV/261209/0001");
     await seedOrder(t.db, SHOP_A, n1);
     expect(await withShop(t.db, SHOP_A, (tx) => nextOrderNumber(tx, SHOP_A, day))).toBe(
       "INV/261209/0002"
     );
-    const next = new Date("2026-12-10T00:30:00+07:00");
+    const next = new Date("2026-12-10T00:30:00+08:00");
     expect(await withShop(t.db, SHOP_A, (tx) => nextOrderNumber(tx, SHOP_A, next))).toBe(
       "INV/261210/0001"
     );

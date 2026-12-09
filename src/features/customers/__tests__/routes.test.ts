@@ -1,0 +1,132 @@
+import { eq } from "drizzle-orm";
+import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { setupApp } from "../../../__tests__/harness.js";
+import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
+import { storeClient } from "../../../__tests__/store.js";
+import { buyers } from "../../../db/schema/index.js";
+import { withShop } from "../../../db/with-shop.js";
+import { createOrderFromChannel } from "../../orders/service.js";
+
+const h = setupApp();
+const store = storeClient(h);
+const VIEW = ["shop.customer:view"];
+let a: string;
+let b: string;
+
+beforeEach(async () => {
+  await seedShop(h().db, SHOP_A);
+  await seedShop(h().db, SHOP_B);
+  a = (await seedProduct(h().db, SHOP_A, { onHand: 9, price: 50000 })).variant.id;
+  b = (await seedProduct(h().db, SHOP_B, { onHand: 9, price: 20000, sku: "b" })).variant.id;
+});
+
+/** Places and pays one order per shop for `email`. */
+async function buy(email: string, items: [string, string, number][]) {
+  const cart = await store.newCart();
+  for (const [, variant] of items) await store.add(cart, variant, 1);
+  const res = await store.checkout(cart, {
+    email,
+    expected_total: items.reduce((s, [, , price]) => s + price, 0),
+    shops: items.map(([shop]) => shop),
+  });
+  for (const order of res.json().data.orders) {
+    await h().app.inject({
+      method: "POST",
+      url: `/v1/orders/${order.id}/confirm-payment`,
+      headers: await h().as(["shop.order:manage"], { orgId: order.shop_id }),
+    });
+  }
+}
+
+describe("customers", () => {
+  it("shows a shop only its own customers and their orders with that shop", async () => {
+    await buy("budi@x.com", [
+      [SHOP_A, a, 50000],
+      [SHOP_B, b, 20000],
+    ]);
+    const headers = await h().as(VIEW);
+    const list = await h().app.inject({ url: "/v1/customers", headers });
+    expect(list.json().data.total).toBe(1);
+    const row = list.json().data.items[0];
+    expect(row).toMatchObject({
+      email: "budi@x.com",
+      order_count: 1,
+      total_spent: 50000,
+      marketing_consent: false,
+    });
+    const detail = await h().app.inject({ url: `/v1/customers/${row.buyer_id}`, headers });
+    expect(detail.json().data.orders).toHaveLength(1);
+    expect(detail.json().data.orders[0].total).toBe(50000);
+    expect(
+      (await h().app.inject({ url: "/v1/customers?search=zzz", headers })).json().data.total
+    ).toBe(0);
+    expect(
+      (await h().app.inject({ url: "/v1/customers?search=budi", headers })).json().data.total
+    ).toBe(1);
+
+    const patch = await h().app.inject({
+      method: "PATCH",
+      url: `/v1/customers/${row.buyer_id}`,
+      headers,
+      payload: { note: "Pelanggan setia" },
+    });
+    expect(patch.json().data.note).toBe("Pelanggan setia");
+  });
+
+  it("404s a buyer who never bought from this shop", async () => {
+    await buy("budi@x.com", [[SHOP_B, b, 20000]]);
+    const [buyer] = await h().db.select().from(buyers);
+    const res = await h().app.inject({
+      url: `/v1/customers/${buyer!.id}`,
+      headers: await h().as(VIEW),
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("never counts marketplace buyers as customers", async () => {
+    const mall = await h().db.query.salesChannels.findFirst({
+      where: (c, { eq: is }) => is(c.shopId, SHOP_A),
+    });
+    await withShop(h().db, SHOP_A, (tx) =>
+      createOrderFromChannel(tx, {
+        shopId: SHOP_A,
+        channelId: mall!.id,
+        externalOrderId: "X1",
+        buyerSnapshot: { name: "Shopee Buyer" },
+        lines: [{ variantId: a, qty: 1, unitPrice: 50000 }],
+        status: "paid",
+        occurredAt: new Date(),
+      })
+    );
+    const res = await h().app.inject({ url: "/v1/customers", headers: await h().as(VIEW) });
+    expect(res.json().data.total).toBe(0);
+  });
+
+  it("exports CSV with a BOM and defused formulas", async () => {
+    await buy("budi@x.com", [[SHOP_A, a, 50000]]);
+    await h()
+      .db.update(buyers)
+      .set({ name: "=SUM(1)", phone: "+62812" })
+      .where(eq(buyers.email, "budi@x.com"));
+    const res = await h().app.inject({
+      url: "/v1/customers/export",
+      headers: await h().as(["shop.customer:export"]),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toBe("text/csv; charset=utf-8");
+    // The decoder strips a BOM from `body`, so read the bytes.
+    expect([...res.rawPayload.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const lines = res.body.trim().split(/\r\n/);
+    expect(lines[0]).toBe(
+      "Nama,Email,Telepon,Jumlah Pesanan,Total Belanja,Pesanan Terakhir,Setuju Promosi"
+    );
+    expect(lines[1]).toMatch(
+      /^'=SUM\(1\),budi@x\.com,'\+62812,1,50000,\d{4}-\d\d-\d\dT[^,]+,Tidak$/
+    );
+  });
+
+  it("needs the export permission", async () => {
+    const res = await h().app.inject({ url: "/v1/customers/export", headers: await h().as(VIEW) });
+    expect(res.statusCode).toBe(403);
+  });
+});

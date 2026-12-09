@@ -1,0 +1,24 @@
+/**
+ * The shop calendar: WITA (Asia/Makassar, UTC+8, no daylight saving). "Today" on the
+ * dashboard and the day in order numbers both follow it.
+ */
+const OFFSET_MS = 8 * 60 * 60 * 1000;
+
+const shifted = (now: Date) => new Date(now.getTime() + OFFSET_MS);
+
+/** `YYMMDD` of the WITA day. */
+export function localDayKey(now: Date): string {
+  return shifted(now).toISOString().slice(2, 10).replaceAll("-", "");
+}
+
+/** The instant the WITA day containing `now` began. */
+export function localDayStart(now: Date): Date {
+  const s = shifted(now);
+  return new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate()) - OFFSET_MS);
+}
+
+/** The instant the WITA month containing `now` began. */
+export function localMonthStart(now: Date): Date {
+  const s = shifted(now);
+  return new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), 1) - OFFSET_MS);
+}

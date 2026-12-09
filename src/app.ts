@@ -26,6 +26,10 @@ import { attachmentRoutes } from "./features/attachments/routes.js";
 import { catalogRoutes } from "./features/catalog/routes.js";
 import { createCatalogService } from "./features/catalog/service.js";
 import { cronRoutes } from "./features/cron/routes.js";
+import { customerRoutes } from "./features/customers/routes.js";
+import { createCustomersService } from "./features/customers/service.js";
+import { dashboardRoutes } from "./features/dashboard/routes.js";
+import { createDashboardService } from "./features/dashboard/service.js";
 import { sellerOrderRoutes } from "./features/seller-orders/routes.js";
 import { createSellerOrdersService } from "./features/seller-orders/service.js";
 import { createShopsRepository } from "./features/shops/repository.js";
@@ -164,6 +168,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(stockRoutes, { service: createStockService(opts.db) });
 
   await app.register(sellerOrderRoutes, { service: createSellerOrdersService(opts.db) });
+  await app.register(customerRoutes, { service: createCustomersService(opts.db) });
+  await app.register(dashboardRoutes, { service: createDashboardService(opts.db) });
 
   const vouchers = createVouchersService(opts.db);
   await app.register(voucherRoutes, { service: vouchers });
