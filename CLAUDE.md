@@ -1,0 +1,37 @@
+# Commerce API: agent guide
+
+Fastify 5 backend on `@mono/server-kit` (read its README for the plugin options). ESM, TypeScript (NodeNext), Node 24, pnpm 10.33.0. Postgres via Drizzle. See `README.md` for setup.
+
+## Commands
+
+| Command              | What it does                                         |
+| -------------------- | ---------------------------------------------------- |
+| `pnpm test:coverage` | Vitest with PGlite (no Docker). **80%** enforced     |
+| `pnpm typecheck`     | `tsc --noEmit`                                       |
+| `pnpm lint`          | Biome                                                |
+| `pnpm db:generate`   | New migration from `src/db/schema/`                  |
+| `pnpm openapi`       | Regenerate `openapi/openapi.json` (a test checks it) |
+
+## Rules
+
+- Features follow routes → service → repository under `src/features/<name>/`.
+  - Services never import Fastify. Repositories hold queries only. A test enforces this.
+- Every route declares Zod request **and** response schemas.
+- Handlers call `reply.ok(...)` and never `return reply.ok(...)` (it's a type error with a response schema). Expected failures throw the kit's `AppError` with Indonesian copy.
+- Never re-implement what the kit owns:
+  - envelope;
+  - status mapping (401/403/422/503);
+  - auth;
+  - RBAC.
+
+  Guard routes with `app.requirePermission(PERMISSIONS.x)`, adding the string to `src/permissions.ts` first.
+- No in-memory state across requests. Background work happens **only** through `src/jobs/` (transactional outbox + expiry sweep), run by the worker on Docker or the `/internal/cron/*` routes on Vercel. Never start timers in request code.
+- Every shop-owned table has `shop_id` (= the monexa-auth org id). Seller code gets it from `shopCallerOf(request.user)` and runs queries inside `withShop(db, shopId, fn)`, which also turns on Postgres RLS. Another shop's row answers 404.
+- Money is integer rupiah (`bigint`, `mode: "number"`). `ledger_entries` is append-only.
+- Stock changes only through `recordMovement` in `src/features/stock/`: `on_hand`/`reserved` and a `stock_movements` row change together.
+- Product, price, stock and order-status changes `enqueue` an outbox row in the same transaction.
+- Migrations never run at boot. Never edit `src/db/migrations` by hand.
+- Private registry auth lives only in `scripts/write-npmrc.sh`. Never hard-code GitLab project IDs or tokens.
+- Keep the `// #region handbook:*` markers. The Monexa handbook embeds them.
+
+Design: `../docs/superpowers/specs/2026-12-09-commerce-platform-design.md`. Where it differs from the template's rules (coverage, background jobs), this file and the design win.
