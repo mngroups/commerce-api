@@ -8,6 +8,7 @@ import type { Db } from "./client.js";
  */
 export function withShop<T>(db: Db, shopId: string, fn: (tx: Db) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
+    await tx.execute(sql`set local role commerce_app`);
     await tx.execute(sql`select set_config('app.shop_id', ${shopId}, true)`);
     return fn(tx as unknown as Db);
   });
