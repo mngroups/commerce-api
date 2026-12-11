@@ -39,8 +39,8 @@ export interface PaymentGateway {
   }): Promise<GatewayPayment>;
   /** A payment already created for this payable (dedupes after a lost response). */
   findPayment?(credentials: GatewayCredentials, payable: Payable): Promise<GatewayPayment | null>;
-  /** The gateway's current view of a payment (the seller's "check" action). */
-  fetchStatus?(credentials: GatewayCredentials, externalRef: string): Promise<WebhookEvent>;
+  /** The gateway's current view of a payment (the seller's "check"); null while pending. */
+  fetchStatus?(credentials: GatewayCredentials, externalRef: string): Promise<WebhookEvent | null>;
   expirePayment?(credentials: GatewayCredentials, externalRef: string): Promise<void>;
   verifyWebhook?(headers: Record<string, unknown>, credentials: GatewayCredentials): boolean;
   /** Null: not a payment event this app acts on. */
