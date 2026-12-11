@@ -43,7 +43,10 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 ## 3. Vercel (jual putus only)
 
 - Create the shop first with `pnpm shop:create --id <org-uuid> --slug <slug> --name "<name>"`, then set `SINGLE_SHOP_ID` to that id.
-- `vercel.json` schedules `GET /internal/cron/sweep` and `GET /internal/cron/outbox` every minute with `CRON_SECRET` as the bearer. Per-minute crons need a paid Vercel plan. On Hobby, use the daily maximum and accept slower mail; stock stays correct because expired reservations stop counting at checkout.
+- `vercel.json` schedules `GET /internal/cron/sweep` and `GET /internal/cron/outbox` once a day (00:00 and 00:05 WIB), the most a Hobby plan allows, with `CRON_SECRET` as the bearer. That is only a fallback: buyer login codes and other mail go through the outbox, so they need a per-minute drain.
+  - **Hobby:** add an external per-minute cron (for example cron-job.org) that calls both URLs with the header `Authorization: Bearer <CRON_SECRET>`.
+  - **Pro:** change both schedules to `* * * * *` instead.
+  - Stock stays correct either way, because expired reservations stop counting at checkout.
 - Point `DATABASE_URL` at a pooler and keep `DB_POOL_MAX` at 1–3. Set `MIGRATION_DATABASE_URL` to a direct connection.
 - Migrations run in the production build only (`scripts/vercel-build.sh`).
 
