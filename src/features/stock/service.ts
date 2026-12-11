@@ -7,7 +7,10 @@ import { withShop } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { isCheckViolation } from "../../lib/db-errors.js";
 import { stockRepository as repo } from "./repository.js";
-import type { AdjustBody, MovementQuery, VariantStock } from "./schema.js";
+import type { AdjustBody, LevelQuery, MovementQuery, VariantStock } from "./schema.js";
+
+/** A tracked variant with this many or fewer available units is "low" (dashboard and Stok page). */
+export const LOW_STOCK_AT = 5;
 
 export const MESSAGES_STOCK = {
   short: "Stok tidak cukup",
@@ -191,6 +194,35 @@ export function createStockService(db: Db) {
         });
         return toStock(row);
       });
+    },
+
+    async levels(caller: ShopCaller, q: LevelQuery) {
+      const { rows, total } = await withShop(db, caller.shopId, (tx) =>
+        repo.listLevels(tx, {
+          search: q.search || undefined,
+          filter: q.filter,
+          threshold: LOW_STOCK_AT,
+          offset: (q.page - 1) * q.page_size,
+          limit: q.page_size,
+        })
+      );
+      return {
+        items: rows.map((r) => ({
+          variant_id: r.variant.id,
+          product_id: r.variant.productId,
+          product_name: r.productName,
+          // Archived products are filtered out in the query.
+          product_status: r.productStatus as "draft" | "active",
+          sku: r.variant.sku,
+          options: r.variant.options,
+          track_stock: r.variant.trackStock,
+          on_hand: r.variant.onHand,
+          reserved: r.variant.reserved,
+          available: r.available,
+          cover_s3_key: r.coverS3Key,
+        })),
+        total,
+      };
     },
 
     async movements(caller: ShopCaller, q: MovementQuery) {

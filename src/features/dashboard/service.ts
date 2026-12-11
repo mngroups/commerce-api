@@ -2,12 +2,12 @@ import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import { withShop } from "../../db/with-shop.js";
 import { localDate, localDayStart, localMonthStart } from "../../lib/local-time.js";
+import { LOW_STOCK_AT } from "../stock/service.js";
 import { dashboardRepository as repo } from "./repository.js";
 import type { Dashboard } from "./schema.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TREND_DAYS = 30;
-const LOW_STOCK_AT = 5;
 const LIST_SIZE = 5;
 
 /** Last month from its 1st up to the same point in time as `now` is into this month. */

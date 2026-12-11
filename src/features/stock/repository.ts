@@ -1,6 +1,22 @@
-import { and, asc, count, desc, eq, inArray, lte, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  ilike,
+  inArray,
+  lte,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
+  productMedia,
+  products,
   type StockMovementRow,
   type StockReservationRow,
   salesChannels,
@@ -9,9 +25,58 @@ import {
   type VariantRow,
   variants,
 } from "../../db/schema/index.js";
+import { escapeLike } from "../../lib/like.js";
 
 /** Queries only. Callers pass a transaction from withShop/withSystem. */
+const available = sql<number>`${variants.onHand} - ${variants.reserved}`.mapWith(Number);
+
+export type LevelFilter = "all" | "low" | "out";
+
 export const stockRepository = {
+  /**
+   * Active variants of non-archived products: tracked ones by available stock (lowest first),
+   * then untracked ones. `low` is 1..threshold available, `out` is 0 or less; both tracked only.
+   */
+  async listLevels(
+    tx: Db,
+    p: { search?: string; filter: LevelFilter; threshold: number; offset: number; limit: number }
+  ) {
+    const conds: SQL[] = [eq(variants.status, "active"), ne(products.status, "archived")];
+    if (p.search) {
+      const term = `%${escapeLike(p.search)}%`;
+      conds.push(or(ilike(products.name, term), ilike(variants.sku, term)) as SQL);
+    }
+    if (p.filter === "low") {
+      conds.push(eq(variants.trackStock, true), gt(available, 0), lte(available, p.threshold));
+    }
+    if (p.filter === "out") conds.push(eq(variants.trackStock, true), lte(available, 0));
+    const where = and(...conds);
+    const [rows, [totalRow]] = await Promise.all([
+      tx
+        .select({
+          variant: variants,
+          productName: products.name,
+          productStatus: products.status,
+          available,
+          coverS3Key: sql<
+            string | null
+          >`(select ${productMedia.s3Key} from ${productMedia} where ${productMedia.productId} = ${products.id} order by ${productMedia.position}, ${productMedia.id} limit 1)`,
+        })
+        .from(variants)
+        .innerJoin(products, eq(products.id, variants.productId))
+        .where(where)
+        .orderBy(desc(variants.trackStock), asc(available), asc(products.name), asc(variants.sku))
+        .limit(p.limit)
+        .offset(p.offset),
+      tx
+        .select({ n: count() })
+        .from(variants)
+        .innerJoin(products, eq(products.id, variants.productId))
+        .where(where),
+    ]);
+    return { rows, total: totalRow?.n ?? 0 };
+  },
+
   async lockVariants(tx: Db, ids: string[]): Promise<VariantRow[]> {
     // Ascending id order: concurrent checkouts lock in the same order, so they can't deadlock.
     return tx

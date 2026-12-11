@@ -4,8 +4,10 @@ import { shopCallerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
 import {
   adjustBodySchema,
+  levelQuerySchema,
   movementListSchema,
   movementQuerySchema,
+  stockLevelListSchema,
   variantStockSchema,
 } from "./schema.js";
 import type { StockService } from "./service.js";
@@ -24,6 +26,20 @@ export const stockRoutes: FastifyPluginAsyncZod<{ service: StockService }> = asy
       reply.ok(await service.adjust(shopCallerOf(request.user), request.body), {
         message: "Stok diperbarui",
       });
+    }
+  );
+
+  app.get(
+    "/v1/stock/levels",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.productManage),
+      schema: {
+        querystring: levelQuerySchema,
+        response: { 200: envelopeSchema(stockLevelListSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await service.levels(shopCallerOf(request.user), request.query));
     }
   );
 

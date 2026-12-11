@@ -40,6 +40,33 @@ export const movementSchema = z.object({
 });
 export const movementListSchema = z.object({ items: z.array(movementSchema), total: z.number() });
 
+export const levelQuerySchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  filter: z.enum(["all", "low", "out"]).default("all"),
+  page: z.coerce.number().int().min(1).default(1),
+  page_size: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const stockLevelSchema = z.object({
+  variant_id: z.string(),
+  product_id: z.string(),
+  product_name: z.string(),
+  product_status: z.enum(["draft", "active"]),
+  sku: z.string(),
+  options: z.record(z.string(), z.string()),
+  track_stock: z.boolean(),
+  on_hand: z.number(),
+  reserved: z.number(),
+  available: z.number(),
+  /** S3 key of the product's first photo (lowest position), or null without photos. */
+  cover_s3_key: z.string().nullable(),
+});
+export const stockLevelListSchema = z.object({
+  items: z.array(stockLevelSchema),
+  total: z.number(),
+});
+
 export type AdjustBody = z.infer<typeof adjustBodySchema>;
 export type VariantStock = z.infer<typeof variantStockSchema>;
 export type MovementQuery = z.infer<typeof movementQuerySchema>;
+export type LevelQuery = z.infer<typeof levelQuerySchema>;
