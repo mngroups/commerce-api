@@ -86,8 +86,12 @@ describe("payment webhook", () => {
     const order = await placeOrder();
     const first = await hook(paid(order.id));
     expect(first.statusCode).toBe(200);
-    expect(first.json().data).toEqual({ duplicate: false, ignored: false });
-    expect((await hook(paid(order.id))).json().data).toEqual({ duplicate: true, ignored: false });
+    expect(first.json().data).toEqual({ duplicate: false, ignored: false, refused: false });
+    expect((await hook(paid(order.id))).json().data).toEqual({
+      duplicate: true,
+      ignored: false,
+      refused: false,
+    });
     expect(await statusOf(order.id)).toBe("paid");
     const ledger = await h().db.select().from(ledgerEntries);
     expect(ledger.map((e) => e.type).sort()).toEqual(["gateway_fee", "sale"]);
@@ -136,7 +140,7 @@ describe("payment webhook", () => {
   it("ignores a test callback whose external_id is not an order, and records the webhook", async () => {
     const res = await hook({ id: "invoice_123124123", external_id: "invoice_123124123" });
     expect(res.statusCode).toBe(200);
-    expect(res.json().data).toEqual({ duplicate: false, ignored: true });
+    expect(res.json().data).toEqual({ duplicate: false, ignored: true, refused: false });
     const unknown = await hook(paid("00000000-0000-4000-8000-000000000999"));
     expect(unknown.json().data.ignored).toBe(true);
     const [row] = await h()
@@ -165,16 +169,32 @@ describe("payment webhook", () => {
     expect(await statusOf(order.id)).toBe("paid");
   });
 
-  it("refuses a wrong amount with 422", async () => {
+  it("keeps a refused payment on record: wrong amount (spec §7)", async () => {
     const order = await placeOrder();
-    expect((await hook(paid(order.id, { amount: 1 }))).statusCode).toBe(422);
+    const res = await hook(paid(order.id, { amount: 1 }));
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ duplicate: false, ignored: false, refused: true });
     expect(await statusOf(order.id)).toBe("pending_payment");
+    expect(await h().db.select().from(paymentEvents)).toHaveLength(1);
+    expect(await h().db.select().from(ledgerEntries)).toHaveLength(0);
+  });
+
+  it("keeps a refused payment on record: paid after the order was cancelled", async () => {
+    const order = await placeOrder();
+    await h().db.update(orders).set({ status: "cancelled" }).where(eq(orders.id, order.id));
+    const res = await hook(paid(order.id));
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.refused).toBe(true);
+    expect(await statusOf(order.id)).toBe("cancelled");
+    const [event] = await h().db.select().from(paymentEvents);
+    expect(event).toMatchObject({ event: "paid", externalRef: `inv_${order.id}` });
+    expect((await hook(paid(order.id))).json().data.duplicate).toBe(true);
   });
 
   it("records an expired event without touching the order", async () => {
     const order = await placeOrder();
     const res = await hook(paid(order.id, { status: "expired" }));
-    expect(res.json().data).toEqual({ duplicate: false, ignored: false });
+    expect(res.json().data).toEqual({ duplicate: false, ignored: false, refused: false });
     expect(await h().db.select().from(paymentEvents)).toHaveLength(1);
     expect(await statusOf(order.id)).toBe("pending_payment");
   });

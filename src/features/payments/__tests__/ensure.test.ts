@@ -22,7 +22,15 @@ const box = createSecretBox(KEY);
 /** In-memory Xendit: one invoice per external_id, behaviour switchable per test. */
 function fakeXendit() {
   const invoices = new Map<string, GatewayPayment & { amount: number }>();
-  const state = { created: 0, down: false, lose: false };
+  const state = {
+    created: 0,
+    finds: 0,
+    down: false,
+    lose: false,
+    expired: [] as string[],
+    /** Runs inside createPayment: lets a test change the order while the call is in flight. */
+    onCreate: null as null | ((payableId: string) => Promise<void>),
+  };
   const gateway: PaymentGateway = {
     method: "xendit",
     async createPayment({ payable, amount, credentials }) {
@@ -36,10 +44,12 @@ function fakeXendit() {
         amount,
       };
       invoices.set(payable.id, inv);
+      await state.onCreate?.(payable.id);
       if (state.lose) throw new AppError(502, "Gagal menghubungi Xendit, coba lagi");
       return inv;
     },
     async findPayment(_c, payable) {
+      state.finds += 1;
       if (state.down) throw new AppError(502, "Gagal menghubungi Xendit, coba lagi");
       return invoices.get(payable.id) ?? null;
     },
@@ -48,6 +58,9 @@ function fakeXendit() {
         if (inv.externalRef === ref && inv.status !== "pending")
           return { payableId, externalRef: ref, status: inv.status, amount: inv.amount, fee: 4000 };
       return null;
+    },
+    async expirePayment(_c, ref) {
+      state.expired.push(ref);
     },
   };
   return { gateway, invoices, state };
@@ -59,7 +72,14 @@ const store = storeClient(h);
 
 beforeEach(async () => {
   x.invoices.clear();
-  Object.assign(x.state, { created: 0, down: false, lose: false });
+  Object.assign(x.state, {
+    created: 0,
+    finds: 0,
+    down: false,
+    lose: false,
+    expired: [],
+    onCreate: null,
+  });
   await seedShop(h().db, SHOP_A);
   await insertAccount(h().db, {
     shopId: SHOP_A,
@@ -98,6 +118,12 @@ describe("checkout with xendit", () => {
     expect(row?.paymentAccountId).toEqual(expect.any(String));
     const [mail] = await mails();
     expect(String(mail?.payload.text)).toContain("https://pay.test/inv_1");
+  });
+
+  it("makes one gateway call for a brand-new order: no lookup before creating", async () => {
+    await checkout();
+    expect(x.state.finds).toBe(0);
+    expect(x.state.created).toBe(1);
   });
 
   it("answers 201 with url null when the gateway fails, keeps the reservation, and enqueues no email (Review Focus 3)", async () => {
@@ -174,6 +200,34 @@ describe("pay", () => {
     const res = await pay(order.status_token);
     expect(res.statusCode).toBe(503);
     expect(res.json().message).toBe("Pembayaran online belum tersedia");
+  });
+
+  it("expires its own invoice when a concurrent pay stored another link first", async () => {
+    x.state.down = true;
+    const order = await checkout();
+    x.state.down = false;
+    x.state.onCreate = async (id) => {
+      await h()
+        .db.update(orders)
+        .set({ paymentRef: "inv_other", paymentUrl: "https://pay.test/inv_other" })
+        .where(eq(orders.id, id));
+    };
+    const res = await pay(order.status_token);
+    expect(res.json().data.payment.url).toBe("https://pay.test/inv_other");
+    expect(x.state.expired).toEqual(["inv_1"]);
+  });
+
+  it("expires its own invoice when the order was cancelled while it was created", async () => {
+    x.state.down = true;
+    const order = await checkout();
+    x.state.down = false;
+    x.state.onCreate = async (id) => {
+      await h().db.update(orders).set({ status: "cancelled" }).where(eq(orders.id, id));
+    };
+    await pay(order.status_token);
+    expect(x.state.expired).toEqual(["inv_1"]);
+    const [row] = await h().db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row?.paymentUrl).toBeNull();
   });
 
   it("with an unknown token answers 404", async () => {

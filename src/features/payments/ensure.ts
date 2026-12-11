@@ -78,13 +78,21 @@ export function createPaymentService(
     }
   }
 
-  /** Stores the payment once and mails its link in the same transaction. */
-  async function store(orderId: string, payment: GatewayPayment): Promise<OrderRow> {
+  /**
+   * Stores the payment once and mails its link in the same transaction. A payment that lost the
+   * race (another link was stored first, or the order stopped waiting while it was created) is
+   * expired after commit, so one order never has two live invoices.
+   */
+  async function store(ctx: Context, payment: GatewayPayment): Promise<OrderRow> {
+    let orphan = false;
     // system: called from the Store API and checkout, which name no shop; locked by order id.
-    return withSystem(db, async (tx) => {
-      const order = (await orders.lock(tx, orderId)) as OrderRow;
-      if (order.paymentUrl || order.status !== "pending_payment" || !payment.redirectUrl)
+    const result = await withSystem(db, async (tx) => {
+      const order = (await orders.lock(tx, ctx.order.id)) as OrderRow;
+      if (order.paymentUrl || order.status !== "pending_payment") {
+        orphan = payment.status === "pending" && payment.externalRef !== order.paymentRef;
         return order;
+      }
+      if (!payment.redirectUrl) return order;
       const [saved] = await orders.setPayment(tx, order.id, {
         paymentRef: payment.externalRef,
         paymentUrl: payment.redirectUrl,
@@ -104,14 +112,21 @@ export function createPaymentService(
       }
       return saved as OrderRow;
     });
+    if (orphan)
+      // Best effort: if this fails the orphan simply runs out at its own expiry.
+      await ctx.gateway
+        .expirePayment?.(ctx.credentials, payment.externalRef)
+        .catch(() => undefined);
+    return result;
   }
 
   /**
    * The order's hosted payment, created at most once (spec §3): an existing link is returned,
    * a payment the gateway already has for this order is reused, else one is created. Gateway
-   * calls run outside any transaction.
+   * calls run outside any transaction. `fresh` (checkout, the order was just placed) skips the
+   * lookup: no payment can exist yet, and one gateway call keeps checkout within its budget.
    */
-  async function ensurePayment(orderId: string): Promise<OrderRow> {
+  async function ensurePayment(orderId: string, opts: { fresh?: boolean } = {}): Promise<OrderRow> {
     // system: called from the Store API and checkout, which name no shop; locked by order id.
     const ctx = await withSystem(db, async (tx): Promise<Context | OrderRow> => {
       const order = await orders.lock(tx, orderId);
@@ -127,7 +142,7 @@ export function createPaymentService(
 
     const { order, shop, gateway, credentials } = ctx;
     const payable = { kind: "order" as const, id: order.id, number: order.number };
-    const found = (await gateway.findPayment?.(credentials, payable)) ?? null;
+    const found = opts.fresh ? null : ((await gateway.findPayment?.(credentials, payable)) ?? null);
     if (found?.status === "expired") throw new AppError(409, MESSAGES_PAYMENTS.expired);
     if (found?.status === "paid") {
       const event = await gateway.fetchStatus?.(credentials, found.externalRef);
@@ -149,7 +164,7 @@ export function createPaymentService(
         buyer: { email: order.buyerSnapshot.email ?? "" },
         expiresAt: order.paymentExpiresAt ?? now(),
       }));
-    return store(order.id, payment);
+    return store(ctx, payment);
   }
 
   return { ensurePayment, confirmFromGateway, gatewayOf };

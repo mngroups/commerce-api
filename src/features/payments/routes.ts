@@ -24,6 +24,7 @@ function openedOrNull(box: SecretBox, account: ShopPaymentAccountRow): GatewayCr
   }
 }
 const IGNORED = Symbol("ignored");
+const REFUSED = Symbol("refused");
 
 /**
  * Gateway callbacks (Store API scope, public, not rate-limited), one URL per shop account:
@@ -33,8 +34,9 @@ const IGNORED = Symbol("ignored");
  * 2. an event that is not a payment of this account's orders is acknowledged and ignored
  *    (Xendit's dashboard "test callback" included);
  * 3. first write wins on `(provider, external_ref, event)`: a redelivery is `duplicate`;
- * 4. a paid event confirms the order; event and effect commit together, so a failure is
- *    retried by the gateway.
+ * 4. a paid event confirms the order. An expected refusal (wrong amount, order cancelled or
+ *    too late, stock gone) keeps the event on record for a manual refund (spec §7) and answers
+ *    `refused`; an unexpected failure rolls back both, so the gateway retries.
  */
 export const paymentRoutes: FastifyPluginAsyncZod<{
   db: Db;
@@ -50,7 +52,9 @@ export const paymentRoutes: FastifyPluginAsyncZod<{
         hide: true,
         params: z.object({ provider: z.string().min(1).max(40), accountId: z.string().max(64) }),
         response: {
-          200: envelopeSchema(z.object({ duplicate: z.boolean(), ignored: z.boolean() })),
+          200: envelopeSchema(
+            z.object({ duplicate: z.boolean(), ignored: z.boolean(), refused: z.boolean() })
+          ),
         },
       },
     },
@@ -91,10 +95,24 @@ export const paymentRoutes: FastifyPluginAsyncZod<{
           if (isUniqueViolation(err)) return DUPLICATE;
           throw err;
         }
-        if (event.status === "paid") await payments.confirmFromGateway(tx, order, event, name);
+        if (event.status !== "paid") return null;
+        try {
+          await tx.transaction((sp) => payments.confirmFromGateway(sp, order, event, name));
+        } catch (err) {
+          if (!(err instanceof AppError)) throw err;
+          request.log.warn(
+            { orderId: order.id, externalRef: event.externalRef, reason: err.message },
+            "gateway payment refused; kept for manual refund"
+          );
+          return REFUSED;
+        }
         return null;
       });
-      reply.ok({ duplicate: result === DUPLICATE, ignored: result === IGNORED });
+      reply.ok({
+        duplicate: result === DUPLICATE,
+        ignored: result === IGNORED,
+        refused: result === REFUSED,
+      });
     }
   );
 };

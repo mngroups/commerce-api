@@ -274,7 +274,7 @@ export function createCheckoutService(
     for (const id of ids) {
       const view = result.orders.find((o) => o.id === id);
       try {
-        const order = await deps.payments.ensurePayment(id);
+        const order = await deps.payments.ensurePayment(id, { fresh: true });
         if (view) view.payment.url = order.paymentUrl ?? null;
       } catch (err) {
         deps.log?.warn({ err, orderId: id }, "payment link not created at checkout");
