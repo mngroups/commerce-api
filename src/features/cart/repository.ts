@@ -103,6 +103,10 @@ export const cartRepository = {
     await tx.update(cartItems).set(v).where(eq(cartItems.id, id));
   },
 
+  async deleteItems(tx: Db, ids: string[]) {
+    if (ids.length) await tx.delete(cartItems).where(inArray(cartItems.id, ids));
+  },
+
   async deleteItem(tx: Db, id: string) {
     await tx.delete(cartItems).where(eq(cartItems.id, id));
   },

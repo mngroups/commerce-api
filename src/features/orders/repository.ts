@@ -90,6 +90,15 @@ export const ordersRepository = {
     return row ?? null;
   },
 
+  /** Payment fields only; status changes go through `transitionOrder`. */
+  async setPayment(
+    tx: Db,
+    id: string,
+    v: { paymentRef?: string; paymentUrl?: string }
+  ): Promise<OrderRow[]> {
+    return tx.update(orders).set(v).where(eq(orders.id, id)).returning();
+  },
+
   async byExternal(tx: Db, channelId: string, externalOrderId: string): Promise<OrderRow | null> {
     const [row] = await tx
       .select()

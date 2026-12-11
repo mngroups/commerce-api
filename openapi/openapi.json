@@ -8739,6 +8739,10 @@
                     "type": "string",
                     "minLength": 1
                   },
+                  "shop_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
                   "email": {
                     "type": "string",
                     "format": "email",
@@ -8836,6 +8840,7 @@
                 },
                 "required": [
                   "cart_token",
+                  "shop_id",
                   "email",
                   "address",
                   "shipping",
@@ -8994,12 +8999,17 @@
                                   "expires_at": {
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "url": {
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "method",
                                   "instructions",
-                                  "expires_at"
+                                  "expires_at",
+                                  "url"
                                 ],
                                 "additionalProperties": false
                               },
@@ -9056,6 +9066,238 @@
                       "required": [
                         "checkout_id",
                         "orders"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/store/v1/orders/{token}/pay": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "in": "path",
+            "name": "token",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "number": {
+                          "type": "string"
+                        },
+                        "status_token": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "shop_id": {
+                          "type": "string"
+                        },
+                        "shop_name": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending_payment",
+                            "paid",
+                            "processing",
+                            "shipped",
+                            "completed",
+                            "cancelled",
+                            "expired",
+                            "refunded"
+                          ]
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "variant_id": {
+                                "type": "string"
+                              },
+                              "product_name": {
+                                "type": "string"
+                              },
+                              "variant_label": {
+                                "type": "string"
+                              },
+                              "sku": {
+                                "type": "string"
+                              },
+                              "unit_price": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "qty": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "exclusiveMinimum": true,
+                                "maximum": 9007199254740991
+                              },
+                              "line_total": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "variant_id",
+                              "product_name",
+                              "variant_label",
+                              "sku",
+                              "unit_price",
+                              "qty",
+                              "line_total"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "subtotal": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "discount_amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "shipping_cost": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "tax_amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "payment": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "type": "string"
+                            },
+                            "instructions": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "expires_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "url": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "method",
+                            "instructions",
+                            "expires_at",
+                            "url"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "shipment": {
+                          "type": "object",
+                          "properties": {
+                            "courier": {
+                              "type": "string"
+                            },
+                            "service": {
+                              "type": "string"
+                            },
+                            "tracking_number": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "courier",
+                            "service",
+                            "tracking_number"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "address_masked": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "number",
+                        "status_token",
+                        "shop_id",
+                        "shop_name",
+                        "status",
+                        "lines",
+                        "subtotal",
+                        "discount_amount",
+                        "shipping_cost",
+                        "tax_amount",
+                        "total",
+                        "payment",
+                        "shipment",
+                        "address_masked",
+                        "created_at"
                       ],
                       "additionalProperties": false
                     }
@@ -9382,12 +9624,17 @@
                             "expires_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "url": {
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "method",
                             "instructions",
-                            "expires_at"
+                            "expires_at",
+                            "url"
                           ],
                           "additionalProperties": false
                         },
@@ -9602,12 +9849,17 @@
                                   "expires_at": {
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "url": {
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "method",
                                   "instructions",
-                                  "expires_at"
+                                  "expires_at",
+                                  "url"
                                 ],
                                 "additionalProperties": false
                               },

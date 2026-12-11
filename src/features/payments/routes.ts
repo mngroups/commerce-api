@@ -6,14 +6,10 @@ import { paymentEvents } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import { isUniqueViolation } from "../../lib/db-errors.js";
 import type { GatewayRegistry } from "../../ports/payment.js";
-import { confirmPaid } from "../orders/confirm.js";
 import { ordersRepository } from "../orders/repository.js";
+import { MESSAGES_PAYMENTS, type PaymentService } from "./ensure.js";
 
-export const MESSAGES_PAYMENTS = {
-  unknownProvider: "Tidak ditemukan",
-  orderNotFound: "Pesanan tidak ditemukan",
-  amount: "Jumlah pembayaran tidak sesuai",
-} as const;
+export { MESSAGES_PAYMENTS };
 
 const DUPLICATE = Symbol("duplicate");
 
@@ -25,7 +21,8 @@ const DUPLICATE = Symbol("duplicate");
 export const paymentRoutes: FastifyPluginAsyncZod<{
   db: Db;
   gateways: GatewayRegistry;
-}> = async (app, { db, gateways }) => {
+  payments: PaymentService;
+}> = async (app, { db, gateways, payments }) => {
   app.post(
     "/payments/webhook/:provider",
     {
@@ -63,14 +60,7 @@ export const paymentRoutes: FastifyPluginAsyncZod<{
           ? await ordersRepository.lock(tx, event.payableId)
           : null;
         if (!order) throw new AppError(404, MESSAGES_PAYMENTS.orderNotFound);
-        if (event.amount !== order.total) throw new AppError(422, MESSAGES_PAYMENTS.amount);
-        await confirmPaid(tx, order.id, {
-          source: "system",
-          actor: name,
-          now: new Date(),
-          gatewayFee: event.fee,
-          externalRef: event.externalRef,
-        });
+        await payments.confirmFromGateway(tx, order, event, name);
         return null;
       });
       reply.ok({ duplicate: result === DUPLICATE });

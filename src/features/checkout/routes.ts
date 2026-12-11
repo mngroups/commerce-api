@@ -46,6 +46,20 @@ export const checkoutRoutes: FastifyPluginAsyncZod<{
   );
 
   app.post(
+    "/orders/:token/pay",
+    {
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      schema: {
+        params: z.object({ token: z.string().min(1).max(100) }),
+        response: { 200: envelopeSchema(storeOrderSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await service.pay(request.params.token));
+    }
+  );
+
+  app.post(
     "/shipping/quote",
     {
       schema: {

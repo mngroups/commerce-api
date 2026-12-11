@@ -42,7 +42,9 @@ export function storeClient(h: () => Harness) {
       cart: Record<string, string>,
       p: {
         expected_total: number;
+        /** Shipping options are sent for each; `shop_id` is `shop`, else the first. */
         shops: string[];
+        shop?: string;
         email?: string;
         vouchers?: Record<string, string>;
         via?: "own_store" | "mall";
@@ -55,6 +57,7 @@ export function storeClient(h: () => Harness) {
         headers: p.headers,
         payload: {
           cart_token: cart["x-cart-token"],
+          shop_id: p.shop ?? p.shops[0],
           email: p.email ?? "a@x.com",
           address: ADDRESS,
           shipping: Object.fromEntries(p.shops.map((s) => [s, { option_id: "flat" }])),

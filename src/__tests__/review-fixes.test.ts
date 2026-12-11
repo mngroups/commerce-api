@@ -58,19 +58,6 @@ describe("final review #2: guests never write a buyer's profile", () => {
 });
 
 describe("final review #3: one lock order everywhere", () => {
-  it("places a multi-shop checkout shop by shop in id order", async () => {
-    const a = (await seedProduct(h().db, SHOP_A, { onHand: 5, price: 1000 })).variant.id;
-    const b = (await seedProduct(h().db, SHOP_B, { onHand: 5, price: 1000, sku: "b" })).variant.id;
-    const cart = await store.newCart();
-    await store.add(cart, b, 1);
-    await store.add(cart, a, 1);
-    const res = await store.checkout(cart, { expected_total: 2000, shops: [SHOP_A, SHOP_B] });
-    expect(res.json().data.orders.map((o: { shop_id: string }) => o.shop_id)).toEqual([
-      SHOP_A,
-      SHOP_B,
-    ]);
-  });
-
   it("reads an order's reservations in variant order and never releases one twice", async () => {
     const v1 = (await seedProduct(h().db, SHOP_A, { slug: "p1", sku: "s1", onHand: 5 })).variant.id;
     const v2 = (await seedProduct(h().db, SHOP_A, { slug: "p2", sku: "s2", onHand: 5 })).variant.id;
@@ -109,13 +96,17 @@ describe("final review #4: checkout is limited per cart, not per storefront", ()
     const codes: number[] = [];
     for (let i = 0; i < 12; i += 1) {
       const cart = await store.newCart();
-      codes.push((await store.checkout(cart, { expected_total: 0, shops: [] })).statusCode);
+      codes.push(
+        (await store.checkout(cart, { expected_total: 0, shops: [], shop: SHOP_A })).statusCode
+      );
     }
     expect(codes).not.toContain(429);
     const cart = await store.newCart();
     const same: number[] = [];
     for (let i = 0; i < 11; i += 1)
-      same.push((await store.checkout(cart, { expected_total: 0, shops: [] })).statusCode);
+      same.push(
+        (await store.checkout(cart, { expected_total: 0, shops: [], shop: SHOP_A })).statusCode
+      );
     expect(same.at(-1)).toBe(429);
   });
 });

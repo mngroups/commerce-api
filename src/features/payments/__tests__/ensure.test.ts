@@ -1,0 +1,166 @@
+import { randomBytes } from "node:crypto";
+import { AppError } from "@mono/server-kit";
+import { eq } from "drizzle-orm";
+import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { setupApp } from "../../../__tests__/harness.js";
+import { SHOP_A } from "../../../__tests__/helpers.js";
+import { storeClient } from "../../../__tests__/store.js";
+import { ledgerEntries, orders, outbox, stockReservations } from "../../../db/schema/index.js";
+import { createSecretBox } from "../../../lib/secret-box.js";
+import type { GatewayPayment, PaymentGateway, WebhookEvent } from "../../../ports/payment.js";
+import { insertAccount, sealCredentials } from "../accounts.js";
+
+const KEY = randomBytes(32).toString("base64");
+const box = createSecretBox(KEY);
+
+/** In-memory Xendit: one invoice per external_id, behaviour switchable per test. */
+function fakeXendit() {
+  const invoices = new Map<string, GatewayPayment & { amount: number }>();
+  const state = { created: 0, down: false, lose: false };
+  const gateway: PaymentGateway = {
+    method: "xendit",
+    async createPayment({ payable, amount, credentials }) {
+      if (state.down) throw new AppError(502, "Gagal menghubungi Xendit, coba lagi");
+      expect(credentials?.secretKey).toBe("xnd_test");
+      state.created += 1;
+      const inv = {
+        externalRef: `inv_${state.created}`,
+        redirectUrl: `https://pay.test/inv_${state.created}`,
+        status: "pending" as const,
+        amount,
+      };
+      invoices.set(payable.id, inv);
+      if (state.lose) throw new AppError(502, "Gagal menghubungi Xendit, coba lagi");
+      return inv;
+    },
+    async findPayment(_c, payable) {
+      if (state.down) throw new AppError(502, "Gagal menghubungi Xendit, coba lagi");
+      return invoices.get(payable.id) ?? null;
+    },
+    async fetchStatus(_c, ref): Promise<WebhookEvent | null> {
+      for (const [payableId, inv] of invoices)
+        if (inv.externalRef === ref && inv.status !== "pending")
+          return { payableId, externalRef: ref, status: inv.status, amount: inv.amount, fee: 4000 };
+      return null;
+    },
+  };
+  return { gateway, invoices, state };
+}
+
+const x = fakeXendit();
+const h = setupApp({ PAYMENT_CREDENTIALS_KEY: KEY }, { gateways: { xendit: x.gateway } });
+const store = storeClient(h);
+
+beforeEach(async () => {
+  x.invoices.clear();
+  Object.assign(x.state, { created: 0, down: false, lose: false });
+  await seedShop(h().db, SHOP_A);
+  await insertAccount(h().db, {
+    shopId: SHOP_A,
+    provider: "xendit",
+    credentialsEnc: sealCredentials(box, { secretKey: "xnd_test", callbackToken: "cb" }),
+  });
+});
+
+async function checkout() {
+  const { variant } = await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 });
+  const cart = await store.newCart();
+  await store.add(cart, variant.id, 1);
+  const res = await store.checkout(cart, { expected_total: 50000, shops: [SHOP_A] });
+  expect(res.statusCode).toBe(201);
+  return res.json().data.orders[0] as {
+    id: string;
+    status_token: string;
+    payment: { method: string; url: string | null; instructions: string | null };
+  };
+}
+const pay = (token: string) =>
+  h().app.inject({ method: "POST", url: `/store/v1/orders/${token}/pay` });
+const mails = async () =>
+  (await h().db.select().from(outbox)).filter((r) => r.topic === "notification.send");
+
+describe("checkout with xendit", () => {
+  it("returns payment.url and stores payment_ref", async () => {
+    const order = await checkout();
+    expect(order.payment).toMatchObject({
+      method: "xendit",
+      url: "https://pay.test/inv_1",
+      instructions: null,
+    });
+    const [row] = await h().db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row).toMatchObject({ paymentRef: "inv_1", paymentUrl: "https://pay.test/inv_1" });
+    expect(row?.paymentAccountId).toEqual(expect.any(String));
+    const [mail] = await mails();
+    expect(String(mail?.payload.text)).toContain("https://pay.test/inv_1");
+  });
+
+  it("answers 201 with url null when the gateway fails, keeps the reservation, and enqueues no email (Review Focus 3)", async () => {
+    x.state.down = true;
+    const order = await checkout();
+    expect(order.payment.url).toBeNull();
+    expect(await h().db.select().from(stockReservations)).toHaveLength(1);
+    expect(await mails()).toHaveLength(0);
+  });
+});
+
+describe("pay", () => {
+  it("creates the invoice later and enqueues the email exactly once", async () => {
+    x.state.down = true;
+    const order = await checkout();
+    x.state.down = false;
+    const res = await pay(order.status_token);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.payment.url).toBe("https://pay.test/inv_1");
+    await pay(order.status_token);
+    expect(await mails()).toHaveLength(1);
+  });
+
+  it("twice returns the same url and creates once", async () => {
+    const order = await checkout();
+    const again = await pay(order.status_token);
+    expect(again.json().data.payment.url).toBe(order.payment.url);
+    expect(x.state.created).toBe(1);
+  });
+
+  it("reuses an invoice found by external_id instead of creating one (Review Focus 2)", async () => {
+    x.state.lose = true;
+    const order = await checkout();
+    expect(order.payment.url).toBeNull();
+    x.state.lose = false;
+    const res = await pay(order.status_token);
+    expect(res.json().data.payment.url).toBe("https://pay.test/inv_1");
+    expect(x.state.created).toBe(1);
+  });
+
+  it("confirms the order when the found invoice is already paid", async () => {
+    x.state.lose = true;
+    const order = await checkout();
+    const inv = x.invoices.get(order.id);
+    if (inv) inv.status = "paid";
+    const res = await pay(order.status_token);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.status).toBe("paid");
+    const [row] = await h().db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row).toMatchObject({ status: "paid", paymentRef: "inv_1" });
+    const ledger = await h().db.select().from(ledgerEntries);
+    expect(ledger.map((e) => e.type).sort()).toEqual(["gateway_fee", "sale"]);
+  });
+
+  it("answers 409 for an expired invoice and for a paid order", async () => {
+    x.state.lose = true;
+    const order = await checkout();
+    const inv = x.invoices.get(order.id);
+    if (inv) inv.status = "expired";
+    const expired = await pay(order.status_token);
+    expect(expired.statusCode).toBe(409);
+    expect(expired.json().message).toBe("Batas waktu pembayaran sudah lewat");
+    await h().db.update(orders).set({ status: "paid" }).where(eq(orders.id, order.id));
+    const paid = await pay(order.status_token);
+    expect(paid.statusCode).toBe(409);
+    expect(paid.json().message).toBe("Pesanan ini sudah tidak menunggu pembayaran");
+  });
+
+  it("with an unknown token answers 404", async () => {
+    expect((await pay("nope")).statusCode).toBe(404);
+  });
+});

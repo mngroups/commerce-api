@@ -6,13 +6,15 @@ import type {
   StoreOrder,
 } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
+import { transferInstructions } from "../../adapters/payment/manual-transfer.js";
 import type { Db } from "../../db/client.js";
 import type { BuyerRow, CartItemRow, ShopRow } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { formatLocal } from "../../lib/local-time.js";
+import type { SecretBox } from "../../lib/secret-box.js";
 import { hashToken, newToken } from "../../lib/tokens.js";
-import type { PaymentGateway } from "../../ports/payment.js";
+import type { GatewayRegistry } from "../../ports/payment.js";
 import type { ShippingProvider } from "../../ports/shipping.js";
 import { buyersRepository } from "../buyers/repository.js";
 import { cartRepository, type VariantInfo } from "../cart/repository.js";
@@ -20,6 +22,8 @@ import { type CartService, MESSAGES_CART, variantLabel } from "../cart/service.j
 import { nextOrderNumber } from "../orders/numbering.js";
 import { ordersRepository as orders } from "../orders/repository.js";
 import { MESSAGES_ORDERS, toStoreOrder } from "../orders/service.js";
+import { resolveGateway } from "../payments/accounts.js";
+import type { PaymentService } from "../payments/ensure.js";
 import { reserve } from "../stock/service.js";
 import { calcDiscount } from "../vouchers/calc.js";
 import { vouchersRepository } from "../vouchers/repository.js";
@@ -49,7 +53,15 @@ const HOUR_MS = 60 * 60 * 1000;
 
 export function createCheckoutService(
   db: Db,
-  deps: { payment: PaymentGateway; shipping: ShippingProvider; carts: CartService }
+  deps: {
+    gateways: GatewayRegistry;
+    box: SecretBox | null;
+    payments: PaymentService;
+    shipping: ShippingProvider;
+    carts: CartService;
+    /** Where a failed post-commit gateway call is reported (the order still stands). */
+    log?: { warn(obj: object, msg: string): void };
+  }
 ) {
   async function shopOrFail(tx: Db, id: string): Promise<ShopRow> {
     const shop = await orders.shop(tx, id);
@@ -124,10 +136,12 @@ export function createCheckoutService(
     tx: Db,
     input: CheckoutInput,
     ctx: { buyer: BuyerRow | null; now: Date }
-  ): Promise<CheckoutResult> {
+  ): Promise<{ result: CheckoutResult; gatewayOrders: string[] }> {
     const cart = await cartRepository.byTokenHash(tx, hashToken(input.cart_token), { lock: true });
     if (!cart) throw new AppError(404, MESSAGES_CART.notFound);
-    const items = await cartRepository.items(tx, cart.id);
+    const all = await cartRepository.items(tx, cart.id);
+    // One shop per checkout: other shops' items stay in the cart.
+    const items = all.filter((i) => i.shopId === input.shop_id);
     if (items.length === 0) throw new AppError(422, MESSAGES_CHECKOUT.emptyCart);
     const plans = await plan(tx, input, items, ctx.now);
 
@@ -149,6 +163,7 @@ export function createCheckoutService(
     });
 
     const placed: StoreOrder[] = [];
+    const gatewayOrders: string[] = [];
     // Shop id order: the per-shop advisory locks are taken in one global order.
     plans.sort((x, y) => x.shop.id.localeCompare(y.shop.id));
     for (const p of plans) {
@@ -156,6 +171,7 @@ export function createCheckoutService(
       if (!channel) throw new AppError(404, "Toko tidak ditemukan");
       const status = newToken();
       const expiresAt = new Date(ctx.now.getTime() + p.shop.orderExpiryHours * HOUR_MS);
+      const { gateway, accountId } = await resolveGateway(tx, p.shop.id, deps.gateways, deps.box);
       const order = await orders.insertOrder(tx, {
         shopId: p.shop.id,
         channelId: channel.id,
@@ -170,7 +186,8 @@ export function createCheckoutService(
         voucherCode: p.voucherCode,
         shippingCost: p.quote.cost,
         total: p.total,
-        paymentMethod: deps.payment.method,
+        paymentMethod: gateway.method,
+        paymentAccountId: accountId,
         paymentExpiresAt: expiresAt,
         address: { ...input.address },
         courier: p.quote.courier,
@@ -218,36 +235,52 @@ export function createCheckoutService(
           now: ctx.now,
         });
       }
-      const payment = await deps.payment.createPayment({
-        shop: p.shop,
-        payable: { kind: "order", id: order.id, number: order.number },
-        amount: order.total,
-        buyer: { email },
-        credentials: null,
-        expiresAt,
-      });
       const view = toStoreOrder(order, lines, p.shop, status.token);
-      view.payment.instructions = payment.instructions ?? null;
       await enqueue(tx, {
         shopId: p.shop.id,
         topic: "order.status_changed",
         payload: { order_id: order.id, number: order.number, from: null, to: "pending_payment" },
       });
-      await enqueue(tx, {
-        shopId: p.shop.id,
-        topic: "notification.send",
-        payload: {
-          to: email,
-          subject: `Menunggu pembayaran — ${order.number}`,
-          text: `Terima kasih, pesanan ${order.number} dari ${p.shop.name} sudah kami terima.\n${
-            payment.instructions ?? ""
-          }\nBayar sebelum ${formatLocal(expiresAt)}.`,
-        },
-      });
+      if (accountId) {
+        // Gateway orders mail their payment link once it exists (`ensurePayment`).
+        gatewayOrders.push(order.id);
+      } else {
+        await enqueue(tx, {
+          shopId: p.shop.id,
+          topic: "notification.send",
+          payload: {
+            to: email,
+            subject: `Menunggu pembayaran — ${order.number}`,
+            text: `Terima kasih, pesanan ${order.number} dari ${p.shop.name} sudah kami terima.\n${transferInstructions(
+              p.shop.bankTransfer,
+              order.total
+            )}\nBayar sebelum ${formatLocal(expiresAt)}.`,
+          },
+        });
+      }
       placed.push(view);
     }
-    await cartRepository.deleteCart(tx, cart.id);
-    return { checkout_id: checkout.id, orders: placed };
+    if (items.length === all.length) await cartRepository.deleteCart(tx, cart.id);
+    else
+      await cartRepository.deleteItems(
+        tx,
+        items.map((i) => i.id)
+      );
+    return { result: { checkout_id: checkout.id, orders: placed }, gatewayOrders };
+  }
+
+  /** After commit: create each gateway order's payment; a gateway failure leaves url null. */
+  async function attachPayments(result: CheckoutResult, ids: string[]): Promise<CheckoutResult> {
+    for (const id of ids) {
+      const view = result.orders.find((o) => o.id === id);
+      try {
+        const order = await deps.payments.ensurePayment(id);
+        if (view) view.payment.url = order.paymentUrl ?? null;
+      } catch (err) {
+        deps.log?.warn({ err, orderId: id }, "payment link not created at checkout");
+      }
+    }
+    return result;
   }
 
   return {
@@ -260,8 +293,9 @@ export function createCheckoutService(
       ctx: { buyer: BuyerRow | null; now: Date }
     ): Promise<CheckoutResult> {
       try {
-        // system: one checkout spans shops; every lookup names its shop explicitly.
-        return await withSystem(db, (tx) => placeIn(tx, input, ctx));
+        // system: a checkout is not yet any shop's; every lookup names its shop explicitly.
+        const { result, gatewayOrders } = await withSystem(db, (tx) => placeIn(tx, input, ctx));
+        return await attachPayments(result, gatewayOrders);
       } catch (err) {
         if (!(err instanceof PriceChanged)) throw err;
         const cart = await deps.carts.get(input.cart_token);
@@ -285,6 +319,22 @@ export function createCheckoutService(
           p.address,
           items.map((item) => ({ item, info: info.get(item.variantId) as VariantInfo }))
         );
+      });
+    },
+
+    /**
+     * The buyer's "pay now": a gateway order gets (or keeps) its hosted payment link; a
+     * manual-transfer order answers its transfer instructions.
+     */
+    async pay(token: string): Promise<StoreOrder> {
+      // system: a guest token names no shop until its order is found.
+      const found = await withSystem(db, (tx) => orders.byTokenHash(tx, hashToken(token)));
+      if (!found) throw new AppError(404, MESSAGES_ORDERS.notFound);
+      const order = found.paymentAccountId ? await deps.payments.ensurePayment(found.id) : found;
+      // system: as above; the order names its shop.
+      return withSystem(db, async (tx) => {
+        const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
+        return toStoreOrder(order, await orders.linesOf(tx, [order.id]), shop);
       });
     },
 

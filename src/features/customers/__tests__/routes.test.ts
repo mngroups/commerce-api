@@ -20,21 +20,19 @@ beforeEach(async () => {
   b = (await seedProduct(h().db, SHOP_B, { onHand: 9, price: 20000, sku: "b" })).variant.id;
 });
 
-/** Places and pays one order per shop for `email`. */
+/** Places and pays one order per shop for `email` (one checkout per shop). */
 async function buy(email: string, items: [string, string, number][]) {
   const cart = await store.newCart();
   for (const [, variant] of items) await store.add(cart, variant, 1);
-  const res = await store.checkout(cart, {
-    email,
-    expected_total: items.reduce((s, [, , price]) => s + price, 0),
-    shops: items.map(([shop]) => shop),
-  });
-  for (const order of res.json().data.orders) {
-    await h().app.inject({
-      method: "POST",
-      url: `/v1/orders/${order.id}/confirm-payment`,
-      headers: await h().as(["shop.order:manage"], { orgId: order.shop_id }),
-    });
+  for (const [shop, , price] of items) {
+    const res = await store.checkout(cart, { email, expected_total: price, shops: [shop] });
+    for (const order of res.json().data.orders) {
+      await h().app.inject({
+        method: "POST",
+        url: `/v1/orders/${order.id}/confirm-payment`,
+        headers: await h().as(["shop.order:manage"], { orgId: order.shop_id }),
+      });
+    }
   }
 }
 

@@ -20,6 +20,8 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from "fastify-type-provider-zod";
+import { createManualTransferProvider } from "./adapters/payment/manual-transfer.js";
+import { createXendit } from "./adapters/payment/xendit.js";
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
@@ -40,6 +42,7 @@ import { createStockService } from "./features/stock/service.js";
 import { voucherRoutes } from "./features/vouchers/routes.js";
 import { createVouchersService } from "./features/vouchers/service.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
+import { createSecretBox } from "./lib/secret-box.js";
 import type { NotificationSender } from "./ports/notifications.js";
 import type { GatewayRegistry } from "./ports/payment.js";
 import { storeScope } from "./store/scope.js";
@@ -181,7 +184,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     db: opts.db,
     env,
     vouchers,
-    gateways: opts.gateways,
+    gateways: {
+      manual_transfer: createManualTransferProvider(),
+      xendit: createXendit({ fetch: opts.fetch }),
+      ...opts.gateways,
+    },
+    box: env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null,
   });
 
   await app.register(cronRoutes, {
