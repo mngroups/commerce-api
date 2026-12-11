@@ -32,6 +32,7 @@ import { customerRoutes } from "./features/customers/routes.js";
 import { createCustomersService } from "./features/customers/service.js";
 import { dashboardRoutes } from "./features/dashboard/routes.js";
 import { createDashboardService } from "./features/dashboard/service.js";
+import { mediaRoutes } from "./features/media/routes.js";
 import { createPaymentService } from "./features/payments/ensure.js";
 import { paymentAccountRoutes } from "./features/payments/seller-routes.js";
 import { createPaymentAccountService } from "./features/payments/seller-service.js";
@@ -158,11 +159,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(health, { checks: { db: () => opts.db.execute(sql`select 1`) } });
   // #endregion
 
+  const presigner = opts.presigner ?? presignerFromEnv(env);
   await app.register(attachmentRoutes, {
-    presigner: opts.presigner ?? presignerFromEnv(env),
+    presigner,
     maxBytes: env.UPLOAD_MAX_BYTES,
     allowedTypes: env.UPLOAD_ALLOWED_TYPES,
   });
+  await app.register(mediaRoutes, { presigner });
 
   await app.register(shopRoutes, {
     service: createShopsService(opts.db, createShopsRepository(), {
