@@ -54,6 +54,14 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
   );
 
   app.post(
+    "/v1/orders/:id/payment/check",
+    { preHandler: manage, schema: { params: orderIdParamsSchema, response: detail } },
+    async (request, reply) => {
+      reply.ok(await service.checkPayment(shopCallerOf(request.user), request.params.id));
+    }
+  );
+
+  app.post(
     "/v1/orders/:id/ship",
     {
       preHandler: manage,

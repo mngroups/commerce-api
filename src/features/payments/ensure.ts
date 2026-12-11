@@ -70,7 +70,12 @@ export function createPaymentService(
     const account = order.paymentAccountId ? await accountById(tx, order.paymentAccountId) : null;
     if (!gateway || !account || !deps.box || !account.credentialsEnc)
       throw new AppError(503, MESSAGES_PAYMENTS.unavailable);
-    return { gateway, credentials: credentialsOf(deps.box, account) };
+    try {
+      return { gateway, credentials: credentialsOf(deps.box, account) };
+    } catch {
+      // Sealed with another PAYMENT_CREDENTIALS_KEY: the seller must reconnect.
+      throw new AppError(503, MESSAGES_PAYMENTS.unavailable);
+    }
   }
 
   /** Stores the payment once and mails its link in the same transaction. */

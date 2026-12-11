@@ -3644,6 +3644,269 @@
         }
       }
     },
+    "/v1/shop/payment-account": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "provider": {
+                          "type": "string",
+                          "enum": [
+                            "xendit"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active"
+                          ]
+                        },
+                        "connected_at": {
+                          "type": "string"
+                        },
+                        "last_webhook_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "webhook_url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "provider",
+                        "status",
+                        "connected_at",
+                        "last_webhook_at",
+                        "webhook_url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "xendit"
+                    ]
+                  },
+                  "secret_key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "callback_token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "provider",
+                  "secret_key",
+                  "callback_token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "provider": {
+                          "type": "string",
+                          "enum": [
+                            "xendit"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active"
+                          ]
+                        },
+                        "connected_at": {
+                          "type": "string"
+                        },
+                        "last_webhook_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "webhook_url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "provider",
+                        "status",
+                        "connected_at",
+                        "last_webhook_at",
+                        "webhook_url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "provider": {
+                          "type": "string",
+                          "enum": [
+                            "xendit"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active"
+                          ]
+                        },
+                        "connected_at": {
+                          "type": "string"
+                        },
+                        "last_webhook_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "webhook_url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "provider",
+                        "status",
+                        "connected_at",
+                        "last_webhook_at",
+                        "webhook_url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orders": {
       "get": {
         "parameters": [
@@ -4205,6 +4468,373 @@
       }
     },
     "/v1/orders/{id}/confirm-payment": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "number": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending_payment",
+                            "paid",
+                            "processing",
+                            "shipped",
+                            "completed",
+                            "cancelled",
+                            "expired",
+                            "refunded"
+                          ]
+                        },
+                        "channel": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "own_store",
+                                "mall",
+                                "shopee",
+                                "tiktok_tokopedia",
+                                "lazada",
+                                "shopify",
+                                "woocommerce",
+                                "offline"
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "type",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "buyer_name": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "number"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "external_order_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer": {
+                          "type": "object",
+                          "properties": {
+                            "email": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "name": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "phone": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "email",
+                            "name",
+                            "phone"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "address": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "subtotal": {
+                          "type": "number"
+                        },
+                        "discount_amount": {
+                          "type": "number"
+                        },
+                        "voucher_code": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "shipping_cost": {
+                          "type": "number"
+                        },
+                        "tax_amount": {
+                          "type": "number"
+                        },
+                        "payment": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "type": "string"
+                            },
+                            "expires_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "paid_at": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "method",
+                            "expires_at",
+                            "paid_at"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "shipment": {
+                          "type": "object",
+                          "properties": {
+                            "courier": {
+                              "type": "string"
+                            },
+                            "service": {
+                              "type": "string"
+                            },
+                            "tracking_number": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "courier",
+                            "service",
+                            "tracking_number"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "variant_id": {
+                                "type": "string"
+                              },
+                              "product_name": {
+                                "type": "string"
+                              },
+                              "variant_label": {
+                                "type": "string"
+                              },
+                              "sku": {
+                                "type": "string"
+                              },
+                              "unit_price": {
+                                "type": "number"
+                              },
+                              "qty": {
+                                "type": "number"
+                              },
+                              "line_total": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "variant_id",
+                              "product_name",
+                              "variant_label",
+                              "sku",
+                              "unit_price",
+                              "qty",
+                              "line_total"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "from_status": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "pending_payment",
+                                  "paid",
+                                  "processing",
+                                  "shipped",
+                                  "completed",
+                                  "cancelled",
+                                  "expired",
+                                  "refunded"
+                                ]
+                              },
+                              "to_status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending_payment",
+                                  "paid",
+                                  "processing",
+                                  "shipped",
+                                  "completed",
+                                  "cancelled",
+                                  "expired",
+                                  "refunded"
+                                ]
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "seller",
+                                  "buyer",
+                                  "system",
+                                  "channel"
+                                ]
+                              },
+                              "actor": {
+                                "type": "string"
+                              },
+                              "note": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "from_status",
+                              "to_status",
+                              "source",
+                              "actor",
+                              "note",
+                              "created_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "ledger": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "sale",
+                                  "discount",
+                                  "shipping_fee",
+                                  "gateway_fee",
+                                  "platform_fee",
+                                  "marketplace_fee",
+                                  "refund",
+                                  "payout",
+                                  "channel_payout"
+                                ]
+                              },
+                              "amount": {
+                                "type": "number"
+                              },
+                              "occurred_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "amount",
+                              "occurred_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "number",
+                        "status",
+                        "channel",
+                        "buyer_name",
+                        "total",
+                        "created_at",
+                        "external_order_id",
+                        "buyer",
+                        "address",
+                        "subtotal",
+                        "discount_amount",
+                        "voucher_code",
+                        "shipping_cost",
+                        "tax_amount",
+                        "payment",
+                        "shipment",
+                        "lines",
+                        "history",
+                        "ledger"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/{id}/payment/check": {
       "post": {
         "parameters": [
           {

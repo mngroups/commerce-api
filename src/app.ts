@@ -32,6 +32,9 @@ import { customerRoutes } from "./features/customers/routes.js";
 import { createCustomersService } from "./features/customers/service.js";
 import { dashboardRoutes } from "./features/dashboard/routes.js";
 import { createDashboardService } from "./features/dashboard/service.js";
+import { createPaymentService } from "./features/payments/ensure.js";
+import { paymentAccountRoutes } from "./features/payments/seller-routes.js";
+import { createPaymentAccountService } from "./features/payments/seller-service.js";
 import { sellerOrderRoutes } from "./features/seller-orders/routes.js";
 import { createSellerOrdersService } from "./features/seller-orders/service.js";
 import { createShopsRepository } from "./features/shops/repository.js";
@@ -172,7 +175,21 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(catalogRoutes, { service: createCatalogService(opts.db) });
   await app.register(stockRoutes, { service: createStockService(opts.db) });
 
-  await app.register(sellerOrderRoutes, { service: createSellerOrdersService(opts.db) });
+  const gateways: GatewayRegistry = {
+    manual_transfer: createManualTransferProvider(),
+    xendit: createXendit({ fetch: opts.fetch, baseUrl: env.XENDIT_BASE_URL }),
+    ...opts.gateways,
+  };
+  const box = env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null;
+  const payments = createPaymentService(opts.db, { gateways, box });
+  await app.register(paymentAccountRoutes, {
+    service: createPaymentAccountService(opts.db, { gateways, box }),
+    publicApiUrl: env.PUBLIC_API_URL,
+  });
+
+  await app.register(sellerOrderRoutes, {
+    service: createSellerOrdersService(opts.db, { payments, log: app.log }),
+  });
   await app.register(customerRoutes, { service: createCustomersService(opts.db) });
   await app.register(dashboardRoutes, { service: createDashboardService(opts.db) });
 
@@ -184,12 +201,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     db: opts.db,
     env,
     vouchers,
-    gateways: {
-      manual_transfer: createManualTransferProvider(),
-      xendit: createXendit({ fetch: opts.fetch }),
-      ...opts.gateways,
-    },
-    box: env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null,
+    gateways,
+    box,
+    payments,
   });
 
   await app.register(cronRoutes, {

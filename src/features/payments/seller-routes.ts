@@ -1,0 +1,63 @@
+import { envelopeSchema } from "@mono/server-kit";
+import type { FastifyRequest } from "fastify";
+import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import { z } from "zod";
+import { shopCallerOf } from "../../auth-context.js";
+import { PERMISSIONS } from "../../permissions.js";
+import type { PaymentAccountService } from "./seller-service.js";
+
+export const paymentAccountSchema = z
+  .object({
+    provider: z.literal("xendit"),
+    status: z.literal("active"),
+    connected_at: z.string(),
+    last_webhook_at: z.string().nullable(),
+    webhook_url: z.string(),
+  })
+  .nullable();
+
+export const connectBodySchema = z.object({
+  provider: z.literal("xendit"),
+  secret_key: z.string().trim().min(1).max(200),
+  callback_token: z.string().trim().min(1).max(200),
+});
+
+/** Seller API: the shop's own gateway account. Secrets are write-only. */
+export const paymentAccountRoutes: FastifyPluginAsyncZod<{
+  service: PaymentAccountService;
+  publicApiUrl?: string;
+}> = async (app, { service, publicApiUrl }) => {
+  const manage = app.requirePermission(PERMISSIONS.settingsManage);
+  const response = { 200: envelopeSchema(paymentAccountSchema) };
+  /** Where the gateway can reach this API; the request's own origin when unset. */
+  const baseOf = (request: FastifyRequest) =>
+    publicApiUrl ?? `${request.protocol}://${request.host}`;
+
+  app.get(
+    "/v1/shop/payment-account",
+    { preHandler: manage, schema: { response } },
+    async (request, reply) => {
+      reply.ok(await service.get(shopCallerOf(request.user), baseOf(request)));
+    }
+  );
+
+  app.put(
+    "/v1/shop/payment-account",
+    { preHandler: manage, schema: { body: connectBodySchema, response } },
+    async (request, reply) => {
+      reply.ok(await service.connect(shopCallerOf(request.user), request.body, baseOf(request)), {
+        message: "Xendit terhubung",
+      });
+    }
+  );
+
+  app.delete(
+    "/v1/shop/payment-account",
+    { preHandler: manage, schema: { response } },
+    async (request, reply) => {
+      reply.ok(await service.disconnect(shopCallerOf(request.user)), {
+        message: "Xendit diputuskan",
+      });
+    }
+  );
+};

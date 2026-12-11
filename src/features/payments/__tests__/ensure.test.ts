@@ -5,7 +5,13 @@ import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { storeClient } from "../../../__tests__/store.js";
-import { ledgerEntries, orders, outbox, stockReservations } from "../../../db/schema/index.js";
+import {
+  ledgerEntries,
+  orders,
+  outbox,
+  shopPaymentAccounts,
+  stockReservations,
+} from "../../../db/schema/index.js";
 import { createSecretBox } from "../../../lib/secret-box.js";
 import type { GatewayPayment, PaymentGateway, WebhookEvent } from "../../../ports/payment.js";
 import { insertAccount, sealCredentials } from "../accounts.js";
@@ -158,6 +164,16 @@ describe("pay", () => {
     const paid = await pay(order.status_token);
     expect(paid.statusCode).toBe(409);
     expect(paid.json().message).toBe("Pesanan ini sudah tidak menunggu pembayaran");
+  });
+
+  it("answers 503 when the order's account keys cannot be opened", async () => {
+    x.state.down = true;
+    const order = await checkout();
+    x.state.down = false;
+    await h().db.update(shopPaymentAccounts).set({ credentialsEnc: "v1:AAAA:AAAA:AAAA" });
+    const res = await pay(order.status_token);
+    expect(res.statusCode).toBe(503);
+    expect(res.json().message).toBe("Pembayaran online belum tersedia");
   });
 
   it("with an unknown token answers 404", async () => {

@@ -4,10 +4,12 @@ import type { Db } from "../../db/client.js";
 import type { OrderRow, SalesChannelRow } from "../../db/schema/index.js";
 import { withShop } from "../../db/with-shop.js";
 import { newToken } from "../../lib/tokens.js";
+import type { GatewayCredentials, PaymentGateway } from "../../ports/payment.js";
 import { confirmPaid } from "../orders/confirm.js";
 import { postLedger } from "../orders/ledger.js";
 import { ordersRepository } from "../orders/repository.js";
 import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
+import type { PaymentService } from "../payments/ensure.js";
 import { recordMovement, releaseReservation } from "../stock/service.js";
 import { releaseRedemption } from "../vouchers/service.js";
 import { sellerOrdersRepository as repo } from "./repository.js";
@@ -25,7 +27,16 @@ function toItem(order: OrderRow, channel: SalesChannelRow): OrderListItem {
   };
 }
 
-export function createSellerOrdersService(db: Db) {
+export const MESSAGES_SELLER_PAYMENTS = {
+  manualOrder: "Pesanan ini dibayar lewat transfer manual",
+} as const;
+
+type PendingExpiry = { gateway: PaymentGateway; credentials: GatewayCredentials; ref: string };
+
+export function createSellerOrdersService(
+  db: Db,
+  deps: { payments: PaymentService; log?: { warn(obj: object, msg: string): void } }
+) {
   const scoped = <T>(caller: ShopCaller, fn: (tx: Db) => Promise<T>) =>
     withShop(db, caller.shopId, fn);
 
@@ -152,9 +163,15 @@ export function createSellerOrdersService(db: Db) {
      * Unpaid: the reservation is released. Paid/processing: the sold units come back with a
      * `return` movement; `refunded` posts the money going back.
      */
-    cancel(caller: ShopCaller, id: string, body: CancelBody): Promise<OrderDetail> {
-      return scoped(caller, async (tx) => {
+    async cancel(caller: ShopCaller, id: string, body: CancelBody): Promise<OrderDetail> {
+      let expiry: PendingExpiry | null = null;
+      const result = await scoped(caller, async (tx) => {
         const order = await locked(tx, id);
+        if (order.status === "pending_payment" && order.paymentAccountId && order.paymentRef) {
+          // Read under the lock; the gateway call waits until the cancel has committed.
+          const g = await deps.payments.gatewayOf(tx, order).catch(() => null);
+          if (g) expiry = { ...g, ref: order.paymentRef };
+        }
         const wasSold = order.status === "paid" || order.status === "processing";
         await transitionOrder(tx, {
           order,
@@ -196,6 +213,44 @@ export function createSellerOrdersService(db: Db) {
               },
             ]);
           }
+        }
+        return detail(tx, id);
+      });
+      const pending = expiry as PendingExpiry | null;
+      if (pending) {
+        // A failed expiry is only logged: a later payment hits a cancelled order and stays
+        // recorded for a manual refund (spec §7).
+        await pending.gateway.expirePayment?.(pending.credentials, pending.ref).catch((err) => {
+          deps.log?.warn({ err, orderId: id }, "invoice not expired after cancel");
+        });
+      }
+      return result;
+    },
+
+    /**
+     * "Periksa pembayaran": asks the gateway with the order's own account (even when it was
+     * replaced since) and confirms a paid order; a pending one is answered unchanged.
+     */
+    async checkPayment(caller: ShopCaller, id: string): Promise<OrderDetail> {
+      const ctx = await scoped(caller, async (tx) => {
+        const order = await locked(tx, id);
+        if (!order.paymentAccountId) throw new AppError(422, MESSAGES_SELLER_PAYMENTS.manualOrder);
+        return { order, ...(await deps.payments.gatewayOf(tx, order)) };
+      });
+      const { order, gateway, credentials } = ctx;
+      const ref =
+        order.paymentRef ??
+        (
+          await gateway.findPayment?.(credentials, {
+            kind: "order",
+            id: order.id,
+            number: order.number,
+          })
+        )?.externalRef;
+      const event = ref ? await gateway.fetchStatus?.(credentials, ref) : null;
+      return scoped(caller, async (tx) => {
+        if (event?.status === "paid" && event.payableId === order.id) {
+          await deps.payments.confirmFromGateway(tx, await locked(tx, id), event, gateway.method);
         }
         return detail(tx, id);
       });

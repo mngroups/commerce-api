@@ -1,0 +1,256 @@
+import { randomBytes } from "node:crypto";
+import { AppError } from "@mono/server-kit";
+import { eq } from "drizzle-orm";
+import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { setupApp } from "../../../__tests__/harness.js";
+import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
+import { storeClient } from "../../../__tests__/store.js";
+import { orders, shopPaymentAccounts } from "../../../db/schema/index.js";
+import { purgeDisconnectedKeys, sweepExpired } from "../../../jobs/sweep.js";
+import type { PaymentGateway, WebhookEvent } from "../../../ports/payment.js";
+
+const KEY = randomBytes(32).toString("base64");
+const SETTINGS = ["shop.settings:manage"];
+const MANAGE = ["shop.order:manage", "shop.order:view"];
+
+const state = {
+  paid: new Map<string, WebhookEvent>(),
+  expired: [] as string[],
+  expireFails: false,
+  tested: [] as string[],
+};
+const fake: PaymentGateway = {
+  method: "xendit",
+  async createPayment(input) {
+    return {
+      externalRef: `inv_${input.payable.id}`,
+      redirectUrl: `https://pay.test/${input.payable.id}`,
+      status: "pending",
+    };
+  },
+  async findPayment() {
+    return null;
+  },
+  async fetchStatus(credentials, ref) {
+    state.tested.push(credentials.secretKey);
+    return state.paid.get(ref) ?? null;
+  },
+  async expirePayment(credentials, ref) {
+    if (state.expireFails) throw new AppError(502, "Gagal menghubungi Xendit, coba lagi");
+    state.expired.push(`${credentials.secretKey}:${ref}`);
+  },
+  async testCredentials(credentials) {
+    state.tested.push(credentials.secretKey);
+    if (credentials.secretKey === "xnd_bad")
+      throw new AppError(422, "Kunci API Xendit tidak valid");
+  },
+};
+
+const h = setupApp(
+  { PAYMENT_CREDENTIALS_KEY: KEY, PUBLIC_API_URL: "https://api.toko.test" },
+  { gateways: { xendit: fake } }
+);
+const store = storeClient(h);
+
+beforeEach(async () => {
+  state.paid.clear();
+  state.expired = [];
+  state.expireFails = false;
+  state.tested = [];
+  await seedShop(h().db, SHOP_A);
+  await seedShop(h().db, SHOP_B);
+});
+
+const connect = async (secret = "xnd_one", perms = SETTINGS) =>
+  h().app.inject({
+    method: "PUT",
+    url: "/v1/shop/payment-account",
+    headers: await h().as(perms),
+    payload: { provider: "xendit", secret_key: secret, callback_token: "cb-secret-token" },
+  });
+
+async function placeOrder() {
+  const { variant } = await seedProduct(h().db, SHOP_A, {
+    onHand: 5,
+    price: 50000,
+    sku: randomBytes(3).toString("hex"),
+    slug: randomBytes(3).toString("hex"),
+  });
+  const cart = await store.newCart();
+  await store.add(cart, variant.id, 1);
+  const res = await store.checkout(cart, { expected_total: 50000, shops: [SHOP_A] });
+  return res.json().data.orders[0] as { id: string; payment: { method: string } };
+}
+
+describe("seller payment account", () => {
+  it("PUT tests the keys, stores them sealed, and never returns them", async () => {
+    const res = await connect();
+    expect(res.statusCode).toBe(200);
+    const body = JSON.stringify(res.json());
+    expect(body).not.toContain("xnd_one");
+    expect(body).not.toContain("cb-secret-token");
+    const data = res.json().data;
+    expect(data).toMatchObject({ provider: "xendit", status: "active", last_webhook_at: null });
+    const [row] = await h().db.select().from(shopPaymentAccounts);
+    expect(row?.credentialsEnc.startsWith("v1:")).toBe(true);
+    expect(data.webhook_url).toBe(
+      `https://api.toko.test/store/v1/payments/webhook/xendit/${row?.id}`
+    );
+    expect(state.tested).toEqual(["xnd_one"]);
+    const get = await h().app.inject({
+      url: "/v1/shop/payment-account",
+      headers: await h().as(SETTINGS),
+    });
+    expect(get.json().data).toEqual(data);
+  });
+
+  it("PUT answers 422 when Xendit rejects the key", async () => {
+    const res = await connect("xnd_bad");
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("Kunci API Xendit tidak valid");
+    expect(await h().db.select().from(shopPaymentAccounts)).toHaveLength(0);
+  });
+
+  it("PUT twice disconnects the old account and keeps one active", async () => {
+    await connect("xnd_one");
+    await connect("xnd_two");
+    const rows = await h().db.select().from(shopPaymentAccounts);
+    expect(rows.map((r) => r.status).sort()).toEqual(["active", "disconnected"]);
+  });
+
+  it("DELETE disconnects, and the next checkout uses manual transfer", async () => {
+    await connect();
+    expect((await placeOrder()).payment.method).toBe("xendit");
+    const del = await h().app.inject({
+      method: "DELETE",
+      url: "/v1/shop/payment-account",
+      headers: await h().as(SETTINGS),
+    });
+    expect(del.statusCode).toBe(200);
+    expect(del.json().data).toBeNull();
+    expect((await placeOrder()).payment.method).toBe("manual_transfer");
+    const get = await h().app.inject({
+      url: "/v1/shop/payment-account",
+      headers: await h().as(SETTINGS),
+    });
+    expect(get.json().data).toBeNull();
+  });
+
+  it("a staff member without shop.settings:manage gets 403", async () => {
+    expect((await connect("xnd_one", ["shop.order:view"])).statusCode).toBe(403);
+  });
+
+  it("another shop's account is invisible", async () => {
+    await connect();
+    const get = await h().app.inject({
+      url: "/v1/shop/payment-account",
+      headers: await h().as(SETTINGS, { orgId: SHOP_B }),
+    });
+    expect(get.json().data).toBeNull();
+  });
+});
+
+describe("seller payment account without PAYMENT_CREDENTIALS_KEY", () => {
+  const h2 = setupApp({}, { gateways: { xendit: fake } });
+  it("answers 503", async () => {
+    await seedShop(h2().db, SHOP_A);
+    const headers = await h2().as(SETTINGS);
+    for (const method of ["GET", "PUT", "DELETE"] as const) {
+      const res = await h2().app.inject({
+        method,
+        url: "/v1/shop/payment-account",
+        headers,
+        payload:
+          method === "PUT"
+            ? { provider: "xendit", secret_key: "x", callback_token: "y" }
+            : undefined,
+      });
+      expect(res.statusCode).toBe(503);
+      expect(res.json().message).toBe("Pembayaran online belum tersedia");
+    }
+  });
+});
+
+describe("payment check", () => {
+  const check = async (id: string) =>
+    h().app.inject({
+      method: "POST",
+      url: `/v1/orders/${id}/payment/check`,
+      headers: await h().as(MANAGE),
+    });
+
+  it("confirms a paid xendit order using the order's account after the keys were replaced", async () => {
+    await connect("xnd_one");
+    const order = await placeOrder();
+    await connect("xnd_two");
+    state.tested = [];
+    state.paid.set(`inv_${order.id}`, {
+      payableId: order.id,
+      externalRef: `inv_${order.id}`,
+      status: "paid",
+      amount: 50000,
+      fee: 3000,
+    });
+    const res = await check(order.id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.status).toBe("paid");
+    expect(state.tested).toEqual(["xnd_one"]);
+  });
+
+  it("leaves a pending order unchanged", async () => {
+    await connect();
+    const order = await placeOrder();
+    const res = await check(order.id);
+    expect(res.json().data.status).toBe("pending_payment");
+  });
+
+  it("answers 422 for a manual order", async () => {
+    const order = await placeOrder();
+    const res = await check(order.id);
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("Pesanan ini dibayar lewat transfer manual");
+  });
+});
+
+describe("cancel", () => {
+  const cancel = async (id: string) =>
+    h().app.inject({
+      method: "POST",
+      url: `/v1/orders/${id}/cancel`,
+      headers: await h().as(MANAGE),
+      payload: { reason: "Stok habis" },
+    });
+
+  it("of a pending xendit order expires the invoice, and a gateway failure still cancels", async () => {
+    await connect();
+    const first = await placeOrder();
+    expect((await cancel(first.id)).statusCode).toBe(200);
+    expect(state.expired).toEqual([`xnd_one:inv_${first.id}`]);
+    state.expireFails = true;
+    const second = await placeOrder();
+    const res = await cancel(second.id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.status).toBe("cancelled");
+  });
+});
+
+describe("key purge", () => {
+  it("purges keys of a disconnected account once it has no pending orders, keeps them while one does", async () => {
+    await connect("xnd_one");
+    const order = await placeOrder();
+    await connect("xnd_two");
+    await purgeDisconnectedKeys(h().db);
+    const keep = await h().db.select().from(shopPaymentAccounts);
+    expect(keep.every((r) => r.credentialsEnc.startsWith("v1:"))).toBe(true);
+
+    await h()
+      .db.update(orders)
+      .set({ paymentExpiresAt: new Date(Date.now() - 1000) })
+      .where(eq(orders.id, order.id));
+    await sweepExpired(h().db, new Date());
+    expect(await purgeDisconnectedKeys(h().db)).toBe(1);
+    const rows = await h().db.select().from(shopPaymentAccounts);
+    expect(rows.find((r) => r.status === "disconnected")?.credentialsEnc).toBe("");
+    expect(rows.find((r) => r.status === "active")?.credentialsEnc.startsWith("v1:")).toBe(true);
+  });
+});

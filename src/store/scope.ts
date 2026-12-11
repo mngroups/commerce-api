@@ -8,7 +8,7 @@ import { cartRoutes } from "../features/cart/routes.js";
 import { createCartService } from "../features/cart/service.js";
 import { checkoutRoutes } from "../features/checkout/routes.js";
 import { createCheckoutService } from "../features/checkout/service.js";
-import { createPaymentService } from "../features/payments/ensure.js";
+import type { PaymentService } from "../features/payments/ensure.js";
 import { paymentRoutes } from "../features/payments/routes.js";
 import { storeCatalogRoutes } from "../features/store-catalog/routes.js";
 import { createStoreCatalogService } from "../features/store-catalog/service.js";
@@ -29,7 +29,8 @@ export const storeScope: FastifyPluginAsync<{
   vouchers: VouchersService;
   gateways: GatewayRegistry;
   box: SecretBox | null;
-}> = async (app, { db, env, vouchers, gateways, box }) => {
+  payments: PaymentService;
+}> = async (app, { db, env, vouchers, gateways, box, payments }) => {
   app.decorateRequest("buyer", null);
   app.addHook("onRoute", (route) => {
     route.config = { ...route.config, public: true };
@@ -53,7 +54,6 @@ export const storeScope: FastifyPluginAsync<{
     shopOf,
   });
   const carts = createCartService(db);
-  const payments = createPaymentService(db, { gateways, box });
   await app.register(cartRoutes, { service: carts, auth });
   await app.register(checkoutRoutes, {
     service: createCheckoutService(db, {

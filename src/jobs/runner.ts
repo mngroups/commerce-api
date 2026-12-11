@@ -7,7 +7,7 @@ import {
 } from "../ports/notifications.js";
 import { createHandlers } from "./handlers.js";
 import { drainOutbox } from "./outbox.js";
-import { sweepExpired } from "./sweep.js";
+import { purgeDisconnectedKeys, sweepExpired } from "./sweep.js";
 
 export function notifierFromEnv(env: Pick<Env, "SMTP_URL" | "MAIL_FROM">): NotificationSender {
   return env.SMTP_URL ? createSmtpSender(env.SMTP_URL, env.MAIL_FROM) : createConsoleSender();
@@ -27,7 +27,11 @@ export function createJobs(deps: {
     fetch: deps.fetch ?? globalThis.fetch,
   });
   return {
-    sweep: async () => (await sweepExpired(deps.db, new Date())).expiredOrders,
+    sweep: async () => {
+      const { expiredOrders } = await sweepExpired(deps.db, new Date());
+      await purgeDisconnectedKeys(deps.db);
+      return expiredOrders;
+    },
     outbox: async () => (await drainOutbox(deps.db, handlers)).done,
   };
 }

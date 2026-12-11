@@ -86,6 +86,8 @@ export const envSchema = z
       .optional(),
     // Public origin of this API, for the webhook URLs sellers paste into their gateway.
     PUBLIC_API_URL: z.url().optional(),
+    // Xendit API origin; set to a local fake for e2e (`pnpm dev:fake-xendit`).
+    XENDIT_BASE_URL: z.url().optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && !env.SMTP_URL) {

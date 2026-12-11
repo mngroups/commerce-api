@@ -1,0 +1,77 @@
+import { AppError } from "@mono/server-kit";
+import type { ShopCaller } from "../../auth-context.js";
+import type { Db } from "../../db/client.js";
+import type { ShopPaymentAccountRow } from "../../db/schema/index.js";
+import { withShop } from "../../db/with-shop.js";
+import type { SecretBox } from "../../lib/secret-box.js";
+import type { GatewayRegistry } from "../../ports/payment.js";
+import { activeAccount, disconnectActive, insertAccount, sealCredentials } from "./accounts.js";
+import { MESSAGES_PAYMENTS } from "./ensure.js";
+
+export type PaymentAccountView = {
+  provider: "xendit";
+  status: "active";
+  connected_at: string;
+  last_webhook_at: string | null;
+  webhook_url: string;
+};
+
+export type ConnectBody = { provider: "xendit"; secret_key: string; callback_token: string };
+
+/** A seller connects, views and disconnects the shop's own gateway account (spec §5). */
+export function createPaymentAccountService(
+  db: Db,
+  deps: { gateways: GatewayRegistry; box: SecretBox | null }
+) {
+  function boxOrFail(): SecretBox {
+    if (!deps.box) throw new AppError(503, MESSAGES_PAYMENTS.unavailable);
+    return deps.box;
+  }
+
+  const view = (row: ShopPaymentAccountRow, base: string): PaymentAccountView => ({
+    provider: "xendit",
+    status: "active",
+    connected_at: row.createdAt.toISOString(),
+    last_webhook_at: row.lastWebhookAt?.toISOString() ?? null,
+    webhook_url: `${base.replace(/\/+$/, "")}/store/v1/payments/webhook/${row.provider}/${row.id}`,
+  });
+
+  return {
+    async get(caller: ShopCaller, base: string): Promise<PaymentAccountView | null> {
+      boxOrFail();
+      const row = await withShop(db, caller.shopId, (tx) => activeAccount(tx, caller.shopId));
+      return row ? view(row, base) : null;
+    },
+
+    /** Tests the keys with the gateway first; then the new account replaces the active one. */
+    async connect(
+      caller: ShopCaller,
+      body: ConnectBody,
+      base: string
+    ): Promise<PaymentAccountView> {
+      const box = boxOrFail();
+      const gateway = deps.gateways[body.provider];
+      if (!gateway) throw new AppError(503, MESSAGES_PAYMENTS.unavailable);
+      const credentials = { secretKey: body.secret_key, callbackToken: body.callback_token };
+      await gateway.testCredentials?.(credentials);
+      const row = await withShop(db, caller.shopId, async (tx) => {
+        await disconnectActive(tx, caller.shopId);
+        return insertAccount(tx, {
+          shopId: caller.shopId,
+          provider: body.provider,
+          credentialsEnc: sealCredentials(box, credentials),
+        });
+      });
+      return view(row, base);
+    },
+
+    /** New checkouts use manual transfer; pending gateway orders keep their account. */
+    async disconnect(caller: ShopCaller): Promise<null> {
+      boxOrFail();
+      await withShop(db, caller.shopId, (tx) => disconnectActive(tx, caller.shopId));
+      return null;
+    },
+  };
+}
+
+export type PaymentAccountService = ReturnType<typeof createPaymentAccountService>;

@@ -1,5 +1,7 @@
+import { and, eq, ne, notExists, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { withShop } from "../db/with-shop.js";
+import { orders, shopPaymentAccounts } from "../db/schema/index.js";
+import { withShop, withSystem } from "../db/with-shop.js";
 import { ordersRepository } from "../features/orders/repository.js";
 import { transitionOrder } from "../features/orders/service.js";
 import { releaseReservation } from "../features/stock/service.js";
@@ -29,4 +31,35 @@ export async function sweepExpired(
     });
   }
   return { expiredOrders, releasedReservations };
+}
+
+/**
+ * Wipes the keys of disconnected gateway accounts that no pending order still needs
+ * (spec §8): until then they verify webhooks and checks for those orders.
+ */
+export async function purgeDisconnectedKeys(db: Db): Promise<number> {
+  // system: platform-wide housekeeping across shops; the query names no shop data it returns.
+  return withSystem(db, async (tx) => {
+    const pending = tx
+      .select({ one: sql`1` })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.paymentAccountId, shopPaymentAccounts.id),
+          eq(orders.status, "pending_payment")
+        )
+      );
+    const purged = await tx
+      .update(shopPaymentAccounts)
+      .set({ credentialsEnc: "" })
+      .where(
+        and(
+          eq(shopPaymentAccounts.status, "disconnected"),
+          ne(shopPaymentAccounts.credentialsEnc, ""),
+          notExists(pending)
+        )
+      )
+      .returning({ id: shopPaymentAccounts.id });
+    return purged.length;
+  });
 }
