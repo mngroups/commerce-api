@@ -5,7 +5,7 @@ import type { Db } from "../../db/client.js";
 import { paymentEvents } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import { isUniqueViolation } from "../../lib/db-errors.js";
-import type { PaymentProvider } from "../../ports/payment.js";
+import type { GatewayRegistry } from "../../ports/payment.js";
 import { confirmPaid } from "../orders/confirm.js";
 import { ordersRepository } from "../orders/repository.js";
 
@@ -24,8 +24,8 @@ const DUPLICATE = Symbol("duplicate");
  */
 export const paymentRoutes: FastifyPluginAsyncZod<{
   db: Db;
-  providers: Record<string, PaymentProvider>;
-}> = async (app, { db, providers }) => {
+  gateways: GatewayRegistry;
+}> = async (app, { db, gateways }) => {
   app.post(
     "/payments/webhook/:provider",
     {
@@ -38,9 +38,11 @@ export const paymentRoutes: FastifyPluginAsyncZod<{
     },
     async (request, reply) => {
       const name = request.params.provider;
-      const provider = Object.hasOwn(providers, name) ? providers[name] : undefined;
-      if (!provider) throw new AppError(404, MESSAGES_PAYMENTS.unknownProvider);
-      const event = await provider.parseWebhook({ headers: request.headers, body: request.body });
+      const provider = Object.hasOwn(gateways, name)
+        ? gateways[name as keyof GatewayRegistry]
+        : undefined;
+      const event = provider?.parseWebhook?.(request.body);
+      if (!event) throw new AppError(404, MESSAGES_PAYMENTS.unknownProvider);
       // system: a webhook names no shop until its order is found by id.
       const result = await withSystem(db, async (tx) => {
         try {
@@ -57,8 +59,8 @@ export const paymentRoutes: FastifyPluginAsyncZod<{
           throw err;
         }
         if (event.status !== "paid") return null;
-        const order = z.uuid().safeParse(event.externalRef).success
-          ? await ordersRepository.lock(tx, event.externalRef)
+        const order = z.uuid().safeParse(event.payableId).success
+          ? await ordersRepository.lock(tx, event.payableId)
           : null;
         if (!order) throw new AppError(404, MESSAGES_PAYMENTS.orderNotFound);
         if (event.amount !== order.total) throw new AppError(422, MESSAGES_PAYMENTS.amount);

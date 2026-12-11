@@ -1,6 +1,7 @@
 import { ORDER_STATUSES } from "@mono/commerce";
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   char,
   check,
   index,
@@ -16,8 +17,9 @@ import {
 import { buyers } from "./buyers.js";
 import { salesChannels } from "./channels.js";
 import { createdAt, inList, money, shopId, updatedAt } from "./columns.js";
+import { shopPaymentAccounts } from "./money.js";
 
-export const PAYMENT_METHODS = ["manual_transfer", "marketplace"] as const;
+export const PAYMENT_METHODS = ["manual_transfer", "marketplace", "xendit"] as const;
 export const STATUS_SOURCES = ["seller", "buyer", "system", "channel"] as const;
 export type StatusSource = (typeof STATUS_SOURCES)[number];
 
@@ -59,6 +61,13 @@ export const orders = pgTable(
       .notNull()
       .default("manual_transfer"),
     paymentExpiresAt: timestamp("payment_expires_at", { withTimezone: true }),
+    /** Gateway account that owns this order's invoice; null for manual transfer. */
+    paymentAccountId: uuid("payment_account_id").references(
+      (): AnyPgColumn => shopPaymentAccounts.id
+    ),
+    /** Gateway invoice id and hosted page, once created. */
+    paymentRef: varchar("payment_ref", { length: 120 }),
+    paymentUrl: text("payment_url"),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     address: jsonb("address").$type<OrderAddress>().notNull(),
     courier: varchar("courier", { length: 60 }).notNull(),

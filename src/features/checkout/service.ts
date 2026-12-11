@@ -12,7 +12,7 @@ import { withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { formatLocal } from "../../lib/local-time.js";
 import { hashToken, newToken } from "../../lib/tokens.js";
-import type { PaymentProvider } from "../../ports/payment.js";
+import type { PaymentGateway } from "../../ports/payment.js";
 import type { ShippingProvider } from "../../ports/shipping.js";
 import { buyersRepository } from "../buyers/repository.js";
 import { cartRepository, type VariantInfo } from "../cart/repository.js";
@@ -49,7 +49,7 @@ const HOUR_MS = 60 * 60 * 1000;
 
 export function createCheckoutService(
   db: Db,
-  deps: { payment: PaymentProvider; shipping: ShippingProvider; carts: CartService }
+  deps: { payment: PaymentGateway; shipping: ShippingProvider; carts: CartService }
 ) {
   async function shopOrFail(tx: Db, id: string): Promise<ShopRow> {
     const shop = await orders.shop(tx, id);
@@ -223,6 +223,8 @@ export function createCheckoutService(
         payable: { kind: "order", id: order.id, number: order.number },
         amount: order.total,
         buyer: { email },
+        credentials: null,
+        expiresAt,
       });
       const view = toStoreOrder(order, lines, p.shop, status.token);
       view.payment.instructions = payment.instructions ?? null;

@@ -14,7 +14,7 @@ import { storeCatalogRoutes } from "../features/store-catalog/routes.js";
 import { createStoreCatalogService } from "../features/store-catalog/service.js";
 import { storeVoucherRoutes } from "../features/vouchers/routes.js";
 import type { VouchersService } from "../features/vouchers/service.js";
-import type { PaymentProvider } from "../ports/payment.js";
+import type { GatewayRegistry } from "../ports/payment.js";
 import { createBuyerAuth } from "./buyer-auth.js";
 import { resolveShop } from "./resolve-shop.js";
 
@@ -26,8 +26,8 @@ export const storeScope: FastifyPluginAsync<{
   db: Db;
   env: Env;
   vouchers: VouchersService;
-  paymentProviders?: Record<string, PaymentProvider>;
-}> = async (app, { db, env, vouchers, paymentProviders = {} }) => {
+  gateways?: GatewayRegistry;
+}> = async (app, { db, env, vouchers, gateways = {} }) => {
   app.decorateRequest("buyer", null);
   app.addHook("onRoute", (route) => {
     route.config = { ...route.config, public: true };
@@ -64,6 +64,6 @@ export const storeScope: FastifyPluginAsync<{
   await app.register(storeVoucherRoutes, { service: vouchers });
   await app.register(paymentRoutes, {
     db,
-    providers: { manual_transfer: manualTransfer, ...paymentProviders },
+    gateways: { manual_transfer: manualTransfer, ...gateways },
   });
 };

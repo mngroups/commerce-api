@@ -29,6 +29,13 @@
       "when": 1796805220239,
       "tag": "0003_overconfident_pestilence",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796957737577,
+      "tag": "0004_wild_the_renegades",
+      "breakpoints": true
     }
   ]
 }

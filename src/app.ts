@@ -41,7 +41,7 @@ import { voucherRoutes } from "./features/vouchers/routes.js";
 import { createVouchersService } from "./features/vouchers/service.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
 import type { NotificationSender } from "./ports/notifications.js";
-import type { PaymentProvider } from "./ports/payment.js";
+import type { GatewayRegistry } from "./ports/payment.js";
 import { storeScope } from "./store/scope.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
@@ -58,8 +58,8 @@ export type BuildAppOptions = {
   presigner?: Presigner;
   /** Defaults to SMTP from env, or a console logger when SMTP_URL is unset. */
   notifier?: NotificationSender;
-  /** Extra payment gateways by webhook name (project 2); tests inject a fake. */
-  paymentProviders?: Record<string, PaymentProvider>;
+  /** Payment gateways by method, over the defaults; tests inject fakes. */
+  gateways?: GatewayRegistry;
   /** Outbound HTTP for jobs (storefront revalidation); tests inject a fake. */
   fetch?: typeof fetch;
 };
@@ -181,7 +181,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     db: opts.db,
     env,
     vouchers,
-    paymentProviders: opts.paymentProviders,
+    gateways: opts.gateways,
   });
 
   await app.register(cronRoutes, {

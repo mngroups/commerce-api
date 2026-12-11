@@ -1,10 +1,9 @@
 import { AppError } from "@mono/server-kit";
 import type { BankTransfer } from "../../db/schema/index.js";
 import { formatRupiah } from "../../features/vouchers/service.js";
-import type { PaymentProvider } from "../../ports/payment.js";
+import type { PaymentGateway } from "../../ports/payment.js";
 
 export const MESSAGES_PAYMENT = {
-  noWebhook: "Tidak ditemukan",
   checkoutPayable: "Pembayaran gabungan belum tersedia",
 } as const;
 
@@ -15,7 +14,8 @@ export function transferInstructions(bank: BankTransfer | null, amount: number):
   return `Transfer ke ${bank.bank} ${bank.account_number} a.n. ${bank.account_name} sebesar ${formatRupiah(amount)}`;
 }
 
-export function createManualTransferProvider(): PaymentProvider {
+/** No gateway: the buyer gets bank details, the seller confirms by hand. No webhooks. */
+export function createManualTransferProvider(): PaymentGateway {
   return {
     method: "manual_transfer",
     async createPayment({ shop, payable, amount }) {
@@ -23,10 +23,8 @@ export function createManualTransferProvider(): PaymentProvider {
       return {
         instructions: transferInstructions(shop.bankTransfer, amount),
         externalRef: payable.id,
+        status: "pending",
       };
-    },
-    async parseWebhook() {
-      throw new AppError(404, MESSAGES_PAYMENT.noWebhook);
     },
   };
 }

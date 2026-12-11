@@ -2,20 +2,51 @@ import type { ShopRow } from "../db/schema/index.js";
 
 export type Payable = { kind: "order" | "checkout"; id: string; number: string };
 
-/** Takes a buyer's money. Project 1: manual transfer; gateways (per shop) in project 2. */
-export interface PaymentProvider {
-  readonly method: "manual_transfer";
+/** A shop's own gateway keys, opened from `shop_payment_accounts`. Never logged. */
+export type GatewayCredentials = { secretKey: string; callbackToken: string };
+
+export type GatewayPayment = {
+  externalRef: string;
+  redirectUrl?: string;
+  instructions?: string;
+  status: "pending" | "paid" | "expired";
+};
+
+export type WebhookEvent = {
+  /** Our id for what is paid (the order id). */
+  payableId: string;
+  /** The gateway's id for the payment (e.g. Xendit invoice id). */
+  externalRef: string;
+  status: "paid" | "failed" | "expired";
+  amount: number;
+  fee?: number;
+};
+
+/**
+ * Takes a buyer's money. Gateway-neutral: credentials come per call (each shop has its own
+ * account), and a webhook is verified against those credentials before it is parsed.
+ */
+export interface PaymentGateway {
+  readonly method: "manual_transfer" | "xendit";
   createPayment(input: {
-    shop: Pick<ShopRow, "id" | "bankTransfer">;
+    credentials: GatewayCredentials | null;
+    shop: Pick<ShopRow, "id" | "name" | "bankTransfer">;
     /** Only `order` until model B (one payment per checkout). */
     payable: Payable;
     amount: number;
     buyer: { email: string };
-  }): Promise<{ redirectUrl?: string; instructions?: string; externalRef: string }>;
-  parseWebhook(request: { headers: Record<string, unknown>; body: unknown }): Promise<{
-    externalRef: string;
-    status: "paid" | "failed" | "expired";
-    amount: number;
-    fee?: number;
-  }>;
+    expiresAt: Date;
+  }): Promise<GatewayPayment>;
+  /** A payment already created for this payable (dedupes after a lost response). */
+  findPayment?(credentials: GatewayCredentials, payable: Payable): Promise<GatewayPayment | null>;
+  /** The gateway's current view of a payment (the seller's "check" action). */
+  fetchStatus?(credentials: GatewayCredentials, externalRef: string): Promise<WebhookEvent>;
+  expirePayment?(credentials: GatewayCredentials, externalRef: string): Promise<void>;
+  verifyWebhook?(headers: Record<string, unknown>, credentials: GatewayCredentials): boolean;
+  /** Null: not a payment event this app acts on. */
+  parseWebhook?(body: unknown): WebhookEvent | null;
+  /** Throws when the gateway rejects the keys. */
+  testCredentials?(credentials: GatewayCredentials): Promise<void>;
 }
+
+export type GatewayRegistry = Partial<Record<PaymentGateway["method"], PaymentGateway>>;

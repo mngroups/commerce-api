@@ -4,20 +4,21 @@ import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { storeClient } from "../../../__tests__/store.js";
 import { ledgerEntries, orders, paymentEvents } from "../../../db/schema/index.js";
-import type { PaymentProvider } from "../../../ports/payment.js";
+import type { PaymentGateway, WebhookEvent } from "../../../ports/payment.js";
 
 /** A gateway whose webhook body is already the parsed result. */
-const fake: PaymentProvider = {
-  method: "manual_transfer",
+const fake: PaymentGateway = {
+  method: "xendit",
   async createPayment(input) {
-    return { externalRef: input.payable.id };
+    return { externalRef: input.payable.id, status: "pending" };
   },
-  async parseWebhook(request) {
-    return request.body as Awaited<ReturnType<PaymentProvider["parseWebhook"]>>;
+  parseWebhook(body) {
+    const b = body as Omit<WebhookEvent, "payableId">;
+    return { ...b, payableId: b.externalRef };
   },
 };
 
-const h = setupApp({}, { paymentProviders: { fakepay: fake } });
+const h = setupApp({}, { gateways: { xendit: fake } });
 const store = storeClient(h);
 
 async function placeOrder() {
@@ -35,10 +36,10 @@ describe("payment webhook", () => {
   it("confirms a paid order once and ignores duplicate deliveries", async () => {
     const order = await placeOrder();
     const body = { externalRef: order.id, status: "paid", amount: 50000, fee: 2000 };
-    const first = await hook("fakepay", body);
+    const first = await hook("xendit", body);
     expect(first.statusCode).toBe(200);
     expect(first.json().data).toEqual({ duplicate: false });
-    const second = await hook("fakepay", body);
+    const second = await hook("xendit", body);
     expect(second.json().data).toEqual({ duplicate: true });
     expect((await h().db.select().from(orders))[0]?.status).toBe("paid");
     const ledger = await h().db.select().from(ledgerEntries);
@@ -48,7 +49,7 @@ describe("payment webhook", () => {
 
   it("records a failed payment without touching the order", async () => {
     const order = await placeOrder();
-    await hook("fakepay", { externalRef: order.id, status: "failed", amount: 50000 });
+    await hook("xendit", { externalRef: order.id, status: "failed", amount: 50000 });
     const [row] = await h().db.select().from(orders).where(eq(orders.id, order.id));
     expect(row?.status).toBe("pending_payment");
   });
@@ -56,14 +57,14 @@ describe("payment webhook", () => {
   it("refuses a wrong amount and an unknown order", async () => {
     const order = await placeOrder();
     expect(
-      (await hook("fakepay", { externalRef: order.id, status: "paid", amount: 1 })).statusCode
+      (await hook("xendit", { externalRef: order.id, status: "paid", amount: 1 })).statusCode
     ).toBe(422);
     const unknown = {
       externalRef: "00000000-0000-4000-8000-000000000999",
       status: "paid",
       amount: 1,
     };
-    expect((await hook("fakepay", unknown)).statusCode).toBe(404);
+    expect((await hook("xendit", unknown)).statusCode).toBe(404);
   });
 
   it("404s an unknown provider and manual transfer (no webhooks)", async () => {

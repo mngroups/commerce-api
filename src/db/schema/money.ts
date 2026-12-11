@@ -9,6 +9,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -51,15 +52,31 @@ export const paymentEvents = pgTable(
   (t) => [unique("payment_events_dedupe").on(t.provider, t.externalRef, t.event)]
 );
 
-/** Per-shop gateway credentials (project 2). Empty in project 1. */
-export const shopPaymentAccounts = pgTable("shop_payment_accounts", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  shopId: shopId(),
-  provider: varchar("provider", { length: 40 }).notNull(),
-  credentialsEnc: text("credentials_enc").notNull(),
-  status: varchar("status", { length: 20 }).notNull().default("active"),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const PAYMENT_ACCOUNT_STATUSES = ["active", "disconnected"] as const;
+
+/**
+ * Per-shop gateway credentials, sealed with `PAYMENT_CREDENTIALS_KEY` (`v1:` ciphertext).
+ * Replacing keys adds a row and disconnects the old one, so pending orders keep verifying
+ * against the account that created their invoice. `""` = keys purged by the sweep.
+ */
+export const shopPaymentAccounts = pgTable(
+  "shop_payment_accounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: shopId(),
+    provider: varchar("provider", { length: 40 }).notNull(),
+    credentialsEnc: text("credentials_enc").notNull(),
+    status: varchar("status", { length: 20, enum: PAYMENT_ACCOUNT_STATUSES })
+      .notNull()
+      .default("active"),
+    lastWebhookAt: timestamp("last_webhook_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("shop_payment_accounts_one_active").on(t.shopId).where(sql`${t.status} = 'active'`),
+  ]
+);
 
 export type LedgerEntryRow = typeof ledgerEntries.$inferSelect;
+export type ShopPaymentAccountRow = typeof shopPaymentAccounts.$inferSelect;
