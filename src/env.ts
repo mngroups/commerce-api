@@ -1,5 +1,6 @@
 import { defineEnv } from "@mono/server-kit";
 import { z } from "zod";
+import { isKey32 } from "./lib/secret-box.js";
 
 /** Comma-separated list: entries trimmed, empty ones dropped. */
 const list = (fallback: string[] = []) =>
@@ -76,6 +77,15 @@ export const envSchema = z
     BUYER_SESSION_DAYS: int(30),
     // Public base for product media keys (CDN or bucket URL); unset → the bare key.
     MEDIA_BASE_URL: z.url().optional(),
+
+    // Payment gateways: AES-256 key (base64, 32 bytes) for shop gateway credentials.
+    // Unset → online payment is unavailable and every shop uses manual transfer.
+    PAYMENT_CREDENTIALS_KEY: z
+      .string()
+      .refine(isKey32, "PAYMENT_CREDENTIALS_KEY must be 32 bytes, base64")
+      .optional(),
+    // Public origin of this API, for the webhook URLs sellers paste into their gateway.
+    PUBLIC_API_URL: z.url().optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && !env.SMTP_URL) {

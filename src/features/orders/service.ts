@@ -262,6 +262,7 @@ export function toStoreOrder(
       method: order.paymentMethod,
       instructions: awaiting ? transferInstructions(shop.bankTransfer, order.total) : null,
       expires_at: order.paymentExpiresAt?.toISOString() ?? null,
+      url: null,
     },
     shipment: {
       courier: order.courier,

@@ -110,6 +110,22 @@ describe("loadEnv", () => {
     expect(env.PORT).toBe(8080);
   });
 
+  it("rejects a PAYMENT_CREDENTIALS_KEY that is not 32 bytes", () => {
+    expect(() =>
+      loadEnv({ ...minimal, PAYMENT_CREDENTIALS_KEY: Buffer.alloc(16).toString("base64") })
+    ).toThrow(/PAYMENT_CREDENTIALS_KEY/);
+  });
+
+  it("accepts a 32-byte base64 key and a public API url", () => {
+    const env = loadEnv({
+      ...minimal,
+      PAYMENT_CREDENTIALS_KEY: Buffer.alloc(32, 7).toString("base64"),
+      PUBLIC_API_URL: "https://api.example.com",
+    });
+    expect(env.PAYMENT_CREDENTIALS_KEY).toBe(Buffer.alloc(32, 7).toString("base64"));
+    expect(env.PUBLIC_API_URL).toBe("https://api.example.com");
+  });
+
   it("accepts the committed .env.example", () => {
     const example = parseEnv(readFileSync(join(import.meta.dirname, "../../.env.example"), "utf8"));
     expect(() => loadEnv(example)).not.toThrow();
