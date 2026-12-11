@@ -25,6 +25,7 @@
     "db:studio": "drizzle-kit studio",
     "openapi": "tsx scripts/openapi.ts",
     "dev:issuer": "tsx scripts/dev-issuer.ts",
+    "dev:fake-xendit": "tsx scripts/fake-xendit.ts",
     "registry:run": "node scripts/with-gitlab-registry-auth.mjs",
     "deps:mono": "node scripts/with-gitlab-registry-auth.mjs update \"@mono/*\" --latest",
     "worker": "tsx watch --env-file=.env src/jobs/worker.ts",

@@ -51,24 +51,27 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 
 All template variables (auth, S3, rate limits) are documented in the README. The commerce variables are:
 
-| Variable               | Required          | Purpose                                                                                                                                                                     |
-| ---------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CRON_SECRET`          | yes (≥ 16 chars)  | Bearer for `/internal/cron/*`                                                                                                                                               |
-| `WORKER_INTERVAL_MS`   | no (5000)         | Docker worker loop                                                                                                                                                          |
-| `SMTP_URL`             | yes in production | OTP and order mail                                                                                                                                                          |
-| `MAIL_FROM`            | no                | Sender, e.g. `Toko Contoh <no-reply@contoh.id>`                                                                                                                             |
-| `SINGLE_SHOP_ID`       | jual putus        | Pins the Store API to this shop and disables creating shops                                                                                                                 |
-| `PLATFORM_HOST_SUFFIX` | SaaS              | `<slug><suffix>` → shop                                                                                                                                                     |
-| `OTP_TTL_SECONDS`      | no (300)          | Buyer login code lifetime                                                                                                                                                   |
-| `BUYER_SESSION_DAYS`   | no (30)           | Buyer session length                                                                                                                                                        |
-| `MEDIA_BASE_URL`       | recommended       | Public base for product images (CDN or bucket URL)                                                                                                                          |
-| `TRUST_PROXY`          | behind a proxy    | `true` only behind a proxy you control that overwrites `X-Forwarded-For`; otherwise a client can choose its own rate-limit bucket. Checkout is limited per cart, not per IP |
+| Variable                  | Required           | Purpose                                                                                                                                                                     |
+| ------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CRON_SECRET`             | yes (≥ 16 chars)   | Bearer for `/internal/cron/*`                                                                                                                                               |
+| `WORKER_INTERVAL_MS`      | no (5000)          | Docker worker loop                                                                                                                                                          |
+| `SMTP_URL`                | yes in production  | OTP and order mail                                                                                                                                                          |
+| `MAIL_FROM`               | no                 | Sender, e.g. `Toko Contoh <no-reply@contoh.id>`                                                                                                                             |
+| `SINGLE_SHOP_ID`          | jual putus         | Pins the Store API to this shop and disables creating shops                                                                                                                 |
+| `PLATFORM_HOST_SUFFIX`    | SaaS               | `<slug><suffix>` → shop                                                                                                                                                     |
+| `OTP_TTL_SECONDS`         | no (300)           | Buyer login code lifetime                                                                                                                                                   |
+| `BUYER_SESSION_DAYS`      | no (30)            | Buyer session length                                                                                                                                                        |
+| `MEDIA_BASE_URL`          | recommended        | Public base for product images (CDN or bucket URL)                                                                                                                          |
+| `PAYMENT_CREDENTIALS_KEY` | for online payment | Base64, 32 bytes. Seals shops' Xendit keys. Keep it in the secret store; changing it means every shop reconnects Xendit                                                     |
+| `PUBLIC_API_URL`          | for online payment | Public origin of this API (`https://api.example.id`), for the webhook URL sellers paste into Xendit                                                                         |
+| `TRUST_PROXY`             | behind a proxy     | `true` only behind a proxy you control that overwrites `X-Forwarded-For`; otherwise a client can choose its own rate-limit bucket. Checkout is limited per cart, not per IP |
 
 ## 5. After the first deploy
 
 1. Create the shop: `pnpm shop:create ...` (operator users can also use `POST /v1/platform/shops`).
 2. In the back-office settings, set the bank transfer details, the flat shipping cost, the order expiry, and the storefront revalidation URL and secret.
-3. Smoke test: `GET /health`, `GET /ready`, `GET /store/v1/products?shop=<slug>`.
+3. Online payment (optional, per shop): in "Pembayaran online", the seller pastes their Xendit secret API key and callback verification token, then copies the shown webhook URL into Xendit → Settings → Callbacks → "Invoices paid". "Webhook terakhir diterima" fills in once Xendit's test callback arrives.
+4. Smoke test: `GET /health`, `GET /ready`, `GET /store/v1/products?shop=<slug>`.
 
 ## 6. Business prerequisites (start early, outside engineering)
 

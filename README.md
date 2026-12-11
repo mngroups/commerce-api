@@ -38,7 +38,8 @@ Dev users (`dev/issuer.json`, all in shop `Toko Contoh`): `owner` / `owner123` (
 - **Money and stock.** Integer rupiah. `ledger_entries` is append-only. Stock changes only through `recordMovement`, and checkout reserves stock until payment or expiry.
 - **Orders.** Every status change goes through `transitionOrder` (`src/features/orders/state-machine.ts` has the table). Payment, by seller confirm or gateway webhook, goes through `confirmPaid`, which is idempotent.
 - **Background work.** Writes enqueue rows in `outbox` in the same transaction. The worker (Docker) or Vercel Cron drains them and expires unpaid orders. Correctness never depends on the timing: expired reservations stop counting at checkout.
-- **Ports.** `src/ports/` holds the payment, shipping, notification and channel interfaces. Project 1 ships manual transfer, a flat shipping rate, and SMTP/console mail.
+- **Ports.** `src/ports/` holds the payment, shipping, notification and channel interfaces. Shipped: manual transfer and Xendit Invoice, a flat shipping rate, and SMTP/console mail.
+- **Payments.** One shop per checkout. A shop that connected its own Xendit account (`PUT /v1/shop/payment-account`, keys sealed with `PAYMENT_CREDENTIALS_KEY`) gets Xendit's hosted invoice; every other shop uses manual transfer. The invoice is created after the checkout transaction commits; `POST /store/v1/orders/:token/pay` creates or returns it later if Xendit was down. Xendit calls back on `/store/v1/payments/webhook/xendit/<account id>`, verified with that account's callback token before anything is written. For local e2e, run `pnpm dev:fake-xendit` and point `XENDIT_BASE_URL` at it.
 
 ## Adding a feature
 
@@ -87,6 +88,9 @@ In routes that have a response schema, **call** `reply.ok(...)` and don't `retur
 | `PLATFORM_HOST_SUFFIX`                                | –                        | SaaS: `<slug><suffix>` hosts resolve to that shop, e.g. `.monexa.shop`                                                                                                                               |
 | `OTP_TTL_SECONDS`, `BUYER_SESSION_DAYS`               | `300`, `30`              | Buyer login                                                                                                                                                                                          |
 | `MEDIA_BASE_URL`                                      | –                        | Public base for product media keys (CDN or bucket URL)                                                                                                                                               |
+| `PAYMENT_CREDENTIALS_KEY`                             | –                        | Base64, 32 bytes (`openssl rand -base64 32`). Seals each shop's gateway keys. Unset: online payment is off and every shop uses manual transfer. Changing it means every shop reconnects              |
+| `PUBLIC_API_URL`                                      | –                        | Public origin of this API, used in the webhook URL a seller pastes into Xendit. Unset: the request's origin                                                                                          |
+| `XENDIT_BASE_URL`                                     | `https://api.xendit.co`  | Only for local e2e against `pnpm dev:fake-xendit`                                                                                                                                                    |
 
 An empty value counts as unset. A bad env fails at boot, and the error names the keys but never their values.
 
