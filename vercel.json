@@ -12,11 +12,11 @@
   "crons": [
     {
       "path": "/internal/cron/sweep",
-      "schedule": "* * * * *"
+      "schedule": "0 17 * * *"
     },
     {
       "path": "/internal/cron/outbox",
-      "schedule": "* * * * *"
+      "schedule": "5 17 * * *"
     }
   ]
 }
