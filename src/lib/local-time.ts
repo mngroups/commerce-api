@@ -17,6 +17,11 @@ export function localDayStart(now: Date): Date {
   return new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate()) - OFFSET_MS);
 }
 
+/** `YYYY-MM-DD` of the WITA day. */
+export function localDate(now: Date): string {
+  return shifted(now).toISOString().slice(0, 10);
+}
+
 /** The instant the WITA month containing `now` began. */
 export function localMonthStart(now: Date): Date {
   const s = shifted(now);

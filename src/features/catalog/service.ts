@@ -141,6 +141,7 @@ export function createCatalogService(db: Db) {
             price_min: r.priceMin,
             price_max: r.priceMax,
             stock_total: r.stockTotal,
+            cover_s3_key: r.coverS3Key,
             updated_at: r.product.updatedAt.toISOString(),
           })),
           total,

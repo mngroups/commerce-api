@@ -91,6 +91,8 @@ export const productListItemSchema = z.object({
   price_min: z.number(),
   price_max: z.number(),
   stock_total: z.number(),
+  /** S3 key of the first photo (lowest position), or null without photos. */
+  cover_s3_key: z.string().nullable(),
   updated_at: z.string(),
 });
 export const productListSchema = z.object({

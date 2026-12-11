@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
-import { outbox, stockMovements } from "../../../db/schema/index.js";
+import { outbox, productMedia, stockMovements } from "../../../db/schema/index.js";
 
 const h = setupApp();
 const MANAGE = ["shop.product:manage"];
@@ -84,6 +84,25 @@ describe("catalog products", () => {
     expect(search.json().data.total).toBe(1);
     expect((await call("DELETE", `/v1/catalog/products/${id}`)).statusCode).toBe(200);
     expect((await call("GET", "/v1/catalog/products?status=active")).json().data.total).toBe(0);
+  });
+
+  it("lists each product's first photo as its cover, or null", async () => {
+    const id = (await create({ name: "Kaos", variants: [variant("A")] })).json().data.id;
+    await create({ name: "Topi", variants: [variant("B")] });
+    await h()
+      .db.insert(productMedia)
+      .values([
+        { shopId: SHOP_A, productId: id, s3Key: "shops/a/second.jpg", position: 2 },
+        { shopId: SHOP_A, productId: id, s3Key: "shops/a/first.jpg", position: 1 },
+      ]);
+    const items = (await call("GET", "/v1/catalog/products")).json().data.items as {
+      name: string;
+      cover_s3_key: string | null;
+    }[];
+    expect(Object.fromEntries(items.map((p) => [p.name, p.cover_s3_key]))).toEqual({
+      Kaos: "shops/a/first.jpg",
+      Topi: null,
+    });
   });
 
   it("updates fields and replaces variants, keeping removed ones as removed", async () => {

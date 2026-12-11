@@ -11,13 +11,22 @@ describe("GET /v1/dashboard", () => {
       url: "/v1/dashboard",
       headers: await h().as(["shop.order:view"]),
     });
-    expect(res.json().data).toEqual({
+    const data = res.json().data;
+    expect(data).toEqual({
       orders_today: 0,
       awaiting_payment: 0,
       ready_to_ship: 0,
       revenue_month: 0,
+      revenue_prev_month: 0,
+      orders_month: 0,
+      orders_prev_month: 0,
+      revenue_daily: expect.any(Array),
       revenue_by_channel: [],
+      low_stock: [],
+      recent_orders: [],
     });
+    expect(data.revenue_daily).toHaveLength(30);
+    expect(data.revenue_daily.every((d: { amount: number }) => d.amount === 0)).toBe(true);
     expect(
       (await h().app.inject({ url: "/v1/dashboard", headers: await h().as([]) })).statusCode
     ).toBe(403);

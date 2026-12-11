@@ -1443,6 +1443,10 @@
                               "stock_total": {
                                 "type": "number"
                               },
+                              "cover_s3_key": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "updated_at": {
                                 "type": "string"
                               }
@@ -1457,6 +1461,7 @@
                               "price_min",
                               "price_max",
                               "stock_total",
+                              "cover_s3_key",
                               "updated_at"
                             ],
                             "additionalProperties": false
@@ -6918,6 +6923,106 @@
                         "revenue_month": {
                           "type": "number"
                         },
+                        "revenue_prev_month": {
+                          "type": "number"
+                        },
+                        "orders_month": {
+                          "type": "number"
+                        },
+                        "orders_prev_month": {
+                          "type": "number"
+                        },
+                        "revenue_daily": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "date": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "date",
+                              "amount"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "low_stock": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "product_id": {
+                                "type": "string"
+                              },
+                              "product_name": {
+                                "type": "string"
+                              },
+                              "sku": {
+                                "type": "string"
+                              },
+                              "available": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "product_id",
+                              "product_name",
+                              "sku",
+                              "available"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "recent_orders": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "number": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending_payment",
+                                  "paid",
+                                  "processing",
+                                  "shipped",
+                                  "completed",
+                                  "cancelled",
+                                  "expired",
+                                  "refunded"
+                                ]
+                              },
+                              "total": {
+                                "type": "number"
+                              },
+                              "buyer_name": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "number",
+                              "status",
+                              "total",
+                              "buyer_name",
+                              "created_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "revenue_by_channel": {
                           "type": "array",
                           "items": {
@@ -6953,6 +7058,12 @@
                         "awaiting_payment",
                         "ready_to_ship",
                         "revenue_month",
+                        "revenue_prev_month",
+                        "orders_month",
+                        "orders_prev_month",
+                        "revenue_daily",
+                        "low_stock",
+                        "recent_orders",
                         "revenue_by_channel"
                       ],
                       "additionalProperties": false

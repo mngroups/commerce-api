@@ -53,6 +53,10 @@ export const catalogRepository = {
             sql<number>`coalesce(sum(${variants.onHand}) filter (where ${active}), 0)`.mapWith(
               Number
             ),
+          // The first photo by position, or null.
+          coverS3Key: sql<
+            string | null
+          >`(select ${productMedia.s3Key} from ${productMedia} where ${productMedia.productId} = ${products.id} order by ${productMedia.position}, ${productMedia.id} limit 1)`,
         })
         .from(products)
         .leftJoin(variants, eq(variants.productId, products.id))
