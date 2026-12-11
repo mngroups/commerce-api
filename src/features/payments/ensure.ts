@@ -17,7 +17,7 @@ import { ordersRepository as orders } from "../orders/repository.js";
 import { accountById, credentialsOf } from "./accounts.js";
 
 export const MESSAGES_PAYMENTS = {
-  unknownProvider: "Tidak ditemukan",
+  badWebhook: "Webhook tidak sah",
   orderNotFound: "Pesanan tidak ditemukan",
   amount: "Jumlah pembayaran tidak sesuai",
   expired: "Batas waktu pembayaran sudah lewat",

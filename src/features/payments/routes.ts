@@ -2,46 +2,82 @@ import { AppError, envelopeSchema } from "@mono/server-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Db } from "../../db/client.js";
-import { paymentEvents } from "../../db/schema/index.js";
+import { paymentEvents, type ShopPaymentAccountRow } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import { isUniqueViolation } from "../../lib/db-errors.js";
-import type { GatewayRegistry } from "../../ports/payment.js";
+import type { SecretBox } from "../../lib/secret-box.js";
+import type { GatewayCredentials, GatewayRegistry } from "../../ports/payment.js";
 import { ordersRepository } from "../orders/repository.js";
+import { accountById, credentialsOf, touchWebhook } from "./accounts.js";
 import { MESSAGES_PAYMENTS, type PaymentService } from "./ensure.js";
 
 export { MESSAGES_PAYMENTS };
 
 const DUPLICATE = Symbol("duplicate");
 
+/** Purged (`""`) or unopenable keys (e.g. a changed key) verify nothing. */
+function openedOrNull(box: SecretBox, account: ShopPaymentAccountRow): GatewayCredentials | null {
+  try {
+    return account.credentialsEnc ? credentialsOf(box, account) : null;
+  } catch {
+    return null;
+  }
+}
+const IGNORED = Symbol("ignored");
+
 /**
- * Gateway callbacks (Store API scope, public, not rate-limited). First write wins:
- * `(provider, external_ref, event)` is unique, so a redelivery answers `duplicate: true`
- * and changes nothing. Event and its effect commit together, so a failure is retried.
+ * Gateway callbacks (Store API scope, public, not rate-limited), one URL per shop account:
+ * `/payments/webhook/:provider/:accountId`. Order of work (spec §4):
+ * 1. the account's own token verifies the call before anything is written, so a forged
+ *    delivery can never take the idempotency slot of the real one;
+ * 2. an event that is not a payment of this account's orders is acknowledged and ignored
+ *    (Xendit's dashboard "test callback" included);
+ * 3. first write wins on `(provider, external_ref, event)`: a redelivery is `duplicate`;
+ * 4. a paid event confirms the order; event and effect commit together, so a failure is
+ *    retried by the gateway.
  */
 export const paymentRoutes: FastifyPluginAsyncZod<{
   db: Db;
   gateways: GatewayRegistry;
   payments: PaymentService;
-}> = async (app, { db, gateways, payments }) => {
+  box: SecretBox | null;
+}> = async (app, { db, gateways, payments, box }) => {
   app.post(
-    "/payments/webhook/:provider",
+    "/payments/webhook/:provider/:accountId",
     {
       config: { rateLimit: false },
       schema: {
         hide: true,
-        params: z.object({ provider: z.string().min(1).max(40) }),
-        response: { 200: envelopeSchema(z.object({ duplicate: z.boolean() })) },
+        params: z.object({ provider: z.string().min(1).max(40), accountId: z.string().max(64) }),
+        response: {
+          200: envelopeSchema(z.object({ duplicate: z.boolean(), ignored: z.boolean() })),
+        },
       },
     },
     async (request, reply) => {
-      const name = request.params.provider;
-      const provider = Object.hasOwn(gateways, name)
+      const { provider: name, accountId } = request.params;
+      const gateway = Object.hasOwn(gateways, name)
         ? gateways[name as keyof GatewayRegistry]
         : undefined;
-      const event = provider?.parseWebhook?.(request.body);
-      if (!event) throw new AppError(404, MESSAGES_PAYMENTS.unknownProvider);
-      // system: a webhook names no shop until its order is found by id.
+      // system: a webhook names no shop until its account is found by id.
+      const account = await withSystem(db, async (tx) =>
+        z.uuid().safeParse(accountId).success ? accountById(tx, accountId) : null
+      );
+      const credentials =
+        account && box && account.provider === name ? openedOrNull(box, account) : null;
+      const verified =
+        credentials && gateway?.verifyWebhook?.(request.headers, credentials) === true;
+      if (!verified || !account || !gateway) throw new AppError(401, MESSAGES_PAYMENTS.badWebhook);
+
+      // system: the account names its shop; every query below checks it.
+      await withSystem(db, (tx) => touchWebhook(tx, account.id, new Date()));
+      const event = gateway.parseWebhook?.(request.body) ?? null;
+      // system: the account names its shop; the order must belong to it and to this account.
       const result = await withSystem(db, async (tx) => {
+        if (!event || !z.uuid().safeParse(event.payableId).success) return IGNORED;
+        const order = await ordersRepository.lock(tx, event.payableId);
+        if (!order || order.shopId !== account.shopId || order.paymentAccountId !== account.id)
+          return IGNORED;
         try {
           await tx.transaction(async (sp) => {
             await sp.insert(paymentEvents).values({
@@ -55,15 +91,10 @@ export const paymentRoutes: FastifyPluginAsyncZod<{
           if (isUniqueViolation(err)) return DUPLICATE;
           throw err;
         }
-        if (event.status !== "paid") return null;
-        const order = z.uuid().safeParse(event.payableId).success
-          ? await ordersRepository.lock(tx, event.payableId)
-          : null;
-        if (!order) throw new AppError(404, MESSAGES_PAYMENTS.orderNotFound);
-        await payments.confirmFromGateway(tx, order, event, name);
+        if (event.status === "paid") await payments.confirmFromGateway(tx, order, event, name);
         return null;
       });
-      reply.ok({ duplicate: result === DUPLICATE });
+      reply.ok({ duplicate: result === DUPLICATE, ignored: result === IGNORED });
     }
   );
 };

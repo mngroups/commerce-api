@@ -67,5 +67,5 @@ export const storeScope: FastifyPluginAsync<{
     auth,
   });
   await app.register(storeVoucherRoutes, { service: vouchers });
-  await app.register(paymentRoutes, { db, gateways, payments });
+  await app.register(paymentRoutes, { db, gateways, payments, box });
 };
