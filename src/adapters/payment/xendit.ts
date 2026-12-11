@@ -13,8 +13,9 @@
  * - Invoice callback (id, external_id, status PAID|SETTLED|EXPIRED, paid_amount, fees):
  *   https://github.com/xendit/xendit-php/blob/master/docs/Invoice/InvoiceCallback.md and
  *   https://cdn.jsdelivr.net/npm/xendit-node@7.0.0/docs/invoice/InvoiceCallback.md
- *   The fee is `fees_paid_amount` when present, else the sum of `fees[].value`; neither →
- *   no `gateway_fee` entry. Unverified against a live callback: sandbox step pending.
+ *   The fee is `fees_paid_amount` only: `fees[]` are extra charges added to what the payer
+ *   pays, not Xendit's own fee. Without it → no `gateway_fee` entry (better none than a wrong
+ *   one). Unverified against a live callback: sandbox step pending.
  * - Key check `GET /balance`: https://developers.xendit.co/api-reference/#get-balance
  */
 import { timingSafeEqual } from "node:crypto";
@@ -39,7 +40,6 @@ type Invoice = {
   paid_amount?: unknown;
   invoice_url?: unknown;
   fees_paid_amount?: unknown;
-  fees?: unknown;
 };
 
 const PAID = new Set(["PAID", "SETTLED"]);
@@ -53,14 +53,7 @@ function ourStatus(status: unknown): GatewayPayment["status"] | null {
 }
 
 function feeOf(inv: Invoice): number | undefined {
-  if (typeof inv.fees_paid_amount === "number") return Math.round(inv.fees_paid_amount);
-  if (Array.isArray(inv.fees)) {
-    const values = inv.fees
-      .map((f) => (f as { value?: unknown })?.value)
-      .filter((v): v is number => typeof v === "number");
-    if (values.length) return Math.round(values.reduce((a, b) => a + b, 0));
-  }
-  return undefined;
+  return typeof inv.fees_paid_amount === "number" ? Math.round(inv.fees_paid_amount) : undefined;
 }
 
 /** A callback or fetched invoice as an event; null when it is not paid or expired. */

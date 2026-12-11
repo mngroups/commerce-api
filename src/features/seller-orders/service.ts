@@ -29,6 +29,7 @@ function toItem(order: OrderRow, channel: SalesChannelRow): OrderListItem {
 
 export const MESSAGES_SELLER_PAYMENTS = {
   manualOrder: "Pesanan ini dibayar lewat transfer manual",
+  gatewayOrder: "Pesanan ini dibayar online: gunakan Periksa pembayaran",
 } as const;
 
 type PendingExpiry = { gateway: PaymentGateway; credentials: GatewayCredentials; ref: string };
@@ -122,9 +123,15 @@ export function createSellerOrdersService(
       return scoped(caller, (tx) => detail(tx, id));
     },
 
-    /** Idempotent (Review Focus 3): a second confirm changes nothing. */
+    /**
+     * Idempotent (Review Focus 3): a second confirm changes nothing. Manual transfer only: a
+     * gateway order is confirmed by its gateway (webhook or "Periksa pembayaran"), which also
+     * posts the gateway fee.
+     */
     confirmPayment(caller: ShopCaller, id: string): Promise<OrderDetail> {
       return scoped(caller, async (tx) => {
+        const order = await locked(tx, id);
+        if (order.paymentAccountId) throw new AppError(422, MESSAGES_SELLER_PAYMENTS.gatewayOrder);
         await confirmPaid(tx, id, { source: "seller", actor: caller.userName, now: new Date() });
         return detail(tx, id);
       });
@@ -249,6 +256,8 @@ export function createSellerOrdersService(
         )?.externalRef;
       const event = ref ? await gateway.fetchStatus?.(credentials, ref) : null;
       return scoped(caller, async (tx) => {
+        if (ref && !order.paymentRef)
+          await ordersRepository.setPayment(tx, id, { paymentRef: ref });
         if (event?.status === "paid" && event.payableId === order.id) {
           await deps.payments.confirmFromGateway(tx, await locked(tx, id), event, gateway.method);
         }

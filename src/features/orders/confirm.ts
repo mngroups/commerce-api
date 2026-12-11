@@ -14,7 +14,7 @@ export const MESSAGES_CONFIRM = {
   tooLate: "Pesanan sudah kedaluwarsa lebih dari 7 hari",
 } as const;
 
-const LATE_CONFIRM_MS = 7 * 24 * 60 * 60 * 1000;
+export const LATE_CONFIRM_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Turns the order's stock into a sale. Lines whose reservation is no longer held (expired

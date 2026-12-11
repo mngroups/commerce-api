@@ -127,7 +127,7 @@ describe("xendit webhooks", () => {
           { type: "y", value: 500 },
         ],
       })?.fee
-    ).toBe(1500);
+    ).toBeUndefined(); // fees[] are extra charges on the payer, not Xendit's fee
     expect(x.parseWebhook?.({ ...invoice("EXPIRED") })).toMatchObject({
       status: "expired",
       fee: undefined,

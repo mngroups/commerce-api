@@ -27,6 +27,7 @@ function fakeXendit() {
     finds: 0,
     down: false,
     lose: false,
+    noLink: false,
     expired: [] as string[],
     /** Runs inside createPayment: lets a test change the order while the call is in flight. */
     onCreate: null as null | ((payableId: string) => Promise<void>),
@@ -43,6 +44,7 @@ function fakeXendit() {
         status: "pending" as const,
         amount,
       };
+      if (state.noLink) delete (inv as GatewayPayment).redirectUrl;
       invoices.set(payable.id, inv);
       await state.onCreate?.(payable.id);
       if (state.lose) throw new AppError(502, "Gagal menghubungi Xendit, coba lagi");
@@ -77,6 +79,7 @@ beforeEach(async () => {
     finds: 0,
     down: false,
     lose: false,
+    noLink: false,
     expired: [],
     onCreate: null,
   });
@@ -228,6 +231,15 @@ describe("pay", () => {
     expect(x.state.expired).toEqual(["inv_1"]);
     const [row] = await h().db.select().from(orders).where(eq(orders.id, order.id));
     expect(row?.paymentUrl).toBeNull();
+  });
+
+  it("answers 502 when the gateway returns a payment without a link", async () => {
+    x.state.down = true;
+    const order = await checkout();
+    Object.assign(x.state, { down: false, noLink: true });
+    const res = await pay(order.status_token);
+    expect(res.statusCode).toBe(502);
+    expect(res.json().message).toBe("Link pembayaran belum tersedia, coba lagi");
   });
 
   it("with an unknown token answers 404", async () => {

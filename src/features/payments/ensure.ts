@@ -23,6 +23,7 @@ export const MESSAGES_PAYMENTS = {
   expired: "Batas waktu pembayaran sudah lewat",
   notAwaiting: "Pesanan ini sudah tidak menunggu pembayaran",
   unavailable: "Pembayaran online belum tersedia",
+  noLink: "Link pembayaran belum tersedia, coba lagi",
 } as const;
 
 /** What a gateway call needs, read under the order lock and used after it is released. */
@@ -92,7 +93,8 @@ export function createPaymentService(
         orphan = payment.status === "pending" && payment.externalRef !== order.paymentRef;
         return order;
       }
-      if (!payment.redirectUrl) return order;
+      // A hosted payment without a link is a broken gateway answer: say so, store nothing.
+      if (!payment.redirectUrl) throw new AppError(502, MESSAGES_PAYMENTS.noLink);
       const [saved] = await orders.setPayment(tx, order.id, {
         paymentRef: payment.externalRef,
         paymentUrl: payment.redirectUrl,

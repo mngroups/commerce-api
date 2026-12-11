@@ -15,6 +15,7 @@ const MANAGE = ["shop.order:manage", "shop.order:view"];
 
 const state = {
   paid: new Map<string, WebhookEvent>(),
+  found: new Map<string, string>(),
   expired: [] as string[],
   expireFails: false,
   tested: [] as string[],
@@ -28,8 +29,9 @@ const fake: PaymentGateway = {
       status: "pending",
     };
   },
-  async findPayment() {
-    return null;
+  async findPayment(_c, payable) {
+    const ref = state.found.get(payable.id);
+    return ref ? { externalRef: ref, status: "paid" } : null;
   },
   async fetchStatus(credentials, ref) {
     state.tested.push(credentials.secretKey);
@@ -54,6 +56,7 @@ const store = storeClient(h);
 
 beforeEach(async () => {
   state.paid.clear();
+  state.found.clear();
   state.expired = [];
   state.expireFails = false;
   state.tested = [];
@@ -204,6 +207,36 @@ describe("payment check", () => {
     expect(res.json().data.status).toBe("pending_payment");
   });
 
+  it("stores the payment ref it found for an order that had none", async () => {
+    await connect();
+    const order = await placeOrder();
+    await h().db.update(orders).set({ paymentRef: null }).where(eq(orders.id, order.id));
+    state.found.set(order.id, "inv_found");
+    state.paid.set("inv_found", {
+      payableId: order.id,
+      externalRef: "inv_found",
+      status: "paid",
+      amount: 50000,
+    });
+    expect((await check(order.id)).json().data.status).toBe("paid");
+    const [row] = await h().db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row?.paymentRef).toBe("inv_found");
+  });
+
+  it("refuses a manual confirm of a gateway order", async () => {
+    await connect();
+    const order = await placeOrder();
+    const res = await h().app.inject({
+      method: "POST",
+      url: `/v1/orders/${order.id}/confirm-payment`,
+      headers: await h().as(MANAGE),
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("Pesanan ini dibayar online: gunakan Periksa pembayaran");
+    const [row] = await h().db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row?.status).toBe("pending_payment");
+  });
+
   it("answers 422 for a manual order", async () => {
     const order = await placeOrder();
     const res = await check(order.id);
@@ -248,9 +281,20 @@ describe("key purge", () => {
       .set({ paymentExpiresAt: new Date(Date.now() - 1000) })
       .where(eq(orders.id, order.id));
     await sweepExpired(h().db, new Date());
-    expect(await purgeDisconnectedKeys(h().db)).toBe(1);
+    // An expired order may still be paid late for 7 days: its webhook must still verify.
+    expect(await purgeDisconnectedKeys(h().db)).toBe(0);
+    const eightDays = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000);
+    expect(await purgeDisconnectedKeys(h().db, eightDays)).toBe(1);
     const rows = await h().db.select().from(shopPaymentAccounts);
     expect(rows.find((r) => r.status === "disconnected")?.credentialsEnc).toBe("");
     expect(rows.find((r) => r.status === "active")?.credentialsEnc.startsWith("v1:")).toBe(true);
+  });
+
+  it("keeps the keys while a cancelled order's invoice may still be paid", async () => {
+    await connect("xnd_one");
+    const order = await placeOrder();
+    await h().db.update(orders).set({ status: "cancelled" }).where(eq(orders.id, order.id));
+    await connect("xnd_two");
+    expect(await purgeDisconnectedKeys(h().db)).toBe(0);
   });
 });
