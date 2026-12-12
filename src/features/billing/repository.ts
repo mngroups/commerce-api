@@ -1,4 +1,17 @@
-import { and, count, desc, eq, gte, inArray, lt, type SQL, sql, sum } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  type SQL,
+  sql,
+  sum,
+} from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   CURRENT_SUBSCRIPTION_STATUSES,
@@ -53,18 +66,41 @@ export const billingRepository = {
     const [row] = await tx
       .select()
       .from(platformInvoices)
-      .where(and(eq(platformInvoices.shopId, shopId), eq(platformInvoices.period, period)))
+      .where(
+        and(
+          eq(platformInvoices.shopId, shopId),
+          eq(platformInvoices.period, period),
+          ne(platformInvoices.status, "void")
+        )
+      )
       .for("update");
     return row ?? null;
   },
 
-  /** Shops with an issued invoice due before `cutoff`. */
-  async shopsOverdueBefore(tx: Db, cutoff: Date): Promise<string[]> {
+  /**
+   * Claims, once per invoice and rule, the issued invoices due before `cutoff` that this rule
+   * has not acted on yet; returns their shops. A lift by an operator therefore sticks.
+   */
+  async claimOverdue(
+    tx: Db,
+    cutoff: Date,
+    rule: "pastDue" | "suspend",
+    now: Date
+  ): Promise<string[]> {
+    const column =
+      rule === "pastDue" ? platformInvoices.pastDueAppliedAt : platformInvoices.suspendAppliedAt;
     const rows = await tx
-      .selectDistinct({ shopId: platformInvoices.shopId })
-      .from(platformInvoices)
-      .where(and(eq(platformInvoices.status, "issued"), lt(platformInvoices.dueAt, cutoff)));
-    return rows.map((r) => r.shopId);
+      .update(platformInvoices)
+      .set(rule === "pastDue" ? { pastDueAppliedAt: now } : { suspendAppliedAt: now })
+      .where(
+        and(
+          eq(platformInvoices.status, "issued"),
+          lt(platformInvoices.dueAt, cutoff),
+          isNull(column)
+        )
+      )
+      .returning({ shopId: platformInvoices.shopId });
+    return [...new Set(rows.map((r) => r.shopId))];
   },
 
   /** The shops' trial or active subscriptions become past_due; returns how many changed. */
@@ -144,11 +180,13 @@ export const billingRepository = {
     return Boolean(row);
   },
 
-  /** The shop's past_due subscription back to active; returns how many changed. */
+  /** The shop's past_due subscription back to active, or to trial if never activated. */
   async liftPastDue(tx: Db, shopId: string): Promise<number> {
     const rows = await tx
       .update(shopSubscriptions)
-      .set({ status: "active" })
+      .set({
+        status: sql`case when ${shopSubscriptions.activatedAt} is null then 'trial' else 'active' end`,
+      })
       .where(and(eq(shopSubscriptions.shopId, shopId), eq(shopSubscriptions.status, "past_due")))
       .returning({ id: shopSubscriptions.id });
     return rows.length;

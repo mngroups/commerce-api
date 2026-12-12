@@ -38,42 +38,49 @@ export type IssueDeps = {
 /**
  * Draft → issued (due in 14 days), then a payment link on MN's account, created after
  * commit. Idempotent: an issued invoice without a link retries it, finding a payment the
- * gateway already made before creating one. A gateway failure leaves the link null.
+ * gateway already made before creating one; an expired link is replaced. A gateway failure
+ * leaves the link null. The link is stored only if nothing changed meanwhile (a void, or a
+ * concurrent issue that stored its own); otherwise the new payment is expired.
  */
 export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDeps) {
   const { gateway, credentials } = deps;
   if (!gateway || !credentials) throw new AppError(503, MESSAGES_BILLING.noGateway);
   // system: operators issue any shop's invoice; the invoice names its shop.
-  const ctx = await withSystem(db, async (tx) => {
-    let inv = await repo.byId(tx, id, { lock: true });
-    if (!inv) throw new AppError(404, MESSAGES_BILLING.notFound);
-    if (inv.status === "draft") {
-      if (inv.total <= 0) throw new AppError(422, MESSAGES_BILLING.notPositive);
-      inv = await repo.updateInvoice(tx, inv.id, {
+  const { inv, shop } = await withSystem(db, async (tx) => {
+    let row = await repo.byId(tx, id, { lock: true });
+    if (!row) throw new AppError(404, MESSAGES_BILLING.notFound);
+    if (row.status === "draft") {
+      if (row.total <= 0) throw new AppError(422, MESSAGES_BILLING.notPositive);
+      row = await repo.updateInvoice(tx, row.id, {
         status: "issued",
         issuedAt: now,
         dueAt: new Date(now.getTime() + DUE_DAYS * DAY_MS),
       });
-    } else if (inv.status !== "issued") {
+    } else if (row.status !== "issued") {
       throw new AppError(422, MESSAGES_BILLING.notDraft);
     }
-    return { inv, shop: await repo.shopBilling(tx, inv.shopId) };
+    return { inv: row, shop: await repo.shopBilling(tx, row.shopId) };
   });
-  const { inv, shop } = ctx;
-  if (inv.paymentUrl) return inv.id;
+  const linkExpired = Boolean(inv.paymentExpiresAt && inv.paymentExpiresAt <= now);
+  if (inv.paymentUrl && !linkExpired) return inv.id;
 
   const payable = { kind: "platform_invoice" as const, id: inv.id, number: inv.number };
-  let payment: Awaited<ReturnType<PaymentGateway["createPayment"]>> | null = null;
+  const dueAt = inv.dueAt as Date;
+  const expiresAt = new Date(
+    Math.max(dueAt.getTime() + LINK_DAYS_AFTER_DUE * DAY_MS, now.getTime() + DUE_DAYS * DAY_MS)
+  );
+  let payment: Awaited<ReturnType<PaymentGateway["createPayment"]>>;
   try {
+    // An expired link is replaced outright; otherwise reuse a payment a lost response made.
     payment =
-      (await gateway.findPayment?.(credentials, payable)) ??
+      (linkExpired ? null : await gateway.findPayment?.(credentials, payable)) ??
       (await gateway.createPayment({
         credentials,
         shop: { id: inv.shopId, name: "Monexa", bankTransfer: null },
         payable,
         amount: inv.total,
         buyer: { email: shop.billingEmail ?? FALLBACK_PAYER },
-        expiresAt: new Date((inv.dueAt as Date).getTime() + LINK_DAYS_AFTER_DUE * DAY_MS),
+        expiresAt,
         description: `Tagihan Omza ${inv.number} — ${shop.name}`,
       }));
   } catch (err) {
@@ -81,10 +88,15 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
     return inv.id;
   }
   // system: the invoice names its shop.
-  await withSystem(db, async (tx) => {
+  const stored = await withSystem(db, async (tx) => {
+    const row = await repo.byId(tx, inv.id, { lock: true });
+    if (row?.status !== "issued" || row.paymentRef !== inv.paymentRef) {
+      return row?.paymentRef === payment.externalRef;
+    }
     await repo.updateInvoice(tx, inv.id, {
       paymentRef: payment.externalRef,
       paymentUrl: payment.redirectUrl ?? null,
+      paymentExpiresAt: expiresAt,
     });
     if (payment.redirectUrl && shop.billingEmail) {
       await enqueue(tx, {
@@ -97,7 +109,13 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
         },
       });
     }
+    return true;
   });
+  if (!stored && gateway.expirePayment) {
+    await gateway.expirePayment(credentials, payment.externalRef).catch((err) => {
+      deps.log?.warn({ err, invoiceId: inv.id }, "superseded billing payment not expired");
+    });
+  }
   return inv.id;
 }
 

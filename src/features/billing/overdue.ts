@@ -12,7 +12,7 @@ const before = (now: Date, days: number) => new Date(now.getTime() - days * DAY_
 /**
  * The daily overdue rules, idempotent: an issued invoice more than 7 days past due makes the
  * shop's trial/active subscription past_due (off the mall); more than 30 days suspends an
- * active shop.
+ * active shop. Each rule acts once per invoice, so an operator's lift is not undone.
  */
 export async function applyOverdue(
   db: Db,
@@ -22,11 +22,11 @@ export async function applyOverdue(
   return withSystem(db, async (tx) => {
     const pastDue = await repo.markPastDue(
       tx,
-      await repo.shopsOverdueBefore(tx, before(now, PAST_DUE_DAYS))
+      await repo.claimOverdue(tx, before(now, PAST_DUE_DAYS), "pastDue", now)
     );
     const suspended = await repo.suspendShops(
       tx,
-      await repo.shopsOverdueBefore(tx, before(now, SUSPEND_DAYS))
+      await repo.claimOverdue(tx, before(now, SUSPEND_DAYS), "suspend", now)
     );
     return { pastDue, suspended };
   });

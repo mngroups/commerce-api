@@ -15,7 +15,8 @@ const IGNORED: PaidOutcome = { duplicate: false, ignored: true };
 
 /**
  * One verified gateway event for MN's invoices, first-write-wins on
- * `(provider, external_ref, event)`. A paid event for the full total marks the invoice paid
+ * `(provider, external_ref, event)`; an event on a void invoice is kept on record (and a
+ * payment logged for a refund). A paid event for the full total marks the invoice paid
  * and lifts `past_due` when no other invoice of the shop is overdue (a suspension on the
  * shop stays until an operator lifts it).
  */
@@ -30,7 +31,7 @@ export async function applyBillingEvent(
   return withSystem(db, async (tx) => {
     if (!event || !z.uuid().safeParse(event.payableId).success) return IGNORED;
     const inv = await repo.byId(tx, event.payableId, { lock: true });
-    if (!inv || inv.status === "draft" || inv.status === "void") return IGNORED;
+    if (!inv || inv.status === "draft") return IGNORED;
     try {
       await tx.transaction(async (sp) => {
         await sp.insert(paymentEvents).values({
@@ -44,8 +45,18 @@ export async function applyBillingEvent(
       if (isUniqueViolation(err)) return { duplicate: true, ignored: false };
       throw err;
     }
-    if (event.status !== "paid" || inv.status !== "issued")
+    if (inv.status === "void") {
+      if (event.status === "paid") {
+        log?.warn(
+          { invoiceId: inv.id, externalRef: event.externalRef, amount: event.amount },
+          "billing payment on a void invoice; refund needed"
+        );
+      }
+      return IGNORED;
+    }
+    if (event.status !== "paid" || inv.status !== "issued") {
       return { duplicate: false, ignored: false };
+    }
     if (event.amount !== inv.total) {
       log?.warn(
         { invoiceId: inv.id, expected: inv.total, got: event.amount },

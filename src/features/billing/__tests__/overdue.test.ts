@@ -67,6 +67,34 @@ describe("applyOverdue", () => {
     expect(await applyOverdue(h().db, NOW)).toEqual({ pastDue: 0, suspended: 0 });
   });
 
+  it("an operator lift sticks while the same invoice stays overdue", async () => {
+    const sub = await seedSubscription(h().db, SHOP_A, { status: "active" });
+    await invoice(31);
+    await applyOverdue(h().db, NOW);
+    await h()
+      .db.update(shopSubscriptions)
+      .set({ status: "active" })
+      .where(eq(shopSubscriptions.id, sub.id));
+    await h().db.update(shops).set({ status: "active" }).where(eq(shops.id, SHOP_A));
+    expect(await applyOverdue(h().db, new Date(NOW.getTime() + DAY))).toEqual({
+      pastDue: 0,
+      suspended: 0,
+    });
+    expect(await subStatus(sub.id)).toBe("active");
+    expect(await shopStatus()).toBe("active");
+  });
+
+  it("past_due at 8 days, then suspension at 31 days of the same invoice", async () => {
+    const sub = await seedSubscription(h().db, SHOP_A, { status: "active" });
+    await invoice(8);
+    expect(await applyOverdue(h().db, NOW)).toEqual({ pastDue: 1, suspended: 0 });
+    expect(await applyOverdue(h().db, new Date(NOW.getTime() + 23 * DAY))).toEqual({
+      pastDue: 0,
+      suspended: 1,
+    });
+    expect(await subStatus(sub.id)).toBe("past_due");
+  });
+
   it("never acts on a paid or void invoice", async () => {
     const sub = await seedSubscription(h().db, SHOP_A, { status: "active" });
     await invoice(40, "paid");

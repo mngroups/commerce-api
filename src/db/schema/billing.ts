@@ -6,7 +6,7 @@ import {
   pgTable,
   text,
   timestamp,
-  unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -37,11 +37,19 @@ export const platformInvoices = pgTable(
     /** MN's Xendit invoice id and hosted page, once created. */
     paymentRef: varchar("payment_ref", { length: 120 }),
     paymentUrl: text("payment_url"),
+    /** When the payment link stops working; past it, issuing again makes a fresh link. */
+    paymentExpiresAt: timestamp("payment_expires_at", { withTimezone: true }),
+    /** When each overdue rule acted on this invoice; each acts once, so an operator lift sticks. */
+    pastDueAppliedAt: timestamp("past_due_applied_at", { withTimezone: true }),
+    suspendAppliedAt: timestamp("suspend_applied_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
-    unique("platform_invoices_shop_period").on(t.shopId, t.period),
+    // One live invoice per shop and period; a void one can be replaced by a fresh draft.
+    uniqueIndex("platform_invoices_shop_period")
+      .on(t.shopId, t.period)
+      .where(sql`${t.status} <> 'void'`),
     check("platform_invoices_status_check", sql.raw(`status in (${inList(INVOICE_STATUSES)})`)),
     check("platform_invoices_period_check", sql`${t.period} ~ '^[0-9]{4}-[0-9]{2}$'`),
     index("platform_invoices_status_due_idx").on(t.status, t.dueAt),

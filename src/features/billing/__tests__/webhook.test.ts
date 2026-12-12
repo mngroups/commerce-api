@@ -86,12 +86,17 @@ describe("the billing webhook", () => {
     expect((await invoiceRow(inv.id)).status).toBe("issued");
   });
 
-  it("ignores a void invoice and a non-UUID external id", async () => {
+  it("keeps a payment on a void invoice on record for a refund", async () => {
     const inv = await issued({ status: "void" });
     expect((await deliver(paid(inv))).json().data).toEqual({ duplicate: false, ignored: true });
+    expect((await invoiceRow(inv.id)).status).toBe("void");
+    expect(await eventCount()).toBe(1);
+  });
+
+  it("ignores a non-UUID external id without a record", async () => {
+    const inv = await issued();
     const odd = await deliver({ ...paid(inv), external_id: "ORD-123" });
     expect(odd.json().data).toEqual({ duplicate: false, ignored: true });
-    expect((await invoiceRow(inv.id)).status).toBe("void");
     expect(await eventCount()).toBe(0);
   });
 
@@ -104,6 +109,10 @@ describe("the billing webhook", () => {
 
   it("lifts past_due when the only overdue invoice is paid", async () => {
     const sub = await seedSubscription(h().db, SHOP_A, { status: "past_due" });
+    await h()
+      .db.update(shopSubscriptions)
+      .set({ activatedAt: new Date(Date.now() - 90 * DAY) })
+      .where(eq(shopSubscriptions.id, sub.id));
     const inv = await issued({ dueAt: new Date(Date.now() - 10 * DAY) });
     await deliver(paid(inv));
     const [row] = await h()
@@ -111,6 +120,17 @@ describe("the billing webhook", () => {
       .from(shopSubscriptions)
       .where(eq(shopSubscriptions.id, sub.id));
     expect(row!.status).toBe("active");
+  });
+
+  it("an overdue trial goes back to trial, not active, when paid", async () => {
+    const sub = await seedSubscription(h().db, SHOP_A, { status: "past_due" });
+    const inv = await issued({ dueAt: new Date(Date.now() - 10 * DAY) });
+    await deliver(paid(inv));
+    const [row] = await h()
+      .db.select()
+      .from(shopSubscriptions)
+      .where(eq(shopSubscriptions.id, sub.id));
+    expect(row!.status).toBe("trial");
   });
 
   it("keeps past_due while another invoice is still overdue", async () => {

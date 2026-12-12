@@ -151,6 +151,23 @@ describe("buildDrafts", () => {
     expect(await t.db.select().from(platformInvoices)).toHaveLength(0);
   });
 
+  it("a void invoice is replaced by a fresh draft for the same period", async () => {
+    await seedSubscription(t.db, SHOP_A);
+    await fee(SHOP_A, -5000, "2026-12-10T05:00:00Z");
+    await buildDrafts(t.db, NOW);
+    await t.db
+      .update(platformInvoices)
+      .set({ status: "void" })
+      .where(eq(platformInvoices.shopId, SHOP_A));
+    expect(await buildDrafts(t.db, NOW)).toMatchObject({ created: 1 });
+    const rows = await t.db
+      .select()
+      .from(platformInvoices)
+      .where(eq(platformInvoices.shopId, SHOP_A));
+    expect(rows.map((r) => r.status).sort()).toEqual(["draft", "void"]);
+    expect(new Set(rows.map((r) => r.number)).size).toBe(2);
+  });
+
   it("numbers invoices per period in sequence", async () => {
     await seedSubscription(t.db, SHOP_A, { status: "trial" });
     await seedSubscription(t.db, SHOP_B, { status: "trial" });

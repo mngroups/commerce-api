@@ -19,6 +19,8 @@ function fakeXendit() {
     finds: 0,
     lose: false,
     expired: [] as string[],
+    /** Runs while the gateway call is in flight (another operator acting meanwhile). */
+    during: null as null | ((payableId: string) => Promise<void>),
   };
   const gateway: PaymentGateway = {
     method: "xendit",
@@ -32,6 +34,7 @@ function fakeXendit() {
         status: "pending" as const,
       };
       invoices.set(payable.id, inv);
+      await state.during?.(payable.id);
       if (state.lose) throw new AppError(502, "Gagal menghubungi Xendit, coba lagi");
       return inv;
     },
@@ -55,6 +58,7 @@ beforeEach(async () => {
   x.state.finds = 0;
   x.state.lose = false;
   x.state.expired = [];
+  x.state.during = null;
   await seedShop(h().db, SHOP_A);
   await h().db.update(shops).set({ billingEmail: "pemilik@toko-a.id" }).where(eq(shops.id, SHOP_A));
 });
@@ -133,6 +137,56 @@ describe("issuing an invoice", () => {
     expect(x.state.expired).toEqual(["inv_1"]);
     await h().db.update(platformInvoices).set({ status: "paid" });
     expect((await post(`/v1/platform/billing/invoices/${inv.id}/void`)).statusCode).toBe(422);
+  });
+});
+
+describe("issuing races", () => {
+  const mails = () => h().db.select().from(outbox).where(eq(outbox.topic, "notification.send"));
+
+  it("a void during the gateway call expires the new link and mails nothing", async () => {
+    const inv = await draft();
+    x.state.during = async (id) => {
+      await h()
+        .db.update(platformInvoices)
+        .set({ status: "void" })
+        .where(eq(platformInvoices.id, id));
+    };
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(res.json().data).toMatchObject({ status: "void", payment_url: null });
+    expect(x.state.expired).toEqual(["inv_1"]);
+    expect(await mails()).toHaveLength(0);
+  });
+
+  it("a concurrent issue that stored its link first wins; ours is expired, no second mail", async () => {
+    const inv = await draft();
+    x.state.during = async (id) => {
+      await h()
+        .db.update(platformInvoices)
+        .set({ paymentRef: "inv_winner", paymentUrl: "https://pay.test/winner" })
+        .where(eq(platformInvoices.id, id));
+    };
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(res.json().data.payment_url).toBe("https://pay.test/winner");
+    expect(x.state.expired).toEqual(["inv_1"]);
+    expect(await mails()).toHaveLength(0);
+  });
+
+  it("re-issuing after the link expired creates a fresh link and mails it", async () => {
+    const inv = await draft();
+    await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    await h()
+      .db.update(platformInvoices)
+      .set({ paymentExpiresAt: new Date(Date.now() - 1000) })
+      .where(eq(platformInvoices.id, inv.id));
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(res.json().data.payment_url).toBe("https://pay.test/inv_2");
+    expect(x.state.creates).toHaveLength(2);
+    expect(await mails()).toHaveLength(2);
+    const [row] = await h()
+      .db.select()
+      .from(platformInvoices)
+      .where(eq(platformInvoices.id, inv.id));
+    expect(row!.paymentExpiresAt!.getTime()).toBeGreaterThan(Date.now());
   });
 });
 

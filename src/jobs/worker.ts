@@ -8,7 +8,15 @@ import { createJobs, notifierFromEnv, shouldRunBilling } from "./runner.js";
 
 const env = loadEnv();
 const { db, close } = createDb(env.DATABASE_URL, 2);
-const jobs = createJobs({ db, notifier: notifierFromEnv(env) });
+const line = (level: string) => (obj: object, msg: string) =>
+  console.error(
+    JSON.stringify({ level, msg, ...obj, err: String((obj as { err?: unknown }).err ?? "") })
+  );
+const jobs = createJobs({
+  db,
+  notifier: notifierFromEnv(env),
+  log: { warn: line("warn"), error: line("error") },
+});
 const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => stop.abort());
 let lastBilling: number | null = null;

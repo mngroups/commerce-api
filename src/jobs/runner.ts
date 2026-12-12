@@ -32,6 +32,7 @@ export function createJobs(deps: {
   db: Db;
   notifier: NotificationSender;
   fetch?: typeof fetch;
+  log?: { warn(obj: object, msg: string): void; error(obj: object, msg: string): void };
 }): Jobs {
   const handlers = createHandlers({
     db: deps.db,
@@ -47,7 +48,13 @@ export function createJobs(deps: {
     outbox: async () => (await drainOutbox(deps.db, handlers)).done,
     billing: async () => {
       const now = new Date();
-      const drafts = await buildDrafts(deps.db, now);
+      // Drafting and the overdue rules run independently: one failing never blocks the other.
+      let drafts = { created: 0, updated: 0 };
+      try {
+        drafts = await buildDrafts(deps.db, now, deps.log);
+      } catch (err) {
+        deps.log?.error({ err }, "billing drafts failed");
+      }
       const overdue = await applyOverdue(deps.db, now);
       return drafts.created + drafts.updated + overdue.pastDue + overdue.suspended;
     },
