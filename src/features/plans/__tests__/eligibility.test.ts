@@ -36,6 +36,13 @@ describe("mall eligibility", () => {
     expect(await eligible()).toBe(true);
   });
 
+  it("is false for the demo shop", async () => {
+    await seedSubscription(t.db, SHOP_A, { status: "trial" });
+    await categorised();
+    await t.db.update(shops).set({ isDemo: true }).where(eq(shops.id, SHOP_A));
+    expect(await eligible()).toBe(false);
+  });
+
   it("is false when past due", async () => {
     await seedSubscription(t.db, SHOP_A, { status: "past_due" });
     await categorised();
