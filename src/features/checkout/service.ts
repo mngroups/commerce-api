@@ -37,6 +37,7 @@ export const MESSAGES_CHECKOUT = {
   priceChanged: "Harga berubah",
   badShipping: "Pilihan pengiriman tidak valid",
   unavailable: (name: string) => `Produk ${name} tidak tersedia lagi`,
+  demoShop: "Toko demo tidak menerima pesanan",
 } as const;
 
 /** Decided by the calling surface, never by the buyer: a storefront or the mall. */
@@ -150,6 +151,7 @@ export function createCheckoutService(
     const items = all.filter((i) => i.shopId === input.shop_id);
     if (items.length === 0) throw new AppError(422, MESSAGES_CHECKOUT.emptyCart);
     const plans = await plan(tx, input, items, ctx.now);
+    if (plans.some((p) => p.shop.isDemo)) throw new AppError(409, MESSAGES_CHECKOUT.demoShop);
     if (ctx.channel === "mall") {
       for (const p of plans) {
         if (!(await isMallEligible(tx, p.shop.id))) {

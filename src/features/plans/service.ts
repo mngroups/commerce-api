@@ -45,7 +45,7 @@ export async function entitlementOf(tx: Db, shopId: string): Promise<Entitlement
 }
 
 /** The cheapest active plan that `allows`, for the upgrade hint in a limit message. */
-async function upgradeName(tx: Db, allows: (l: PlanLimits) => boolean) {
+export async function upgradeName(tx: Db, allows: (l: PlanLimits) => boolean) {
   return (await repo.listPlans(tx)).find((p) => p.active && allows(p.limits))?.name;
 }
 

@@ -49,6 +49,8 @@ import { shopRoutes } from "./features/shops/routes.js";
 import { createShopsService } from "./features/shops/service.js";
 import { stockRoutes } from "./features/stock/routes.js";
 import { createStockService } from "./features/stock/service.js";
+import { storefrontRoutes } from "./features/storefront/routes.js";
+import { createStorefrontService } from "./features/storefront/service.js";
 import { voucherRoutes } from "./features/vouchers/routes.js";
 import { createVouchersService } from "./features/vouchers/service.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
@@ -185,6 +187,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     service: createPlansService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
     platform: createPlatformPlansService(opts.db),
   });
+  const storefront = createStorefrontService(opts.db, {
+    singleShopId: env.SINGLE_SHOP_ID,
+    previewSecret: env.STOREFRONT_PREVIEW_SECRET,
+    hostSuffix: env.PLATFORM_HOST_SUFFIX,
+    mediaBaseUrl: env.MEDIA_BASE_URL,
+  });
+  await app.register(storefrontRoutes, { service: storefront });
   await app.register(catalogRoutes, {
     service: createCatalogService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
   });
@@ -224,6 +233,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     gateways,
     box,
     payments,
+    storefront,
   });
 
   await app.register(cronRoutes, {
@@ -233,6 +243,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       notifier: opts.notifier ?? notifierFromEnv(env),
       fetch: opts.fetch,
       log: app.log,
+      storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
     }),
   });
 

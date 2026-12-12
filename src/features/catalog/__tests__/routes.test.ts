@@ -172,4 +172,14 @@ describe("catalog categories", () => {
     expect((await call("DELETE", `/v1/catalog/categories/${id}`)).statusCode).toBe(200);
     expect((await call("DELETE", `/v1/catalog/categories/${id}`)).statusCode).toBe(404);
   });
+
+  it("tells the storefront on every category change", async () => {
+    const created = await call("POST", "/v1/catalog/categories", { name: "Atasan" });
+    const id = created.json().data.id;
+    await call("PATCH", `/v1/catalog/categories/${id}`, { name: "Atasan Pria" });
+    await call("DELETE", `/v1/catalog/categories/${id}`);
+    const events = await h().db.select().from(outbox).where(eq(outbox.topic, "category.changed"));
+    expect(events).toHaveLength(3);
+    expect(events.every((e) => e.shopId === SHOP_A)).toBe(true);
+  });
 });

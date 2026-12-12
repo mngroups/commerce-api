@@ -9,4 +9,5 @@ export * from "./outbox.js";
 export * from "./plans.js";
 export * from "./shops.js";
 export * from "./stock.js";
+export * from "./storefront.js";
 export * from "./vouchers.js";

@@ -16,6 +16,7 @@ const jobs = createJobs({
   db,
   notifier: notifierFromEnv(env),
   log: { warn: line("warn"), error: line("error") },
+  storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
 });
 const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => stop.abort());

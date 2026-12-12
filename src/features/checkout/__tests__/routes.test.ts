@@ -52,6 +52,17 @@ const reserved = async (id: string) =>
   (await h().db.select().from(variants).where(eq(variants.id, id)))[0]?.reserved;
 
 describe("checkout", () => {
+  it("refuses orders on the demo shop and holds no stock", async () => {
+    await h().db.update(shops).set({ isDemo: true }).where(eq(shops.id, SHOP_B));
+    const cart = await store.newCart();
+    await store.add(cart, b, 1);
+    const res = await store.checkout(cart, { expected_total: 20000, shops: [SHOP_B] });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe("Toko demo tidak menerima pesanan");
+    expect(await h().db.select().from(orders)).toHaveLength(0);
+    expect(await reserved(b)).toBe(0);
+  });
+
   it("orders only the chosen shop and keeps other shops' items in the cart (Review Focus 5)", async () => {
     const cart = await store.newCart();
     await store.add(cart, a, 2);

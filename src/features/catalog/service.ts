@@ -72,6 +72,11 @@ async function mustProduct(tx: Db, id: string): Promise<ProductRow> {
   return row;
 }
 
+/** Storefronts cache category lists and pages; tell them in the same transaction. */
+function categoryChanged(tx: Db, shopId: string): Promise<void> {
+  return enqueue(tx, { shopId, topic: "category.changed", payload: {} });
+}
+
 async function mustCategory(tx: Db, id: string | null | undefined): Promise<void> {
   if (id && !(await repo.categoryExists(tx, id)))
     throw new AppError(422, MESSAGES_CATALOG.categoryMissing);
@@ -288,14 +293,14 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
           (s) => repo.slugTaken(tx, "categories", s),
           slugify(input.name)
         );
-        return toCategory(
-          await repo.insertCategory(tx, {
-            shopId: caller.shopId,
-            slug,
-            name: input.name,
-            position: input.position ?? 0,
-          })
-        );
+        const row = await repo.insertCategory(tx, {
+          shopId: caller.shopId,
+          slug,
+          name: input.name,
+          position: input.position ?? 0,
+        });
+        await categoryChanged(tx, caller.shopId);
+        return toCategory(row);
       });
     },
 
@@ -306,6 +311,7 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
           position: input.position,
         });
         if (!row) throw new AppError(404, MESSAGES_CATALOG.notFound);
+        await categoryChanged(tx, caller.shopId);
         return toCategory(row);
       });
     },
@@ -314,6 +320,7 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
       return inShop(caller, async (tx) => {
         if (!(await repo.deleteCategory(tx, id)))
           throw new AppError(404, MESSAGES_CATALOG.notFound);
+        await categoryChanged(tx, caller.shopId);
       });
     },
 

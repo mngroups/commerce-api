@@ -1,0 +1,196 @@
+import {
+  configMediaKeys,
+  defaultStorefrontConfig,
+  STOREFRONT_PRESETS,
+  type StorefrontConfig,
+  type StorefrontPreset,
+  type StorefrontView,
+  sectionCategoryIds,
+  sectionProductIds,
+  storefrontConfigSchema,
+} from "@mono/commerce";
+import { AppError } from "@mono/server-kit";
+import { eq } from "drizzle-orm";
+import type { ShopCaller } from "../../auth-context.js";
+import type { Db } from "../../db/client.js";
+import { type PlanLimits, shops } from "../../db/schema/index.js";
+import { withShop, withSystem } from "../../db/with-shop.js";
+import { enqueue } from "../../jobs/outbox.js";
+import { signPreviewToken, verifyPreviewToken } from "../../lib/preview-token.js";
+import { activeAccount } from "../payments/accounts.js";
+import { entitlementOf, upgradeName } from "../plans/service.js";
+import { storefrontRepository as repo } from "./repository.js";
+import type { PreviewToken, StorefrontSellerView } from "./schema.js";
+
+export const MESSAGES_STOREFRONT = {
+  presetLocked: (plan?: string) =>
+    `Tema ini tidak termasuk paket Anda${plan ? `. Tersedia di paket ${plan}` : ""}`,
+  badReference: "Produk atau kategori yang dipilih tidak ditemukan di toko ini",
+  nothingToPublish: "Belum ada draf untuk diterbitkan",
+  shopNotFound: "Toko tidak ditemukan",
+  previewOff: "Pratinjau belum dikonfigurasi",
+} as const;
+
+/** The hero title holds 80 characters; shop names hold 120. */
+const HERO_TITLE_MAX = 80;
+
+/** The default config for a shop name of any allowed length. */
+export function defaultFor(shopName: string): StorefrontConfig {
+  return defaultStorefrontConfig(shopName.trim().slice(0, HERO_TITLE_MAX).trim() || "Toko");
+}
+
+/**
+ * A stored config as it may be served: one that no longer fits the schema (a tightened
+ * schema, a hand-edited row) reads as `null`, so callers fall back instead of answering 500.
+ */
+export function readable(raw: unknown): StorefrontConfig | null {
+  const parsed = storefrontConfigSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
+/** `null` limits (no subscription) or `themes: null` unlock every preset; else the first N. */
+export function allowedPresets(limits: PlanLimits | null): readonly StorefrontPreset[] {
+  if (!limits || limits.themes === null) return STOREFRONT_PRESETS;
+  return STOREFRONT_PRESETS.slice(0, limits.themes);
+}
+
+export type StorefrontOptions = {
+  singleShopId?: string;
+  previewSecret?: string;
+  /** `.omza.mngroup.id`: a shop without its own domain lives at `<slug><suffix>`. */
+  hostSuffix?: string;
+  mediaBaseUrl?: string;
+};
+
+export function createStorefrontService(db: Db, opts: StorefrontOptions) {
+  const singleShop = Boolean(opts.singleShopId);
+  const base = opts.mediaBaseUrl?.replace(/\/+$/, "");
+  const mediaUrl = (key: string) => (base ? `${base}/${key}` : key);
+
+  /** `shops` is the tenant table (no RLS); read inside the caller's transaction. */
+  async function shopOf(tx: Db, shopId: string) {
+    const [shop] = await tx
+      .select({ name: shops.name, isDemo: shops.isDemo })
+      .from(shops)
+      .where(eq(shops.id, shopId));
+    if (!shop) throw new AppError(404, MESSAGES_STOREFRONT.shopNotFound);
+    return shop;
+  }
+
+  async function limitsOf(tx: Db, shopId: string): Promise<PlanLimits | null> {
+    return singleShop ? null : ((await entitlementOf(tx, shopId))?.limits ?? null);
+  }
+
+  /** Plan and ownership checks, run on save and again on publish. */
+  async function assertAllowed(tx: Db, shopId: string, config: StorefrontConfig) {
+    const allowed = allowedPresets(await limitsOf(tx, shopId));
+    if (!allowed.includes(config.theme.preset)) {
+      const needed = STOREFRONT_PRESETS.indexOf(config.theme.preset) + 1;
+      const next = await upgradeName(tx, (l) => l.themes === null || l.themes >= needed);
+      throw new AppError(403, MESSAGES_STOREFRONT.presetLocked(next));
+    }
+    const productIds = sectionProductIds(config);
+    const categoryIds = sectionCategoryIds(config);
+    if (
+      (await repo.countOwnedProducts(tx, shopId, productIds)) !== productIds.length ||
+      (await repo.countOwnedCategories(tx, shopId, categoryIds)) !== categoryIds.length
+    ) {
+      throw new AppError(422, MESSAGES_STOREFRONT.badReference);
+    }
+  }
+
+  async function view(tx: Db, shopId: string): Promise<StorefrontSellerView> {
+    const shop = await shopOf(tx, shopId);
+    const row = await repo.find(tx, shopId);
+    const limits = await limitsOf(tx, shopId);
+    return {
+      draft: readable(row?.draft) ?? defaultFor(shop.name),
+      published: readable(row?.published),
+      published_at: row?.publishedAt?.toISOString() ?? null,
+      allowed_presets: [...allowedPresets(limits)],
+      all_presets: [...STOREFRONT_PRESETS],
+      custom_domain_allowed: limits ? limits.custom_domain : true,
+      is_demo: shop.isDemo,
+    };
+  }
+
+  return {
+    previewToken(caller: ShopCaller, now = new Date()): PreviewToken {
+      if (!opts.previewSecret) throw new AppError(503, MESSAGES_STOREFRONT.previewOff);
+      const ttl = 900;
+      return {
+        token: signPreviewToken(opts.previewSecret, caller.shopId, now, ttl),
+        expires_at: new Date(now.getTime() + ttl * 1000).toISOString(),
+      };
+    },
+
+    /**
+     * What a storefront renders for an already-resolved shop: the published config (or the
+     * default), or the draft when `previewToken` verifies for this very shop.
+     */
+    storeView(shopId: string, previewToken?: string, now = new Date()): Promise<StorefrontView> {
+      const preview = Boolean(
+        previewToken &&
+          opts.previewSecret &&
+          verifyPreviewToken(opts.previewSecret, previewToken, now)?.shopId === shopId
+      );
+      // system: a public Store API read for a shop resolved from its host.
+      return withSystem(db, async (tx) => {
+        const [shop] = await tx.select().from(shops).where(eq(shops.id, shopId));
+        if (!shop) throw new AppError(404, MESSAGES_STOREFRONT.shopNotFound);
+        const row = await repo.find(tx, shopId);
+        const config = readable(preview ? row?.draft : row?.published) ?? defaultFor(shop.name);
+        const gateway = await activeAccount(tx, shopId);
+        return {
+          shop: {
+            id: shop.id,
+            name: shop.name,
+            slug: shop.slug,
+            canonical_host: shop.domain ?? `${shop.slug}${opts.hostSuffix ?? ""}`,
+            is_demo: shop.isDemo,
+          },
+          config,
+          media: Object.fromEntries(configMediaKeys(config).map((k) => [k, mediaUrl(k)])),
+          payment_methods: [
+            ...(shop.bankTransfer ? ["manual_transfer"] : []),
+            ...(gateway ? [gateway.provider] : []),
+          ],
+          preview,
+        };
+      });
+    },
+
+    get(caller: ShopCaller): Promise<StorefrontSellerView> {
+      return withShop(db, caller.shopId, (tx) => view(tx, caller.shopId));
+    },
+
+    saveDraft(
+      caller: ShopCaller,
+      config: StorefrontConfig,
+      actor: string
+    ): Promise<StorefrontSellerView> {
+      return withShop(db, caller.shopId, async (tx) => {
+        await assertAllowed(tx, caller.shopId, config);
+        await repo.upsertDraft(tx, caller.shopId, config, actor);
+        return view(tx, caller.shopId);
+      });
+    },
+
+    publish(caller: ShopCaller, actor: string): Promise<StorefrontSellerView> {
+      return withShop(db, caller.shopId, async (tx) => {
+        const row = await repo.find(tx, caller.shopId);
+        if (!row) throw new AppError(409, MESSAGES_STOREFRONT.nothingToPublish);
+        await assertAllowed(tx, caller.shopId, row.draft);
+        await repo.publish(tx, caller.shopId, actor, new Date());
+        await enqueue(tx, {
+          shopId: caller.shopId,
+          topic: "storefront.changed",
+          payload: { tags: ["config"] },
+        });
+        return view(tx, caller.shopId);
+      });
+    },
+  };
+}
+
+export type StorefrontService = ReturnType<typeof createStorefrontService>;

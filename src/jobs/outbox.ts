@@ -6,7 +6,9 @@ export type OutboxTopic =
   | "product.changed"
   | "stock.changed"
   | "order.status_changed"
-  | "notification.send";
+  | "notification.send"
+  | "storefront.changed"
+  | "category.changed";
 
 export type OutboxPayload = Record<string, unknown>;
 
