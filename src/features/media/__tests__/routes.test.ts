@@ -45,6 +45,11 @@ describe("GET /media/uploads/:uuid/:name", () => {
     });
   });
 
+  it("lets other origins embed it: the admin and storefronts show it in an <img>", async () => {
+    const res = await get(`/media/uploads/${UUID}/kaos-hitam.jpg`);
+    expect(res.headers["cross-origin-resource-policy"]).toBe("cross-origin");
+  });
+
   it.each([
     ["a key outside uploads/", `/media/other/${UUID}/a.jpg`, 404],
     ["a folder that is not a uuid", "/media/uploads/not-a-uuid/a.jpg", 404],
