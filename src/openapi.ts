@@ -15,6 +15,8 @@ export const OPENAPI_ENV = {
   S3_BUCKET: "openapi",
   S3_REGION: "us-east-1",
   CRON_SECRET: "openapi-cron-secret",
+  // Placeholder so the spec documents the mall routes (registered only when this is set).
+  MALL_CLIENT_SECRETS: "openapi-mall-client-secret-placeholder-000",
 } satisfies NodeJS.ProcessEnv;
 
 /** The OpenAPI document `@fastify/swagger` built from every route's Zod schemas. */

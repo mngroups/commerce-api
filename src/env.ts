@@ -78,6 +78,26 @@ export const envSchema = z
     // Public base for product media keys (CDN or bucket URL); unset → the bare key.
     MEDIA_BASE_URL: z.url().optional(),
 
+    // The mall frontend's server credential for /store/v1/mall/*: 1–2 comma-separated
+    // secrets (two while rotating), each ≥ 32 chars. Unset → no mall routes.
+    MALL_CLIENT_SECRETS: z
+      .string()
+      .optional()
+      .transform((raw) =>
+        raw === undefined
+          ? undefined
+          : raw
+              .split(",")
+              .map((entry) => entry.trim())
+              .filter(Boolean)
+      )
+      .refine(
+        (secrets) =>
+          secrets === undefined ||
+          (secrets.length >= 1 && secrets.length <= 2 && secrets.every((s) => s.length >= 32)),
+        "MALL_CLIENT_SECRETS must be 1–2 comma-separated secrets of at least 32 characters"
+      ),
+
     // Payment gateways: AES-256 key (base64, 32 bytes) for shop gateway credentials.
     // Unset → online payment is unavailable and every shop uses manual transfer.
     PAYMENT_CREDENTIALS_KEY: z

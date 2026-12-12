@@ -25,6 +25,7 @@ import { ordersRepository as orders } from "../orders/repository.js";
 import { MESSAGES_ORDERS, toStoreOrder } from "../orders/service.js";
 import { resolveGateway } from "../payments/accounts.js";
 import type { PaymentService } from "../payments/ensure.js";
+import { isMallEligible, MESSAGES_MALL } from "../plans/eligibility.js";
 import { entitlementOf } from "../plans/service.js";
 import { reserve } from "../stock/service.js";
 import { calcDiscount } from "../vouchers/calc.js";
@@ -149,6 +150,13 @@ export function createCheckoutService(
     const items = all.filter((i) => i.shopId === input.shop_id);
     if (items.length === 0) throw new AppError(422, MESSAGES_CHECKOUT.emptyCart);
     const plans = await plan(tx, input, items, ctx.now);
+    if (ctx.channel === "mall") {
+      for (const p of plans) {
+        if (!(await isMallEligible(tx, p.shop.id))) {
+          throw new AppError(422, MESSAGES_MALL.unavailable);
+        }
+      }
+    }
 
     let buyer =
       ctx.buyer ?? (await buyersRepository.upsertBuyer(tx, input.email.trim().toLowerCase()));
@@ -359,10 +367,11 @@ export function createCheckoutService(
       });
     },
 
-    forBuyer(buyerId: string): Promise<{ items: StoreOrder[] }> {
-      // system: one checkout spans shops; every lookup names its shop explicitly.
+    /** Across shops on the mall; only `shopId`'s orders on a shop's storefront. */
+    forBuyer(buyerId: string, shopId?: string): Promise<{ items: StoreOrder[] }> {
+      // system: the mall lists a buyer's orders across shops; every lookup names its shop.
       return withSystem(db, async (tx) => {
-        const rows = await orders.byBuyer(tx, buyerId, 50);
+        const rows = await orders.byBuyer(tx, buyerId, 50, shopId);
         const lines = await orders.linesOf(
           tx,
           rows.map((o) => o.id)

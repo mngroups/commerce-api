@@ -131,3 +131,25 @@ describe("loadEnv", () => {
     expect(() => loadEnv(example)).not.toThrow();
   });
 });
+
+describe("loadEnv (mall client)", () => {
+  const a = "a".repeat(32);
+  const b = "b".repeat(32);
+
+  it("is unset by default and parses one or two secrets", () => {
+    expect(loadEnv(minimal).MALL_CLIENT_SECRETS).toBeUndefined();
+    expect(loadEnv({ ...minimal, MALL_CLIENT_SECRETS: `${a}, ${b}` }).MALL_CLIENT_SECRETS).toEqual([
+      a,
+      b,
+    ]);
+  });
+
+  it("rejects three secrets or a short one", () => {
+    expect(() => loadEnv({ ...minimal, MALL_CLIENT_SECRETS: `${a},${b},${a}` })).toThrow(
+      /MALL_CLIENT_SECRETS/
+    );
+    expect(() => loadEnv({ ...minimal, MALL_CLIENT_SECRETS: "short" })).toThrow(
+      /MALL_CLIENT_SECRETS/
+    );
+  });
+});

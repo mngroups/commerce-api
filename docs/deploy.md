@@ -39,6 +39,7 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 - The worker needs the same env as the API, including `SMTP_URL` in production.
 - Block the containers' egress to private ranges and cloud metadata (169.254.169.254). The API refuses internal revalidate URLs by address, but a public name can still resolve to a private IP.
 - SaaS shop hosts: set `PLATFORM_HOST_SUFFIX` (e.g. `.monexa.shop`). A shop's own domain goes in `shops.domain` (back-office settings).
+- SaaS mall: set `MALL_CLIENT_SECRETS` to one secret of at least 32 characters (`openssl rand -base64 36`) and give the same value to the mall frontend's server, never to a browser. Its orders are mall orders and pay the shop's mall fee. To rotate, set `old,new`, deploy the mall with `new`, then drop `old`.
 
 ## 3. Vercel (jual putus only)
 
@@ -62,6 +63,7 @@ All template variables (auth, S3, rate limits) are documented in the README. The
 | `MAIL_FROM`               | no                 | Sender, e.g. `Toko Contoh <no-reply@contoh.id>`                                                                                                                             |
 | `SINGLE_SHOP_ID`          | jual putus         | Pins the Store API to this shop and disables creating shops                                                                                                                 |
 | `PLATFORM_HOST_SUFFIX`    | SaaS               | `<slug><suffix>` → shop                                                                                                                                                     |
+| `MALL_CLIENT_SECRETS`     | SaaS               | Secret(s) the mall server sends as `x-mall-client`; unset → no `/store/v1/mall/*` routes                                                                                    |
 | `OTP_TTL_SECONDS`         | no (300)           | Buyer login code lifetime                                                                                                                                                   |
 | `BUYER_SESSION_DAYS`      | no (30)            | Buyer session length                                                                                                                                                        |
 | `MEDIA_BASE_URL`          | recommended        | Public base for product images: a CDN or public bucket URL, or `<this API>/media` for a private bucket (each image then redirects to a 1-hour signed read)                  |

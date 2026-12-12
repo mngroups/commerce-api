@@ -286,17 +286,27 @@ describe("checkout", () => {
     expect(res.statusCode).toBe(422);
   });
 
-  it("lists a buyer's orders, including guest orders under their email", async () => {
+  it("lists the storefront shop's orders for a buyer, guest orders under their email included", async () => {
+    await h().db.update(shops).set({ domain: "toko-a.id" }).where(eq(shops.id, SHOP_A));
     const guest = await store.newCart();
     await store.add(guest, a, 1);
     await store.checkout(guest, { expected_total: 60000, shops: [SHOP_A] });
     const buyer = await store.login("a@x.com");
-    const cart = await store.newCart();
-    await store.add(cart, b, 1);
-    await store.checkout(cart, { expected_total: 20000, shops: [SHOP_B], headers: buyer });
-    const res = await h().app.inject({ url: "/store/v1/me/orders", headers: buyer });
-    expect(res.json().data.items).toHaveLength(2);
-    expect(res.json().data.items[0].status_token).toBeNull();
+    for (const [variant, shop, total] of [
+      [a, SHOP_A, 60000],
+      [b, SHOP_B, 20000],
+    ] as const) {
+      const cart = await store.newCart();
+      await store.add(cart, variant, 1);
+      await store.checkout(cart, { expected_total: total, shops: [shop], headers: buyer });
+    }
+    const res = await h().app.inject({
+      url: "/store/v1/me/orders",
+      headers: { ...buyer, "x-shop-host": "toko-a.id" },
+    });
+    const items = res.json().data.items as { shop_id: string; status_token: unknown }[];
+    expect(items.map((o) => o.shop_id)).toEqual([SHOP_A, SHOP_A]);
+    expect(items[0]?.status_token).toBeNull();
     expect((await h().app.inject({ url: "/store/v1/me/orders" })).statusCode).toBe(401);
   });
 });
