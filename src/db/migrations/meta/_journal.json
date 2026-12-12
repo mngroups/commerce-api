@@ -36,6 +36,27 @@
       "when": 1796957737577,
       "tag": "0004_wild_the_renegades",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797041827098,
+      "tag": "0005_clever_cannonball",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797041830840,
+      "tag": "0006_plans_seed_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797043735848,
+      "tag": "0007_mysterious_dust",
+      "breakpoints": true
     }
   ]
 }

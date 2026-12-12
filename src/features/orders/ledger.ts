@@ -20,20 +20,14 @@ export async function postLedger(tx: Db, entries: LedgerInput[]): Promise<void> 
   await tx.insert(ledgerEntries).values(entries);
 }
 
-/** What a paid direct order posts (Task 13): sale, discount, shipping, platform fee. */
+type FeeOrder = Pick<OrderRow, "id" | "shopId" | "channelId" | "number" | "platformFeeBps">;
+
+/**
+ * What a paid direct order posts: sale, discount, shipping, and the platform fee at the rate
+ * snapshotted on the order at checkout (0 for anything but a mall-type channel).
+ */
 export function paymentEntries(
-  order: Pick<
-    OrderRow,
-    | "id"
-    | "shopId"
-    | "channelId"
-    | "number"
-    | "subtotal"
-    | "discountAmount"
-    | "shippingCost"
-    | "total"
-  >,
-  platformFeeBps: number,
+  order: FeeOrder & Pick<OrderRow, "subtotal" | "discountAmount" | "shippingCost" | "total">,
   occurredAt?: Date
 ): LedgerInput[] {
   const base = {
@@ -43,7 +37,7 @@ export function paymentEntries(
     externalRef: order.number,
     occurredAt,
   };
-  const fee = Math.floor((order.total * platformFeeBps) / 10_000);
+  const fee = Math.floor((order.total * order.platformFeeBps) / 10_000);
   const entries: LedgerInput[] = [{ ...base, type: "sale", amount: order.subtotal }];
   if (order.discountAmount > 0)
     entries.push({ ...base, type: "discount", amount: -order.discountAmount });
@@ -51,4 +45,23 @@ export function paymentEntries(
     entries.push({ ...base, type: "shipping_fee", amount: order.shippingCost });
   if (fee > 0) entries.push({ ...base, type: "platform_fee", amount: -fee });
   return entries;
+}
+
+/** Gives back the fee on a refunded amount at the order's snapshotted rate; null when 0. */
+export function feeReversal(
+  order: FeeOrder,
+  refundedAmount: number,
+  occurredAt?: Date
+): LedgerInput | null {
+  const amount = Math.floor((refundedAmount * order.platformFeeBps) / 10_000);
+  if (amount <= 0) return null;
+  return {
+    shopId: order.shopId,
+    orderId: order.id,
+    channelId: order.channelId,
+    type: "platform_fee",
+    amount,
+    externalRef: order.number,
+    occurredAt,
+  };
 }

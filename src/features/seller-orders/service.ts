@@ -6,7 +6,7 @@ import { withShop } from "../../db/with-shop.js";
 import { newToken } from "../../lib/tokens.js";
 import type { GatewayCredentials, PaymentGateway } from "../../ports/payment.js";
 import { confirmPaid } from "../orders/confirm.js";
-import { postLedger } from "../orders/ledger.js";
+import { feeReversal, postLedger } from "../orders/ledger.js";
 import { ordersRepository } from "../orders/repository.js";
 import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
 import type { PaymentService } from "../payments/ensure.js";
@@ -209,6 +209,8 @@ export function createSellerOrdersService(
             });
           }
           if (body.refunded) {
+            // A cancel refunds the whole order; the mall fee on it is given back too.
+            const reversal = feeReversal(order, order.total);
             await postLedger(tx, [
               {
                 shopId: order.shopId,
@@ -218,6 +220,7 @@ export function createSellerOrdersService(
                 amount: -order.total,
                 externalRef: order.number,
               },
+              ...(reversal ? [reversal] : []),
             ]);
           }
         }

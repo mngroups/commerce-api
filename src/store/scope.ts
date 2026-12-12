@@ -6,6 +6,7 @@ import { buyerRoutes } from "../features/buyers/routes.js";
 import { createBuyersService } from "../features/buyers/service.js";
 import { cartRoutes } from "../features/cart/routes.js";
 import { createCartService } from "../features/cart/service.js";
+import { mallCheckoutRoutes } from "../features/checkout/mall-routes.js";
 import { checkoutRoutes } from "../features/checkout/routes.js";
 import { createCheckoutService } from "../features/checkout/service.js";
 import type { PaymentService } from "../features/payments/ensure.js";
@@ -17,6 +18,7 @@ import type { VouchersService } from "../features/vouchers/service.js";
 import type { SecretBox } from "../lib/secret-box.js";
 import type { GatewayRegistry } from "../ports/payment.js";
 import { createBuyerAuth } from "./buyer-auth.js";
+import { createMallGuard } from "./mall-client.js";
 import { resolveShop } from "./resolve-shop.js";
 
 /**
@@ -55,17 +57,24 @@ export const storeScope: FastifyPluginAsync<{
   });
   const carts = createCartService(db);
   await app.register(cartRoutes, { service: carts, auth });
-  await app.register(checkoutRoutes, {
-    service: createCheckoutService(db, {
-      gateways,
-      box,
-      payments,
-      log: app.log,
-      shipping: createFlatRateProvider(),
-      carts,
-    }),
-    auth,
+  const checkout = createCheckoutService(db, {
+    gateways,
+    box,
+    payments,
+    log: app.log,
+    shipping: createFlatRateProvider(),
+    carts,
   });
+  await app.register(checkoutRoutes, { service: checkout, auth, shopOf: (r) => shopOf(r) });
+  // The mall: only with its client credential, and never in a single-shop deployment.
+  if (env.MALL_CLIENT_SECRETS && !env.SINGLE_SHOP_ID) {
+    await app.register(mallCheckoutRoutes, {
+      prefix: "/mall",
+      service: checkout,
+      auth,
+      guard: createMallGuard(env.MALL_CLIENT_SECRETS),
+    });
+  }
   await app.register(storeVoucherRoutes, { service: vouchers });
   await app.register(paymentRoutes, { db, gateways, payments, box });
 };

@@ -1,0 +1,2 @@
+ALTER TABLE "sales_channels" DROP CONSTRAINT "sales_channels_type_check";--> statement-breakpoint
+ALTER TABLE "sales_channels" ADD CONSTRAINT "sales_channels_type_check" CHECK (type in ('own_store', 'mall', 'shopee', 'tiktok_tokopedia', 'lazada', 'shopify', 'woocommerce', 'offline', 'mall_local', 'wholesale'));

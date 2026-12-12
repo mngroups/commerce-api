@@ -112,11 +112,16 @@ export const ordersRepository = {
     return row ?? null;
   },
 
-  async byBuyer(tx: Db, buyerId: string, limit: number): Promise<OrderRow[]> {
+  /** The buyer's latest orders; only `shopId`'s when given (a storefront). */
+  async byBuyer(tx: Db, buyerId: string, limit: number, shopId?: string): Promise<OrderRow[]> {
     return tx
       .select()
       .from(orders)
-      .where(eq(orders.buyerId, buyerId))
+      .where(
+        shopId
+          ? and(eq(orders.buyerId, buyerId), eq(orders.shopId, shopId))
+          : eq(orders.buyerId, buyerId)
+      )
       .orderBy(desc(orders.createdAt))
       .limit(limit);
   },

@@ -1,0 +1,247 @@
+import { AppError } from "@mono/server-kit";
+import type { ShopCaller } from "../../auth-context.js";
+import type { Db } from "../../db/client.js";
+import type { PlanCode, PlanLimits, PlanRow, ShopSubscriptionRow } from "../../db/schema/index.js";
+import { withShop, withSystem } from "../../db/with-shop.js";
+import { addLocalMonths } from "../../lib/local-time.js";
+import { plansRepository as repo } from "./repository.js";
+import type {
+  ChangeSubscriptionBody,
+  PlanView,
+  ShopPlan,
+  StartSubscriptionBody,
+  SubscriptionView,
+} from "./schema.js";
+
+export const MESSAGES_PLANS = {
+  productLimit: (n: number, plan?: string) =>
+    `Batas ${n} produk untuk paket ini sudah tercapai${
+      plan ? `. Naik ke paket ${plan} untuk menambah produk` : ""
+    }`,
+  customDomain: (plan?: string) =>
+    `Domain sendiri tidak termasuk paket ini${plan ? `. Tersedia di paket ${plan}` : ""}`,
+  noPlan: "Paket tidak ditemukan",
+  badTransition: "Status langganan tidak bisa diubah ke sini",
+} as const;
+
+/** `null` = no current subscription: nothing is enforced and the shop is not mall-eligible. */
+export type Entitlement = {
+  plan: PlanRow;
+  sub: ShopSubscriptionRow;
+  /** The override when set (0 included), else the plan's rate. */
+  mallFeeBps: number;
+  limits: PlanLimits;
+} | null;
+
+export async function entitlementOf(tx: Db, shopId: string): Promise<Entitlement> {
+  const row = await repo.current(tx, shopId);
+  if (!row) return null;
+  return {
+    plan: row.plan,
+    sub: row.sub,
+    mallFeeBps: row.sub.mallFeeBpsOverride ?? row.plan.mallFeeBps,
+    limits: row.plan.limits,
+  };
+}
+
+/** The cheapest active plan that `allows`, for the upgrade hint in a limit message. */
+async function upgradeName(tx: Db, allows: (l: PlanLimits) => boolean) {
+  return (await repo.listPlans(tx)).find((p) => p.active && allows(p.limits))?.name;
+}
+
+/** Limits block new creates only: existing products above the limit stay as they are. */
+export async function assertCanAddProducts(
+  tx: Db,
+  shopId: string,
+  adding: number,
+  opts: { singleShop: boolean }
+): Promise<void> {
+  if (opts.singleShop) return;
+  const max = (await entitlementOf(tx, shopId))?.limits.max_products;
+  if (max === null || max === undefined) return;
+  const total = (await repo.countProducts(tx, shopId)) + adding;
+  if (total <= max) return;
+  const next = await upgradeName(tx, (l) => l.max_products === null || l.max_products >= total);
+  throw new AppError(403, MESSAGES_PLANS.productLimit(max, next));
+}
+
+export async function assertCanUseDomain(
+  tx: Db,
+  shopId: string,
+  opts: { singleShop: boolean }
+): Promise<void> {
+  if (opts.singleShop) return;
+  const ent = await entitlementOf(tx, shopId);
+  if (!ent || ent.limits.custom_domain) return;
+  throw new AppError(
+    403,
+    MESSAGES_PLANS.customDomain(await upgradeName(tx, (l) => l.custom_domain))
+  );
+}
+
+async function periodFrom(tx: Db, shopId: string, now: Date) {
+  const tz = await repo.shopTimezone(tx, shopId);
+  if (!tz) throw new AppError(404, "Toko tidak ditemukan");
+  return { currentPeriodStart: now, currentPeriodEnd: addLocalMonths(now, 1, tz) };
+}
+
+/** Cancels the current subscription (if any) and starts a new one-period subscription. */
+export async function startSubscription(
+  tx: Db,
+  p: {
+    shopId: string;
+    planCode: PlanCode;
+    status: "trial" | "active";
+    override: number | null;
+    actor: string;
+    now: Date;
+  }
+): Promise<ShopSubscriptionRow> {
+  if (!(await repo.byCode(tx, p.planCode))) throw new AppError(404, MESSAGES_PLANS.noPlan);
+  await repo.lockShop(tx, p.shopId);
+  const current = await repo.current(tx, p.shopId);
+  if (current) await repo.updateSubscription(tx, current.sub.id, { status: "cancelled" });
+  return repo.insertSubscription(tx, {
+    shopId: p.shopId,
+    planCode: p.planCode,
+    status: p.status,
+    ...(await periodFrom(tx, p.shopId, p.now)),
+    activatedAt: p.status === "active" ? p.now : null,
+    mallFeeBpsOverride: p.override,
+    createdBy: p.actor,
+  });
+}
+
+const MOVES: Record<string, readonly string[]> = {
+  active: ["trial", "past_due"],
+  cancelled: ["trial", "active", "past_due"],
+};
+
+/** Operator moves: trial|past_due → active, any current → cancelled; and the fee override. */
+export async function changeSubscription(
+  tx: Db,
+  p: {
+    shopId: string;
+    status?: "active" | "cancelled";
+    override?: number | null;
+    now: Date;
+  }
+): Promise<ShopSubscriptionRow> {
+  await repo.lockShop(tx, p.shopId);
+  const current = await repo.current(tx, p.shopId);
+  if (!current) throw new AppError(404, MESSAGES_PLANS.noPlan);
+  const { sub } = current;
+  const values: Partial<ShopSubscriptionRow> = {};
+  if (p.override !== undefined) values.mallFeeBpsOverride = p.override;
+  if (p.status && p.status !== sub.status) {
+    if (!MOVES[p.status]?.includes(sub.status)) {
+      throw new AppError(422, MESSAGES_PLANS.badTransition);
+    }
+    values.status = p.status;
+    if (p.status === "active" && !sub.activatedAt) {
+      values.activatedAt = p.now;
+      Object.assign(values, await periodFrom(tx, p.shopId, p.now));
+    }
+  } else if (p.status) {
+    throw new AppError(422, MESSAGES_PLANS.badTransition);
+  }
+  return Object.keys(values).length ? repo.updateSubscription(tx, sub.id, values) : sub;
+}
+
+const toPlanView = (p: PlanRow): PlanView => ({
+  code: p.code,
+  name: p.name,
+  monthly_price: p.monthlyPrice,
+  setup_price: p.setupPrice,
+  mall_fee_bps: p.mallFeeBps,
+  limits: p.limits,
+  active: p.active,
+});
+
+async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<SubscriptionView> {
+  const plan = (await repo.byCode(tx, sub.planCode)) as PlanRow;
+  return {
+    id: sub.id,
+    plan_code: sub.planCode,
+    status: sub.status,
+    current_period_start: sub.currentPeriodStart.toISOString(),
+    current_period_end: sub.currentPeriodEnd.toISOString(),
+    activated_at: sub.activatedAt?.toISOString() ?? null,
+    mall_fee_bps_override: sub.mallFeeBpsOverride,
+    effective_mall_fee_bps: sub.mallFeeBpsOverride ?? plan.mallFeeBps,
+    created_by: sub.createdBy,
+    created_at: sub.createdAt.toISOString(),
+  };
+}
+
+/** MN operators: plans and each shop's subscription. */
+export function createPlatformPlansService(db: Db) {
+  return {
+    async listPlans(): Promise<{ items: PlanView[] }> {
+      // system: plans is a platform table, read by operators.
+      const rows = await withSystem(db, (tx) => repo.listPlans(tx));
+      return { items: rows.map(toPlanView) };
+    },
+
+    getSubscription(shopId: string): Promise<SubscriptionView | null> {
+      // system: operators manage any shop's subscription; every query names the shop.
+      return withSystem(db, async (tx) => {
+        const current = await repo.current(tx, shopId);
+        return current ? toSubscriptionView(tx, current.sub) : null;
+      });
+    },
+
+    start(shopId: string, body: StartSubscriptionBody, actor: string): Promise<SubscriptionView> {
+      // system: operators manage any shop's subscription; every query names the shop.
+      return withSystem(db, async (tx) => {
+        const sub = await startSubscription(tx, {
+          shopId,
+          planCode: body.plan_code,
+          status: body.status,
+          override: body.mall_fee_bps_override,
+          actor,
+          now: new Date(),
+        });
+        return toSubscriptionView(tx, sub);
+      });
+    },
+
+    change(shopId: string, body: ChangeSubscriptionBody): Promise<SubscriptionView> {
+      // system: operators manage any shop's subscription; every query names the shop.
+      return withSystem(db, async (tx) => {
+        const sub = await changeSubscription(tx, {
+          shopId,
+          status: body.status,
+          override: body.mall_fee_bps_override,
+          now: new Date(),
+        });
+        return toSubscriptionView(tx, sub);
+      });
+    },
+  };
+}
+
+export type PlatformPlansService = ReturnType<typeof createPlatformPlansService>;
+
+export function createPlansService(db: Db, opts: { singleShopId?: string }) {
+  return {
+    shopPlan(caller: ShopCaller): Promise<ShopPlan> {
+      return withShop(db, caller.shopId, async (tx) => {
+        const ent = await entitlementOf(tx, caller.shopId);
+        return {
+          plan: ent
+            ? { code: ent.plan.code, name: ent.plan.name, monthly_price: ent.plan.monthlyPrice }
+            : null,
+          status: ent?.sub.status ?? null,
+          current_period_end: ent?.sub.currentPeriodEnd.toISOString() ?? null,
+          mall_fee_bps: ent?.mallFeeBps ?? null,
+          limits: ent?.limits ?? null,
+          usage: { products: await repo.countProducts(tx, caller.shopId) },
+          single_shop: Boolean(opts.singleShopId),
+        };
+      });
+    },
+  };
+}
+
+export type PlansService = ReturnType<typeof createPlansService>;

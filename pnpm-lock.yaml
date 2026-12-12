@@ -24,8 +24,8 @@ importers:
         specifier: 0.3.0
         version: 0.3.0(next@16.4.6(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(zod@4.6.7)
       '@mono/commerce':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.3.0
+        version: 0.3.0
       '@mono/server-kit':
         specifier: ^0.4.2
         version: 0.4.2(@mono/auth@0.3.0(next@16.4.6(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(zod@4.6.7))(fastify-type-provider-zod@7.0.0(@fastify/swagger@9.9.5)(fastify@5.12.8)(openapi-types@12.1.3)(zod@4.6.7))(fastify@5.12.8)(zod@4.6.7)
@@ -951,8 +951,8 @@ packages:
       react:
         optional: true
 
-  '@mono/commerce@0.2.0':
-    resolution: {integrity: sha1-o7VYL7kgyEEG2kkr5oFAibzoOHs=, tarball: https://gitlab.com/api/v4/projects/90195728/packages/npm/@mono/commerce/-/@mono/commerce-0.2.0.tgz}
+  '@mono/commerce@0.3.0':
+    resolution: {integrity: sha1-9iiACtnfeYH39sCZXKXAd39CIew=, tarball: https://gitlab.com/api/v4/projects/90195728/packages/npm/@mono/commerce/-/@mono/commerce-0.3.0.tgz}
     engines: {node: '>=24 <25'}
 
   '@mono/server-kit@0.4.2':
@@ -2766,7 +2766,7 @@ snapshots:
       next: 16.4.6(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
 
-  '@mono/commerce@0.2.0':
+  '@mono/commerce@0.3.0':
     dependencies:
       zod: 4.6.7
 

@@ -1,0 +1,87 @@
+import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import type { Db } from "../../db/client.js";
+import {
+  CURRENT_SUBSCRIPTION_STATUSES,
+  type PlanCode,
+  type PlanRow,
+  plans,
+  products,
+  type ShopSubscriptionRow,
+  shopSubscriptions,
+  shops,
+} from "../../db/schema/index.js";
+import type { ShopTimezone } from "../../lib/local-time.js";
+
+/** Queries only. `plans` is a platform table; `shop_subscriptions` is RLS-scoped. */
+export const plansRepository = {
+  async current(
+    tx: Db,
+    shopId: string
+  ): Promise<{ sub: ShopSubscriptionRow; plan: PlanRow } | null> {
+    const [row] = await tx
+      .select({ sub: shopSubscriptions, plan: plans })
+      .from(shopSubscriptions)
+      .innerJoin(plans, eq(plans.code, shopSubscriptions.planCode))
+      .where(
+        and(
+          eq(shopSubscriptions.shopId, shopId),
+          inArray(shopSubscriptions.status, [...CURRENT_SUBSCRIPTION_STATUSES])
+        )
+      )
+      .orderBy(desc(shopSubscriptions.createdAt))
+      .limit(1);
+    return row ?? null;
+  },
+
+  async byCode(tx: Db, code: PlanCode): Promise<PlanRow | null> {
+    const [row] = await tx.select().from(plans).where(eq(plans.code, code));
+    return row ?? null;
+  },
+
+  listPlans(tx: Db): Promise<PlanRow[]> {
+    return tx.select().from(plans).orderBy(asc(plans.monthlyPrice));
+  },
+
+  /**
+   * Serialises subscription writes for one shop (two operators, a double click). Taken
+   * before reading the current row, so the second writer sees the first one's result.
+   */
+  async lockShop(tx: Db, shopId: string): Promise<void> {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`subscription:${shopId}`}))`);
+  },
+
+  async insertSubscription(
+    tx: Db,
+    values: typeof shopSubscriptions.$inferInsert
+  ): Promise<ShopSubscriptionRow> {
+    const [row] = await tx.insert(shopSubscriptions).values(values).returning();
+    return row as ShopSubscriptionRow;
+  },
+
+  async updateSubscription(
+    tx: Db,
+    id: string,
+    values: Partial<ShopSubscriptionRow>
+  ): Promise<ShopSubscriptionRow> {
+    const [row] = await tx
+      .update(shopSubscriptions)
+      .set(values)
+      .where(eq(shopSubscriptions.id, id))
+      .returning();
+    return row as ShopSubscriptionRow;
+  },
+
+  async shopTimezone(tx: Db, shopId: string): Promise<ShopTimezone | null> {
+    const [row] = await tx.select({ tz: shops.timezone }).from(shops).where(eq(shops.id, shopId));
+    return row?.tz ?? null;
+  },
+
+  /** Products toward `max_products`: archived ones do not count, so archiving frees room. */
+  async countProducts(tx: Db, shopId: string): Promise<number> {
+    const [row] = await tx
+      .select({ n: count() })
+      .from(products)
+      .where(and(eq(products.shopId, shopId), ne(products.status, "archived")));
+    return row?.n ?? 0;
+  },
+};
