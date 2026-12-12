@@ -175,6 +175,17 @@ export const billingRepository = {
     return { rows, total: totals[0]?.total ?? 0 };
   },
 
+  async shopBilling(
+    tx: Db,
+    shopId: string
+  ): Promise<{ name: string; billingEmail: string | null }> {
+    const [row] = await tx
+      .select({ name: shops.name, billingEmail: shops.billingEmail })
+      .from(shops)
+      .where(eq(shops.id, shopId));
+    return row ?? { name: "", billingEmail: null };
+  },
+
   async shopName(tx: Db, shopId: string): Promise<string> {
     const [row] = await tx.select({ name: shops.name }).from(shops).where(eq(shops.id, shopId));
     return row?.name ?? "";

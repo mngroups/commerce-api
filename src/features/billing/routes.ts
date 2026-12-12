@@ -115,6 +115,34 @@ export const billingRoutes: FastifyPluginAsyncZod<{ service: BillingService }> =
   );
 
   app.post(
+    "/v1/platform/billing/invoices/:id/issue",
+    {
+      ...operator,
+      schema: {
+        params: invoiceIdParamsSchema,
+        response: { 200: envelopeSchema(invoiceViewSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await service.issue(request.params.id), { message: "Tagihan diterbitkan" });
+    }
+  );
+
+  app.post(
+    "/v1/platform/billing/invoices/:id/void",
+    {
+      ...operator,
+      schema: {
+        params: invoiceIdParamsSchema,
+        response: { 200: envelopeSchema(invoiceViewSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await service.void(request.params.id), { message: "Tagihan dibatalkan" });
+    }
+  );
+
+  app.post(
     "/v1/platform/billing/drafts",
     {
       ...operator,

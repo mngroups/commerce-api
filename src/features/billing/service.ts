@@ -4,6 +4,7 @@ import type { Db } from "../../db/client.js";
 import type { PlatformInvoiceLineRow, PlatformInvoiceRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { type BuildResult, buildDrafts, MESSAGES_BILLING } from "./build.js";
+import { type IssueDeps, issueInvoice, voidInvoice } from "./issue.js";
 import { billingRepository as repo } from "./repository.js";
 import type { AdjustmentBody, InvoiceView, PlatformInvoiceQuery } from "./schema.js";
 
@@ -62,11 +63,22 @@ async function draftOrFail(tx: Db, id: string): Promise<PlatformInvoiceRow> {
   return inv;
 }
 
-export function createBillingService(
-  db: Db,
-  deps: { log?: { warn(o: object, m: string): void } } = {}
-) {
+export function createBillingService(db: Db, deps: Partial<IssueDeps> = {}) {
+  const issueDeps: IssueDeps = { credentials: null, ...deps };
+  const viewById = (id: string) =>
+    // system: operators read any shop's invoice after acting on it.
+    withSystem(db, (tx) => invoiceView(tx, id));
   return {
+    /** Operator: draft → issued with a payment link on MN's account (idempotent retry). */
+    async issue(id: string): Promise<InvoiceView> {
+      return viewById(await issueInvoice(db, id, new Date(), issueDeps));
+    },
+
+    /** Operator: draft or issued → void; expires an outstanding payment link. */
+    async void(id: string): Promise<InvoiceView> {
+      return viewById(await voidInvoice(db, id, new Date(), issueDeps));
+    },
+
     /** Seller: their own issued, paid and void invoices. */
     sellerList(caller: ShopCaller, q: { page: number; page_size: number }) {
       return withShop(db, caller.shopId, async (tx) => {

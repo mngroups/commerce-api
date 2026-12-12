@@ -55,21 +55,23 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 
 All template variables (auth, S3, rate limits) are documented in the README. The commerce variables are:
 
-| Variable                  | Required           | Purpose                                                                                                                                                                     |
-| ------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CRON_SECRET`             | yes (≥ 16 chars)   | Bearer for `/internal/cron/*`                                                                                                                                               |
-| `WORKER_INTERVAL_MS`      | no (5000)          | Docker worker loop                                                                                                                                                          |
-| `SMTP_URL`                | yes in production  | OTP and order mail                                                                                                                                                          |
-| `MAIL_FROM`               | no                 | Sender, e.g. `Toko Contoh <no-reply@contoh.id>`                                                                                                                             |
-| `SINGLE_SHOP_ID`          | jual putus         | Pins the Store API to this shop and disables creating shops                                                                                                                 |
-| `PLATFORM_HOST_SUFFIX`    | SaaS               | `<slug><suffix>` → shop                                                                                                                                                     |
-| `MALL_CLIENT_SECRETS`     | SaaS               | Secret(s) the mall server sends as `x-mall-client`; unset → no `/store/v1/mall/*` routes                                                                                    |
-| `OTP_TTL_SECONDS`         | no (300)           | Buyer login code lifetime                                                                                                                                                   |
-| `BUYER_SESSION_DAYS`      | no (30)            | Buyer session length                                                                                                                                                        |
-| `MEDIA_BASE_URL`          | recommended        | Public base for product images: a CDN or public bucket URL, or `<this API>/media` for a private bucket (each image then redirects to a 1-hour signed read)                  |
-| `PAYMENT_CREDENTIALS_KEY` | for online payment | Base64, 32 bytes. Seals shops' Xendit keys. Keep it in the secret store; changing it means every shop reconnects Xendit                                                     |
-| `PUBLIC_API_URL`          | for online payment | Public origin of this API (`https://api.example.id`), for the webhook URL sellers paste into Xendit                                                                         |
-| `TRUST_PROXY`             | behind a proxy     | `true` only behind a proxy you control that overwrites `X-Forwarded-For`; otherwise a client can choose its own rate-limit bucket. Checkout is limited per cart, not per IP |
+| Variable                         | Required           | Purpose                                                                                                                                                                     |
+| -------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CRON_SECRET`                    | yes (≥ 16 chars)   | Bearer for `/internal/cron/*`                                                                                                                                               |
+| `WORKER_INTERVAL_MS`             | no (5000)          | Docker worker loop                                                                                                                                                          |
+| `SMTP_URL`                       | yes in production  | OTP and order mail                                                                                                                                                          |
+| `MAIL_FROM`                      | no                 | Sender, e.g. `Toko Contoh <no-reply@contoh.id>`                                                                                                                             |
+| `SINGLE_SHOP_ID`                 | jual putus         | Pins the Store API to this shop and disables creating shops                                                                                                                 |
+| `PLATFORM_HOST_SUFFIX`           | SaaS               | `<slug><suffix>` → shop                                                                                                                                                     |
+| `MALL_CLIENT_SECRETS`            | SaaS               | Secret(s) the mall server sends as `x-mall-client`; unset → no `/store/v1/mall/*` routes                                                                                    |
+| `PLATFORM_XENDIT_SECRET_KEY`     | SaaS               | MN's own Xendit secret key for Omza invoices; set with the callback token or not at all. Unset → drafts only, issuing answers 503                                           |
+| `PLATFORM_XENDIT_CALLBACK_TOKEN` | SaaS               | Callback token of that same Xendit account (verifies `/v1/platform/billing/webhook/xendit`)                                                                                 |
+| `OTP_TTL_SECONDS`                | no (300)           | Buyer login code lifetime                                                                                                                                                   |
+| `BUYER_SESSION_DAYS`             | no (30)            | Buyer session length                                                                                                                                                        |
+| `MEDIA_BASE_URL`                 | recommended        | Public base for product images: a CDN or public bucket URL, or `<this API>/media` for a private bucket (each image then redirects to a 1-hour signed read)                  |
+| `PAYMENT_CREDENTIALS_KEY`        | for online payment | Base64, 32 bytes. Seals shops' Xendit keys. Keep it in the secret store; changing it means every shop reconnects Xendit                                                     |
+| `PUBLIC_API_URL`                 | for online payment | Public origin of this API (`https://api.example.id`), for the webhook URL sellers paste into Xendit                                                                         |
+| `TRUST_PROXY`                    | behind a proxy     | `true` only behind a proxy you control that overwrites `X-Forwarded-For`; otherwise a client can choose its own rate-limit bucket. Checkout is limited per cart, not per IP |
 
 ## 5. After the first deploy
 

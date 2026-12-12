@@ -10,6 +10,7 @@ export const MESSAGES_BILLING = {
   noGateway: "Pembayaran MN belum dikonfigurasi",
   badWebhook: "Webhook tidak valid",
   notAdjustment: "Hanya baris penyesuaian yang bisa dihapus",
+  cannotVoid: "Tagihan ini tidak bisa dibatalkan",
 } as const;
 
 export type BuildResult = { created: number; updated: number; skipped: number };

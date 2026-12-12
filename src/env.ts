@@ -106,10 +106,25 @@ export const envSchema = z
       .optional(),
     // Public origin of this API, for the webhook URLs sellers paste into their gateway.
     PUBLIC_API_URL: z.url().optional(),
+    // MN's own Xendit account, for invoices to shops (Omza billing). Set both or neither.
+    PLATFORM_XENDIT_SECRET_KEY: z.string().min(1).optional(),
+    PLATFORM_XENDIT_CALLBACK_TOKEN: z.string().min(1).optional(),
     // Xendit API origin; set to a local fake for e2e (`pnpm dev:fake-xendit`).
     XENDIT_BASE_URL: z.url().optional(),
   })
   .superRefine((env, ctx) => {
+    if (Boolean(env.PLATFORM_XENDIT_SECRET_KEY) !== Boolean(env.PLATFORM_XENDIT_CALLBACK_TOKEN)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [
+          env.PLATFORM_XENDIT_SECRET_KEY
+            ? "PLATFORM_XENDIT_CALLBACK_TOKEN"
+            : "PLATFORM_XENDIT_SECRET_KEY",
+        ],
+        message:
+          "PLATFORM_XENDIT_SECRET_KEY and PLATFORM_XENDIT_CALLBACK_TOKEN must be set together",
+      });
+    }
     if (env.NODE_ENV === "production" && !env.SMTP_URL) {
       ctx.addIssue({
         code: "custom",

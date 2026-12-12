@@ -25,6 +25,7 @@ import { createXendit } from "./adapters/payment/xendit.js";
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
+import { platformCredentials } from "./features/billing/issue.js";
 import { billingRoutes } from "./features/billing/routes.js";
 import { createBillingService } from "./features/billing/service.js";
 import { catalogRoutes } from "./features/catalog/routes.js";
@@ -183,7 +184,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     service: createPlansService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
     platform: createPlatformPlansService(opts.db),
   });
-  await app.register(billingRoutes, { service: createBillingService(opts.db, { log: app.log }) });
   await app.register(catalogRoutes, {
     service: createCatalogService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
   });
@@ -196,6 +196,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   };
   const box = env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null;
   const payments = createPaymentService(opts.db, { gateways, box });
+  await app.register(billingRoutes, {
+    service: createBillingService(opts.db, {
+      gateway: gateways.xendit,
+      credentials: platformCredentials(env),
+      log: app.log,
+    }),
+  });
   await app.register(paymentAccountRoutes, {
     service: createPaymentAccountService(opts.db, { gateways, box }),
     publicApiUrl: env.PUBLIC_API_URL,
