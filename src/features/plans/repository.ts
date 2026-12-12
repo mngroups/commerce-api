@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   CURRENT_SUBSCRIPTION_STATUSES,
@@ -42,6 +42,14 @@ export const plansRepository = {
     return tx.select().from(plans).orderBy(asc(plans.monthlyPrice));
   },
 
+  /**
+   * Serialises subscription writes for one shop (two operators, a double click). Taken
+   * before reading the current row, so the second writer sees the first one's result.
+   */
+  async lockShop(tx: Db, shopId: string): Promise<void> {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`subscription:${shopId}`}))`);
+  },
+
   async insertSubscription(
     tx: Db,
     values: typeof shopSubscriptions.$inferInsert
@@ -68,8 +76,12 @@ export const plansRepository = {
     return row?.tz ?? null;
   },
 
+  /** Products toward `max_products`: archived ones do not count, so archiving frees room. */
   async countProducts(tx: Db, shopId: string): Promise<number> {
-    const [row] = await tx.select({ n: count() }).from(products).where(eq(products.shopId, shopId));
+    const [row] = await tx
+      .select({ n: count() })
+      .from(products)
+      .where(and(eq(products.shopId, shopId), ne(products.status, "archived")));
     return row?.n ?? 0;
   },
 };

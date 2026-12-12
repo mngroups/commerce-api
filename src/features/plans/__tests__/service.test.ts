@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { createTestDb } from "../../../__tests__/db.js";
 import { seedProducts, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
-import { plans, shopSubscriptions } from "../../../db/schema/index.js";
+import { plans, products, shopSubscriptions } from "../../../db/schema/index.js";
 import { withShop } from "../../../db/with-shop.js";
 import { assertCanAddProducts, assertCanUseDomain, entitlementOf } from "../service.js";
 
@@ -46,6 +46,19 @@ describe("plan entitlements", () => {
       code: 403,
       message:
         "Batas 100 produk untuk paket ini sudah tercapai. Naik ke paket Omza Tumbuh untuk menambah produk",
+    });
+  });
+
+  it("archived products do not count toward the limit", async () => {
+    await seedSubscription(t.db, SHOP_A, { plan: "mulai" });
+    await seedProducts(t.db, SHOP_A, 100);
+    await t.db
+      .update(products)
+      .set({ status: "archived" })
+      .where(inArray(products.slug, ["p-0", "p-1", "p-2"]));
+    await expect(inA((tx) => assertCanAddProducts(tx, SHOP_A, 3, multi))).resolves.toBeUndefined();
+    await expect(inA((tx) => assertCanAddProducts(tx, SHOP_A, 4, multi))).rejects.toMatchObject({
+      code: 403,
     });
   });
 

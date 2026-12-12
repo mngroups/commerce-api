@@ -98,6 +98,7 @@ export async function startSubscription(
   }
 ): Promise<ShopSubscriptionRow> {
   if (!(await repo.byCode(tx, p.planCode))) throw new AppError(404, MESSAGES_PLANS.noPlan);
+  await repo.lockShop(tx, p.shopId);
   const current = await repo.current(tx, p.shopId);
   if (current) await repo.updateSubscription(tx, current.sub.id, { status: "cancelled" });
   return repo.insertSubscription(tx, {
@@ -126,6 +127,7 @@ export async function changeSubscription(
     now: Date;
   }
 ): Promise<ShopSubscriptionRow> {
+  await repo.lockShop(tx, p.shopId);
   const current = await repo.current(tx, p.shopId);
   if (!current) throw new AppError(404, MESSAGES_PLANS.noPlan);
   const { sub } = current;
