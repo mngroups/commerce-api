@@ -12,7 +12,8 @@ export type AttachmentRoutesOptions = {
 
 /**
  * Browser → storage uploads: the FE's presign Server Action calls this, then the
- * browser posts the file straight to `presign_url`. The app's own commit endpoint
+ * browser PUTs the file straight to `presign_url` (a signed PUT, which Backblaze B2
+ * accepts; it has no browser POST uploads). The app's own commit endpoint
  * later maps `upload_uuid` back to `s3_key`.
  */
 export const attachmentRoutes: FastifyPluginAsyncZod<AttachmentRoutesOptions> = async (
