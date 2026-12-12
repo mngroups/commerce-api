@@ -50,3 +50,25 @@ const LOCAL_FORMAT = new Intl.DateTimeFormat("id-ID", {
 export function formatLocal(at: Date): string {
   return `${LOCAL_FORMAT.format(at)} WITA`;
 }
+
+/**
+ * The same wall-clock time `months` calendar months later in the shop's zone, clamped to
+ * the last day of a shorter month (31 Jan + 1 → 28/29 Feb).
+ */
+export function addLocalMonths(at: Date, months: number, tz: ShopTimezone): Date {
+  const offset = TZ_OFFSET_HOURS[tz] * 60 * 60 * 1000;
+  const local = new Date(at.getTime() + offset);
+  const y = local.getUTCFullYear();
+  const m = local.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const target = Date.UTC(
+    y,
+    m,
+    Math.min(local.getUTCDate(), lastDay),
+    local.getUTCHours(),
+    local.getUTCMinutes(),
+    local.getUTCSeconds(),
+    local.getUTCMilliseconds()
+  );
+  return new Date(target - offset);
+}

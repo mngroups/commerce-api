@@ -35,7 +35,7 @@ export type PlanLimits = {
 export const plans = pgTable(
   "plans",
   {
-    code: varchar("code", { length: 20 }).primaryKey(),
+    code: varchar("code", { length: 20, enum: PLAN_CODES }).primaryKey(),
     name: varchar("name", { length: 80 }).notNull(),
     monthlyPrice: money("monthly_price").notNull(),
     setupPrice: money("setup_price").notNull(),
@@ -54,7 +54,7 @@ export const shopSubscriptions = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     shopId: shopId(),
-    planCode: varchar("plan_code", { length: 20 })
+    planCode: varchar("plan_code", { length: 20, enum: PLAN_CODES })
       .notNull()
       .references(() => plans.code),
     status: text("status", { enum: SUBSCRIPTION_STATUSES }).notNull(),

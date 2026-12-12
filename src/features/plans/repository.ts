@@ -1,0 +1,47 @@
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import type { Db } from "../../db/client.js";
+import {
+  CURRENT_SUBSCRIPTION_STATUSES,
+  type PlanCode,
+  type PlanRow,
+  plans,
+  products,
+  type ShopSubscriptionRow,
+  shopSubscriptions,
+} from "../../db/schema/index.js";
+
+/** Queries only. `plans` is a platform table; `shop_subscriptions` is RLS-scoped. */
+export const plansRepository = {
+  async current(
+    tx: Db,
+    shopId: string
+  ): Promise<{ sub: ShopSubscriptionRow; plan: PlanRow } | null> {
+    const [row] = await tx
+      .select({ sub: shopSubscriptions, plan: plans })
+      .from(shopSubscriptions)
+      .innerJoin(plans, eq(plans.code, shopSubscriptions.planCode))
+      .where(
+        and(
+          eq(shopSubscriptions.shopId, shopId),
+          inArray(shopSubscriptions.status, [...CURRENT_SUBSCRIPTION_STATUSES])
+        )
+      )
+      .orderBy(desc(shopSubscriptions.createdAt))
+      .limit(1);
+    return row ?? null;
+  },
+
+  async byCode(tx: Db, code: PlanCode): Promise<PlanRow | null> {
+    const [row] = await tx.select().from(plans).where(eq(plans.code, code));
+    return row ?? null;
+  },
+
+  listPlans(tx: Db): Promise<PlanRow[]> {
+    return tx.select().from(plans).orderBy(asc(plans.monthlyPrice));
+  },
+
+  async countProducts(tx: Db, shopId: string): Promise<number> {
+    const [row] = await tx.select({ n: count() }).from(products).where(eq(products.shopId, shopId));
+    return row?.n ?? 0;
+  },
+};

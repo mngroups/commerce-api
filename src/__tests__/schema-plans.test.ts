@@ -18,7 +18,7 @@ afterEach(() => t.close());
 const now = new Date();
 const sub = (status: "trial" | "active" | "past_due" | "cancelled") => ({
   shopId: SHOP_A,
-  planCode: "tumbuh",
+  planCode: "tumbuh" as const,
   status,
   currentPeriodStart: now,
   currentPeriodEnd: now,

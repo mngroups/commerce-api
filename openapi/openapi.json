@@ -1319,6 +1319,155 @@
         }
       }
     },
+    "/v1/shop/plan": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "plan": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "mulai",
+                                "tumbuh",
+                                "multichannel"
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "monthly_price": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "name",
+                            "monthly_price"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "status": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "trial",
+                            "active",
+                            "past_due",
+                            "cancelled"
+                          ]
+                        },
+                        "current_period_end": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "mall_fee_bps": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "limits": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "max_products": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "max_staff": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "custom_domain": {
+                              "type": "boolean"
+                            },
+                            "themes": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "marketplace_channels": {
+                              "nullable": true,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "max_products",
+                            "max_staff",
+                            "custom_domain",
+                            "themes",
+                            "marketplace_channels"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "usage": {
+                          "type": "object",
+                          "properties": {
+                            "products": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "products"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "single_shop": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "plan",
+                        "status",
+                        "current_period_end",
+                        "mall_fee_bps",
+                        "limits",
+                        "usage",
+                        "single_shop"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/catalog/products": {
       "get": {
         "parameters": [

@@ -4,6 +4,7 @@ import type { Db } from "../../db/client.js";
 import type { SalesChannelRow, ShopRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { isPublicHttpsUrl } from "../../lib/public-url.js";
+import { assertCanUseDomain } from "../plans/service.js";
 import type { ShopsRepository } from "./repository.js";
 import type { Channel, CreateShopBody, SettingsPatch, ShopSettings } from "./schema.js";
 
@@ -81,7 +82,12 @@ export function createShopsService(
       if (url && !opts.allowPrivateRevalidate && !isPublicHttpsUrl(url)) {
         throw new AppError(422, MESSAGES_SHOPS.revalidateUrl);
       }
-      await ownShop(caller);
+      const current = await ownShop(caller);
+      if (patch.domain && patch.domain !== current.domain) {
+        await withShop(db, caller.shopId, (tx) =>
+          assertCanUseDomain(tx, caller.shopId, { singleShop: Boolean(opts.singleShopId) })
+        );
+      }
       // system: `shops` is the tenant table itself; filtered by the caller's own id.
       const row = await withSystem(db, (tx) =>
         repo.updateShop(tx, caller.shopId, {

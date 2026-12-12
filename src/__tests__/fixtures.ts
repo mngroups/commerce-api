@@ -1,7 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { orders, products, salesChannels, shops, variants } from "../db/schema/index.js";
+import {
+  orders,
+  type PlanCode,
+  products,
+  type ShopSubscriptionRow,
+  type SubscriptionStatus,
+  salesChannels,
+  shopSubscriptions,
+  shops,
+  variants,
+} from "../db/schema/index.js";
 import { SHOP_A, SHOP_B } from "./helpers.js";
 
 /** Inserts a shop row (bypassing RLS; tests run as the table owner). */
@@ -70,4 +80,40 @@ export async function seedOrder(db: Db, shopId: string, number = randomUUID().sl
     } as typeof orders.$inferInsert)
     .returning();
   return order!;
+}
+
+/** A current subscription (default: tumbuh, trial, no override) running one month from now. */
+export async function seedSubscription(
+  db: Db,
+  shopId: string,
+  opts: { plan?: PlanCode; status?: SubscriptionStatus; override?: number | null } = {}
+): Promise<ShopSubscriptionRow> {
+  const now = new Date();
+  const [row] = await db
+    .insert(shopSubscriptions)
+    .values({
+      shopId,
+      planCode: opts.plan ?? "tumbuh",
+      status: opts.status ?? "trial",
+      currentPeriodStart: now,
+      currentPeriodEnd: new Date(now.getTime() + 30 * 24 * 3600_000),
+      mallFeeBpsOverride: opts.override ?? null,
+      createdBy: "test",
+    })
+    .returning();
+  return row!;
+}
+
+/** `n` bare draft products, for plan-limit tests. */
+export async function seedProducts(db: Db, shopId: string, n: number): Promise<void> {
+  if (n === 0) return;
+  await db.insert(products).values(
+    Array.from({ length: n }, (_, i) => ({
+      shopId,
+      slug: `p-${i}`,
+      name: `Produk ${i}`,
+      description: "",
+      status: "draft" as const,
+    }))
+  );
 }

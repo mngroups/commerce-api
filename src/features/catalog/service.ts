@@ -6,6 +6,7 @@ import { withShop } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { isUniqueViolation } from "../../lib/db-errors.js";
 import { slugify, uniqueSlug } from "../../lib/slug.js";
+import { assertCanAddProducts } from "../plans/service.js";
 import { recordMovement } from "../stock/service.js";
 import { catalogRepository as repo } from "./repository.js";
 import {
@@ -116,7 +117,8 @@ async function addVariant(
 const changed = (tx: Db, shopId: string, productIds: string[]) =>
   enqueue(tx, { shopId, topic: "product.changed", payload: { product_ids: productIds } });
 
-export function createCatalogService(db: Db) {
+export function createCatalogService(db: Db, opts: { singleShopId?: string } = {}) {
+  const limits = { singleShop: Boolean(opts.singleShopId) };
   const inShop = <T>(caller: ShopCaller, fn: (tx: Db) => Promise<T>) =>
     withShop(db, caller.shopId, fn);
 
@@ -155,6 +157,7 @@ export function createCatalogService(db: Db) {
 
     createProduct(caller: ShopCaller, input: ProductCreate): Promise<ProductDetail> {
       return inShop(caller, async (tx) => {
+        await assertCanAddProducts(tx, caller.shopId, 1, limits);
         await mustCategory(tx, input.category_id);
         const slug = await uniqueSlug(
           (s) => repo.slugTaken(tx, "products", s),
@@ -338,12 +341,14 @@ export function createCatalogService(db: Db) {
             message: p.result.error.issues[0]?.message ?? "Data tidak valid",
           });
       }
-      const valid = parsed.flatMap((p) => (p.result.success ? [p.result.data] : []));
+      const valid = parsed.flatMap((p) =>
+        p.result.success ? [{ row: p.row, item: p.result.data }] : []
+      );
       for (let start = 0; start < valid.length; start += IMPORT_BATCH) {
         await inShop(caller, async (tx) => {
           const touched = new Set<string>();
           const newProducts = new Map<string, string>();
-          for (const item of valid.slice(start, start + IMPORT_BATCH)) {
+          for (const { row, item } of valid.slice(start, start + IMPORT_BATCH)) {
             const existing = await repo.findVariantBySku(tx, item.sku);
             if (existing) {
               await repo.updateVariant(tx, existing.id, { price: item.price, status: "active" });
@@ -353,6 +358,13 @@ export function createCatalogService(db: Db) {
             }
             let productId = newProducts.get(item.name);
             if (!productId) {
+              try {
+                await assertCanAddProducts(tx, caller.shopId, 1, limits);
+              } catch (err) {
+                if (!(err instanceof AppError) || err.code !== 403) throw err;
+                errors.push({ row, message: err.message });
+                continue;
+              }
               const slug = await uniqueSlug(
                 (s) => repo.slugTaken(tx, "products", s),
                 slugify(item.name)
