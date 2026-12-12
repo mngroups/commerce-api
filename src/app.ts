@@ -45,6 +45,8 @@ import { shopRoutes } from "./features/shops/routes.js";
 import { createShopsService } from "./features/shops/service.js";
 import { stockRoutes } from "./features/stock/routes.js";
 import { createStockService } from "./features/stock/service.js";
+import { storefrontRoutes } from "./features/storefront/routes.js";
+import { createStorefrontService } from "./features/storefront/service.js";
 import { voucherRoutes } from "./features/vouchers/routes.js";
 import { createVouchersService } from "./features/vouchers/service.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
@@ -180,6 +182,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(planRoutes, {
     service: createPlansService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
     platform: createPlatformPlansService(opts.db),
+  });
+  await app.register(storefrontRoutes, {
+    service: createStorefrontService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
   });
   await app.register(catalogRoutes, {
     service: createCatalogService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
