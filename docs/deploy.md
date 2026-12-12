@@ -40,11 +40,13 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 - Block the containers' egress to private ranges and cloud metadata (169.254.169.254). The API refuses internal revalidate URLs by address, but a public name can still resolve to a private IP.
 - SaaS shop hosts: set `PLATFORM_HOST_SUFFIX` (e.g. `.monexa.shop`). A shop's own domain goes in `shops.domain` (back-office settings).
 - SaaS mall: set `MALL_CLIENT_SECRETS` to one secret of at least 32 characters (`openssl rand -base64 36`) and give the same value to the mall frontend's server, never to a browser. Its orders are mall orders and pay the shop's mall fee. To rotate, set `old,new`, deploy the mall with `new`, then drop `old`.
+- SaaS billing (Omza): set `PLATFORM_XENDIT_SECRET_KEY` and `PLATFORM_XENDIT_CALLBACK_TOKEN` from MN's own Xendit account, and in that account's Callbacks → "Invoices paid" enter `<PUBLIC_API_URL>/v1/platform/billing/webhook/xendit`. The worker runs the billing job (monthly drafts by each shop's local calendar, then the overdue rules: 7 days past due → `past_due` and off the mall, 30 days → shop `suspended`) at most once per `BILLING_INTERVAL_MS`. It is idempotent, so restarts are safe. Operators review drafts and issue them; `GET /v1/platform/billing/attention` lists ended trials and overdue invoices.
+- monexa-auth must grant `shop.billing:view` to seller owners and `platform.billing:manage` to MN operators; without them the billing routes answer 403.
 
 ## 3. Vercel (jual putus only)
 
 - Create the shop first with `pnpm shop:create --id <org-uuid> --slug <slug> --name "<name>"`, then set `SINGLE_SHOP_ID` to that id.
-- `vercel.json` schedules `GET /internal/cron/sweep` and `GET /internal/cron/outbox` once a day (00:00 and 00:05 WIB), the most a Hobby plan allows, with `CRON_SECRET` as the bearer. That is only a fallback: buyer login codes and other mail go through the outbox, so they need a per-minute drain.
+- `vercel.json` schedules `GET /internal/cron/sweep`, `GET /internal/cron/outbox` and `GET /internal/cron/billing` once a day (00:00, 00:05 and 00:10 WIB), the most a Hobby plan allows, with `CRON_SECRET` as the bearer. That is only a fallback: buyer login codes and other mail go through the outbox, so they need a per-minute drain.
   - **Hobby:** add an external per-minute cron (for example cron-job.org) that calls both URLs with the header `Authorization: Bearer <CRON_SECRET>`.
   - **Pro:** change both schedules to `* * * * *` instead.
   - Stock stays correct either way, because expired reservations stop counting at checkout.
@@ -59,6 +61,7 @@ All template variables (auth, S3, rate limits) are documented in the README. The
 | -------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CRON_SECRET`                    | yes (≥ 16 chars)   | Bearer for `/internal/cron/*`                                                                                                                                               |
 | `WORKER_INTERVAL_MS`             | no (5000)          | Docker worker loop                                                                                                                                                          |
+| `BILLING_INTERVAL_MS`            | no (3600000)       | Docker worker: the billing job (drafts + overdue rules) runs at most this often                                                                                             |
 | `SMTP_URL`                       | yes in production  | OTP and order mail                                                                                                                                                          |
 | `MAIL_FROM`                      | no                 | Sender, e.g. `Toko Contoh <no-reply@contoh.id>`                                                                                                                             |
 | `SINGLE_SHOP_ID`                 | jual putus         | Pins the Store API to this shop and disables creating shops                                                                                                                 |

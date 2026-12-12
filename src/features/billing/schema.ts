@@ -61,3 +61,26 @@ export const buildResultSchema = z.object({
 export type InvoiceView = z.infer<typeof invoiceViewSchema>;
 export type PlatformInvoiceQuery = z.infer<typeof platformInvoiceQuerySchema>;
 export type AdjustmentBody = z.infer<typeof adjustmentBodySchema>;
+
+export const attentionSchema = z.object({
+  trials_ended: z.array(
+    z.object({
+      shop_id: z.string(),
+      shop_name: z.string(),
+      plan_code: z.string(),
+      trial_ended_at: z.string(),
+    })
+  ),
+  overdue: z.array(
+    z.object({
+      invoice_id: z.string(),
+      number: z.string(),
+      shop_id: z.string(),
+      shop_name: z.string(),
+      total: z.number().int(),
+      due_at: z.string(),
+      days_overdue: z.number().int(),
+    })
+  ),
+});
+export type Attention = z.infer<typeof attentionSchema>;

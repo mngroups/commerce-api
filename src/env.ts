@@ -63,6 +63,8 @@ export const envSchema = z
     CRON_SECRET: z.string().min(16),
     // Docker worker: how often it sweeps expired orders and drains the outbox.
     WORKER_INTERVAL_MS: int(5000),
+    // Docker worker: how often the billing job (drafts + overdue rules) runs.
+    BILLING_INTERVAL_MS: int(3_600_000),
     // Unset outside production: mail is logged instead of sent.
     SMTP_URL: z.string().min(1).optional(),
     MAIL_FROM: z.string().min(1).default("Monexa <no-reply@monexa.id>"),

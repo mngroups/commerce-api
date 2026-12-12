@@ -1,5 +1,7 @@
 import type { Db } from "../db/client.js";
 import type { Env } from "../env.js";
+import { buildDrafts } from "../features/billing/build.js";
+import { applyOverdue } from "../features/billing/overdue.js";
 import {
   createConsoleSender,
   createSmtpSender,
@@ -13,9 +15,19 @@ export function notifierFromEnv(env: Pick<Env, "SMTP_URL" | "MAIL_FROM">): Notif
   return env.SMTP_URL ? createSmtpSender(env.SMTP_URL, env.MAIL_FROM) : createConsoleSender();
 }
 
-export type Jobs = { sweep(): Promise<number>; outbox(): Promise<number> };
+export type Jobs = {
+  sweep(): Promise<number>;
+  outbox(): Promise<number>;
+  /** Monthly drafts and the overdue rules; idempotent, so any cadence is safe. */
+  billing(): Promise<number>;
+};
 
-/** The two background jobs, shared by the Docker worker and the Vercel cron routes. */
+/** The worker runs billing at most once per interval (the first tick always runs it). */
+export function shouldRunBilling(last: number | null, now: number, intervalMs: number): boolean {
+  return last === null || now - last >= intervalMs;
+}
+
+/** The background jobs, shared by the Docker worker and the Vercel cron routes. */
 export function createJobs(deps: {
   db: Db;
   notifier: NotificationSender;
@@ -33,5 +45,11 @@ export function createJobs(deps: {
       return expiredOrders;
     },
     outbox: async () => (await drainOutbox(deps.db, handlers)).done,
+    billing: async () => {
+      const now = new Date();
+      const drafts = await buildDrafts(deps.db, now);
+      const overdue = await applyOverdue(deps.db, now);
+      return drafts.created + drafts.updated + overdue.pastDue + overdue.suspended;
+    },
   };
 }

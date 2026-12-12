@@ -4,6 +4,7 @@ import { actorNameOf, shopCallerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
 import {
   adjustmentBodySchema,
+  attentionSchema,
   buildResultSchema,
   invoiceIdParamsSchema,
   invoiceLineParamsSchema,
@@ -139,6 +140,14 @@ export const billingRoutes: FastifyPluginAsyncZod<{ service: BillingService }> =
     },
     async (request, reply) => {
       reply.ok(await service.void(request.params.id), { message: "Tagihan dibatalkan" });
+    }
+  );
+
+  app.get(
+    "/v1/platform/billing/attention",
+    { ...operator, schema: { response: { 200: envelopeSchema(attentionSchema) } } },
+    async (_request, reply) => {
+      reply.ok(await service.attention());
     }
   );
 

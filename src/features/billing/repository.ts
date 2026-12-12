@@ -58,6 +58,76 @@ export const billingRepository = {
     return row ?? null;
   },
 
+  /** Shops with an issued invoice due before `cutoff`. */
+  async shopsOverdueBefore(tx: Db, cutoff: Date): Promise<string[]> {
+    const rows = await tx
+      .selectDistinct({ shopId: platformInvoices.shopId })
+      .from(platformInvoices)
+      .where(and(eq(platformInvoices.status, "issued"), lt(platformInvoices.dueAt, cutoff)));
+    return rows.map((r) => r.shopId);
+  },
+
+  /** The shops' trial or active subscriptions become past_due; returns how many changed. */
+  async markPastDue(tx: Db, shopIds: string[]): Promise<number> {
+    if (shopIds.length === 0) return 0;
+    const rows = await tx
+      .update(shopSubscriptions)
+      .set({ status: "past_due" })
+      .where(
+        and(
+          inArray(shopSubscriptions.shopId, shopIds),
+          inArray(shopSubscriptions.status, ["trial", "active"])
+        )
+      )
+      .returning({ id: shopSubscriptions.id });
+    return rows.length;
+  },
+
+  /** The active shops become suspended; returns how many changed. */
+  async suspendShops(tx: Db, shopIds: string[]): Promise<number> {
+    if (shopIds.length === 0) return 0;
+    const rows = await tx
+      .update(shops)
+      .set({ status: "suspended" })
+      .where(and(inArray(shops.id, shopIds), eq(shops.status, "active")))
+      .returning({ id: shops.id });
+    return rows.length;
+  },
+
+  /** Trial subscriptions whose period ended before `now`, oldest first. */
+  trialsEnded(tx: Db, now: Date) {
+    return tx
+      .select({
+        shopId: shopSubscriptions.shopId,
+        shopName: shops.name,
+        planCode: shopSubscriptions.planCode,
+        trialEndedAt: shopSubscriptions.currentPeriodEnd,
+      })
+      .from(shopSubscriptions)
+      .innerJoin(shops, eq(shops.id, shopSubscriptions.shopId))
+      .where(
+        and(eq(shopSubscriptions.status, "trial"), lt(shopSubscriptions.currentPeriodEnd, now))
+      )
+      .orderBy(shopSubscriptions.currentPeriodEnd);
+  },
+
+  /** Issued invoices past their due date, oldest due first. */
+  overdueInvoices(tx: Db, now: Date) {
+    return tx
+      .select({
+        invoiceId: platformInvoices.id,
+        number: platformInvoices.number,
+        shopId: platformInvoices.shopId,
+        shopName: shops.name,
+        total: platformInvoices.total,
+        dueAt: platformInvoices.dueAt,
+      })
+      .from(platformInvoices)
+      .innerJoin(shops, eq(shops.id, platformInvoices.shopId))
+      .where(and(eq(platformInvoices.status, "issued"), lt(platformInvoices.dueAt, now)))
+      .orderBy(platformInvoices.dueAt);
+  },
+
   /** Does the shop have an issued invoice whose due date is before `cutoff`? */
   async hasOverdue(tx: Db, shopId: string, cutoff: Date): Promise<boolean> {
     const [row] = await tx

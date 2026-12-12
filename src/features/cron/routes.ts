@@ -44,4 +44,11 @@ export const cronRoutes: FastifyPluginAsyncZod<{ secret: string; jobs: Jobs }> =
       reply.ok({ processed: await jobs.outbox() });
     }
   );
+  app.get(
+    "/internal/cron/billing",
+    { ...opts, schema: { hide: true, response: { 200: result } } },
+    async (_request, reply) => {
+      reply.ok({ processed: await jobs.billing() });
+    }
+  );
 };

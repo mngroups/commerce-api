@@ -5944,6 +5944,128 @@
         }
       }
     },
+    "/v1/platform/billing/attention": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "trials_ended": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "shop_id": {
+                                "type": "string"
+                              },
+                              "shop_name": {
+                                "type": "string"
+                              },
+                              "plan_code": {
+                                "type": "string"
+                              },
+                              "trial_ended_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "shop_id",
+                              "shop_name",
+                              "plan_code",
+                              "trial_ended_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "overdue": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "invoice_id": {
+                                "type": "string"
+                              },
+                              "number": {
+                                "type": "string"
+                              },
+                              "shop_id": {
+                                "type": "string"
+                              },
+                              "shop_name": {
+                                "type": "string"
+                              },
+                              "total": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "due_at": {
+                                "type": "string"
+                              },
+                              "days_overdue": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "invoice_id",
+                              "number",
+                              "shop_id",
+                              "shop_name",
+                              "total",
+                              "due_at",
+                              "days_overdue"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "trials_ended",
+                        "overdue"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/platform/billing/drafts": {
       "post": {
         "requestBody": {

@@ -5,8 +5,9 @@ import type { PlatformInvoiceLineRow, PlatformInvoiceRow } from "../../db/schema
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { type BuildResult, buildDrafts, MESSAGES_BILLING } from "./build.js";
 import { type IssueDeps, issueInvoice, voidInvoice } from "./issue.js";
+import { attentionOf } from "./overdue.js";
 import { billingRepository as repo } from "./repository.js";
-import type { AdjustmentBody, InvoiceView, PlatformInvoiceQuery } from "./schema.js";
+import type { AdjustmentBody, Attention, InvoiceView, PlatformInvoiceQuery } from "./schema.js";
 
 /** What a seller sees: a draft is not a bill yet. */
 const SELLER_STATUSES = ["issued", "paid", "void"] as const;
@@ -69,6 +70,11 @@ export function createBillingService(db: Db, deps: Partial<IssueDeps> = {}) {
     // system: operators read any shop's invoice after acting on it.
     withSystem(db, (tx) => invoiceView(tx, id));
   return {
+    /** Operator: ended trials and overdue invoices, computed on read. */
+    attention(): Promise<Attention> {
+      return attentionOf(db, new Date());
+    },
+
     /** Operator: draft → issued with a payment link on MN's account (idempotent retry). */
     async issue(id: string): Promise<InvoiceView> {
       return viewById(await issueInvoice(db, id, new Date(), issueDeps));
