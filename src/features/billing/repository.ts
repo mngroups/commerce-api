@@ -1,7 +1,8 @@
-import { and, eq, gte, inArray, lt, sql, sum } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, lt, type SQL, sql, sum } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   CURRENT_SUBSCRIPTION_STATUSES,
+  type InvoiceStatus,
   ledgerEntries,
   type PlanRow,
   type PlatformInvoiceLineRow,
@@ -142,6 +143,41 @@ export const billingRepository = {
       .where(eq(platformInvoices.period, period));
     const seq = String((row?.n ?? 0) + 1).padStart(4, "0");
     return `OMZ/${period.slice(2, 4)}${period.slice(5, 7)}/${seq}`;
+  },
+
+  /** Invoices with their shop's name, newest period first. */
+  async list(
+    tx: Db,
+    p: {
+      shopId?: string;
+      statuses?: readonly InvoiceStatus[];
+      period?: string;
+      offset: number;
+      limit: number;
+    }
+  ): Promise<{ rows: { invoice: PlatformInvoiceRow; shopName: string }[]; total: number }> {
+    const filters: SQL[] = [];
+    if (p.shopId) filters.push(eq(platformInvoices.shopId, p.shopId));
+    if (p.statuses) filters.push(inArray(platformInvoices.status, [...p.statuses]));
+    if (p.period) filters.push(eq(platformInvoices.period, p.period));
+    const where = filters.length ? and(...filters) : undefined;
+    const [rows, totals] = await Promise.all([
+      tx
+        .select({ invoice: platformInvoices, shopName: shops.name })
+        .from(platformInvoices)
+        .innerJoin(shops, eq(shops.id, platformInvoices.shopId))
+        .where(where)
+        .orderBy(desc(platformInvoices.period), platformInvoices.number)
+        .limit(p.limit)
+        .offset(p.offset),
+      tx.select({ total: count() }).from(platformInvoices).where(where),
+    ]);
+    return { rows, total: totals[0]?.total ?? 0 };
+  },
+
+  async shopName(tx: Db, shopId: string): Promise<string> {
+    const [row] = await tx.select({ name: shops.name }).from(shops).where(eq(shops.id, shopId));
+    return row?.name ?? "";
   },
 
   /** Sum of `amount × quantity` over all of the invoice's lines. */

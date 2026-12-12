@@ -25,6 +25,8 @@ import { createXendit } from "./adapters/payment/xendit.js";
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
+import { billingRoutes } from "./features/billing/routes.js";
+import { createBillingService } from "./features/billing/service.js";
 import { catalogRoutes } from "./features/catalog/routes.js";
 import { createCatalogService } from "./features/catalog/service.js";
 import { cronRoutes } from "./features/cron/routes.js";
@@ -181,6 +183,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     service: createPlansService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
     platform: createPlatformPlansService(opts.db),
   });
+  await app.register(billingRoutes, { service: createBillingService(opts.db, { log: app.log }) });
   await app.register(catalogRoutes, {
     service: createCatalogService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
   });

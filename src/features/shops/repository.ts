@@ -17,7 +17,14 @@ export function createShopsRepository() {
 
     async insertShop(
       tx: Db,
-      values: { id: string; slug: string; name: string; domain?: string; timezone: ShopTimezone }
+      values: {
+        id: string;
+        slug: string;
+        name: string;
+        domain?: string;
+        timezone: ShopTimezone;
+        billingEmail?: string;
+      }
     ): Promise<ShopRow> {
       const [row] = await tx.insert(shops).values(values).returning();
       return row as ShopRow;
