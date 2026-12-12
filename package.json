@@ -42,7 +42,7 @@
     "@fastify/swagger": "^9.9.5",
     "@mono/auth": "0.3.0",
     "@mono/commerce": "0.3.0",
-    "@mono/server-kit": "^0.4.1",
+    "@mono/server-kit": "^0.4.2",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
     "fastify-type-provider-zod": "^7.0.0",
