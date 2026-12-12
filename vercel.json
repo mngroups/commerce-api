@@ -18,6 +18,10 @@
     {
       "path": "/internal/cron/outbox",
       "schedule": "5 17 * * *"
+    },
+    {
+      "path": "/internal/cron/billing",
+      "schedule": "10 17 * * *"
     }
   ]
 }

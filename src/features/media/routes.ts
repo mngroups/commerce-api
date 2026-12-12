@@ -41,7 +41,12 @@ export const mediaRoutes: FastifyPluginAsyncZod<{ presigner: Presigner }> = asyn
         filename: name,
         expiresInSeconds: SIGNED_FOR_SECONDS,
       });
-      reply.header("cache-control", `public, max-age=${CACHE_SECONDS}`).redirect(url, 302);
+      reply
+        .header("cache-control", `public, max-age=${CACHE_SECONDS}`)
+        // Helmet's same-origin CORP would stop the admin and storefronts (other origins)
+        // from showing the image in an <img>.
+        .header("cross-origin-resource-policy", "cross-origin")
+        .redirect(url, 302);
     }
   );
 };

@@ -10,6 +10,10 @@ export const PERMISSIONS = {
   customerExport: "shop.customer:export",
   voucherManage: "shop.voucher:manage",
   settingsManage: "shop.settings:manage",
+  /** Seller owners: MN's invoices to this shop. */
+  billingView: "shop.billing:view",
   /** MN operators only: create and list shops (SaaS). */
   platformShopManage: "platform.shop:manage",
+  /** MN operators only: issue, void and adjust invoices to shops. */
+  platformBillingManage: "platform.billing:manage",
 } as const;

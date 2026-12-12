@@ -153,3 +153,19 @@ describe("loadEnv (mall client)", () => {
     );
   });
 });
+
+describe("loadEnv (MN's Xendit account)", () => {
+  it("needs both platform keys or neither", () => {
+    expect(loadEnv(minimal).PLATFORM_XENDIT_SECRET_KEY).toBeUndefined();
+    expect(() => loadEnv({ ...minimal, PLATFORM_XENDIT_SECRET_KEY: "xnd" })).toThrow(
+      /PLATFORM_XENDIT_CALLBACK_TOKEN/
+    );
+    expect(() =>
+      loadEnv({
+        ...minimal,
+        PLATFORM_XENDIT_SECRET_KEY: "xnd",
+        PLATFORM_XENDIT_CALLBACK_TOKEN: "t",
+      })
+    ).not.toThrow();
+  });
+});

@@ -67,6 +67,22 @@ describe("xendit createPayment", () => {
     });
   });
 
+  it("uses a given description instead of the order's", async () => {
+    const f = fakeFetch({ "POST /v2/invoices": { json: invoice("PENDING") } });
+    await create(f.fn).createPayment({
+      credentials: creds,
+      shop: { id: "s", name: "Monexa", bankTransfer: null },
+      payable: { ...payable, kind: "platform_invoice" },
+      amount: 50000,
+      buyer: { email: "a@x.com" },
+      expiresAt: new Date(now.getTime() + 3600 * 1000),
+      description: "Tagihan Omza OMZ/2612/0001 — Toko Contoh",
+    });
+    expect((f.calls[0]?.body as { description?: string } | undefined)?.description).toBe(
+      "Tagihan Omza OMZ/2612/0001 — Toko Contoh"
+    );
+  });
+
   it("sends Basic auth built from the secret key", async () => {
     const f = fakeFetch({ "GET /balance": { json: { balance: 0 } } });
     await create(f.fn).testCredentials?.(creds);

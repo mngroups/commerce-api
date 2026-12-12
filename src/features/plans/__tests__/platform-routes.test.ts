@@ -62,6 +62,25 @@ describe("operator subscriptions", () => {
     expect(rows.map((r) => r.status).sort()).toEqual(["active", "cancelled"]);
   });
 
+  it("changing an active plan keeps the first activation date (setup is billed once)", async () => {
+    await createShop();
+    const first = await req("POST", subUrl, {
+      plan_code: "tumbuh",
+      status: "active",
+      mall_fee_bps_override: null,
+    });
+    await h()
+      .db.update(shopSubscriptions)
+      .set({ activatedAt: new Date("2026-06-01T00:00:00Z") })
+      .where(eq(shopSubscriptions.id, first.json().data.id));
+    const changed = await req("POST", subUrl, {
+      plan_code: "multichannel",
+      status: "active",
+      mall_fee_bps_override: null,
+    });
+    expect(changed.json().data.activated_at).toBe("2026-06-01T00:00:00.000Z");
+  });
+
   it("trial → active sets activated_at once and starts a new period", async () => {
     await createShop();
     const before = (await req("GET", subUrl)).json().data;

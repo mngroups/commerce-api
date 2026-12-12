@@ -26,6 +26,8 @@ export const shops = pgTable(
     storefrontRevalidateSecret: text("storefront_revalidate_secret"),
     /** Retired: read only by the plans backfill; dropped after rollout. */
     platformFeeBps: integer("platform_fee_bps").notNull().default(0),
+    /** Where MN sends this shop's monthly invoice (staff emails live in monexa-auth). */
+    billingEmail: varchar("billing_email", { length: 254 }),
     /** The shop's calendar (trial end, billing month). Timestamps are stored in UTC. */
     timezone: varchar("timezone", { length: 40, enum: SHOP_TIMEZONES })
       .notNull()

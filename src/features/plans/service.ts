@@ -106,7 +106,8 @@ export async function startSubscription(
     planCode: p.planCode,
     status: p.status,
     ...(await periodFrom(tx, p.shopId, p.now)),
-    activatedAt: p.status === "active" ? p.now : null,
+    // A plan change keeps the first activation, so setup is billed once.
+    activatedAt: p.status === "active" ? (current?.sub.activatedAt ?? p.now) : null,
     mallFeeBpsOverride: p.override,
     createdBy: p.actor,
   });
