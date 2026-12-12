@@ -1309,7 +1309,9 @@
                                   "lazada",
                                   "shopify",
                                   "woocommerce",
-                                  "offline"
+                                  "offline",
+                                  "mall_local",
+                                  "wholesale"
                                 ]
                               },
                               "name": {
@@ -4925,7 +4927,9 @@
                                       "lazada",
                                       "shopify",
                                       "woocommerce",
-                                      "offline"
+                                      "offline",
+                                      "mall_local",
+                                      "wholesale"
                                     ]
                                   },
                                   "name": {
@@ -5063,7 +5067,9 @@
                                 "lazada",
                                 "shopify",
                                 "woocommerce",
-                                "offline"
+                                "offline",
+                                "mall_local",
+                                "wholesale"
                               ]
                             },
                             "name": {
@@ -5430,7 +5436,9 @@
                                 "lazada",
                                 "shopify",
                                 "woocommerce",
-                                "offline"
+                                "offline",
+                                "mall_local",
+                                "wholesale"
                               ]
                             },
                             "name": {
@@ -5797,7 +5805,9 @@
                                 "lazada",
                                 "shopify",
                                 "woocommerce",
-                                "offline"
+                                "offline",
+                                "mall_local",
+                                "wholesale"
                               ]
                             },
                             "name": {
@@ -6189,7 +6199,9 @@
                                 "lazada",
                                 "shopify",
                                 "woocommerce",
-                                "offline"
+                                "offline",
+                                "mall_local",
+                                "wholesale"
                               ]
                             },
                             "name": {
@@ -6556,7 +6568,9 @@
                                 "lazada",
                                 "shopify",
                                 "woocommerce",
-                                "offline"
+                                "offline",
+                                "mall_local",
+                                "wholesale"
                               ]
                             },
                             "name": {
@@ -6947,7 +6961,9 @@
                                 "lazada",
                                 "shopify",
                                 "woocommerce",
-                                "offline"
+                                "offline",
+                                "mall_local",
+                                "wholesale"
                               ]
                             },
                             "name": {
@@ -7919,7 +7935,9 @@
                                   "lazada",
                                   "shopify",
                                   "woocommerce",
-                                  "offline"
+                                  "offline",
+                                  "mall_local",
+                                  "wholesale"
                                 ]
                               },
                               "amount": {
@@ -10450,14 +10468,6 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
-                  },
-                  "via": {
-                    "default": "own_store",
-                    "type": "string",
-                    "enum": [
-                      "own_store",
-                      "mall"
-                    ]
                   }
                 },
                 "required": [
@@ -11657,14 +11667,6 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
-                  },
-                  "via": {
-                    "default": "own_store",
-                    "type": "string",
-                    "enum": [
-                      "own_store",
-                      "mall"
-                    ]
                   }
                 },
                 "required": [

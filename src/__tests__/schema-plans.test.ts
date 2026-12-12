@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import type { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
-import { plans, shopSubscriptions, shops } from "../db/schema/index.js";
+import { plans, salesChannels, shopSubscriptions, shops } from "../db/schema/index.js";
 import { withShop } from "../db/with-shop.js";
 import { createTestDb } from "./db.js";
 import { seedOrder, seedShop } from "./fixtures.js";
@@ -115,6 +115,13 @@ describe("plans and subscriptions schema", () => {
         .set({ timezone: "Europe/Paris" as never })
         .where(eq(shops.id, SHOP_A))
     ).rejects.toThrow();
+  });
+
+  it("accepts the prepared mall channel types", async () => {
+    await t.db.insert(salesChannels).values([
+      { shopId: SHOP_A, type: "mall_local", name: "Mall Terdekat" },
+      { shopId: SHOP_A, type: "wholesale", name: "Pasar Grosir" },
+    ]);
   });
 
   it("defaults an order's fee snapshot to 0", async () => {

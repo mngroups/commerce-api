@@ -1,9 +1,10 @@
-import type {
-  Address,
-  CheckoutInput,
-  CheckoutResult,
-  ShippingQuote,
-  StoreOrder,
+import {
+  type Address,
+  type CheckoutInput,
+  type CheckoutResult,
+  isMallChannel,
+  type ShippingQuote,
+  type StoreOrder,
 } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import { transferInstructions } from "../../adapters/payment/manual-transfer.js";
@@ -19,7 +20,6 @@ import type { ShippingProvider } from "../../ports/shipping.js";
 import { buyersRepository } from "../buyers/repository.js";
 import { cartRepository, type VariantInfo } from "../cart/repository.js";
 import { type CartService, MESSAGES_CART, variantLabel } from "../cart/service.js";
-import { isMallChannel } from "../orders/mall-channel.js";
 import { nextOrderNumber } from "../orders/numbering.js";
 import { ordersRepository as orders } from "../orders/repository.js";
 import { MESSAGES_ORDERS, toStoreOrder } from "../orders/service.js";
