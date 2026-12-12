@@ -69,6 +69,8 @@ export const orders = pgTable(
     paymentRef: varchar("payment_ref", { length: 120 }),
     paymentUrl: text("payment_url"),
     paidAt: timestamp("paid_at", { withTimezone: true }),
+    /** Mall fee rate at checkout; 0 for own-store and channel orders. Never re-read from the plan. */
+    platformFeeBps: integer("platform_fee_bps").notNull().default(0),
     address: jsonb("address").$type<OrderAddress>().notNull(),
     courier: varchar("courier", { length: 60 }).notNull(),
     service: varchar("service", { length: 60 }).notNull(),
@@ -81,6 +83,7 @@ export const orders = pgTable(
     unique("orders_channel_external").on(t.channelId, t.externalOrderId),
     check("orders_status_check", sql.raw(`status in (${inList(ORDER_STATUSES)})`)),
     check("orders_payment_method_check", sql.raw(`payment_method in (${inList(PAYMENT_METHODS)})`)),
+    check("orders_fee_check", sql`${t.platformFeeBps} between 0 and 10000`),
     index("orders_shop_created_idx").on(t.shopId, t.createdAt.desc()),
     index("orders_pending_idx").on(t.status, t.paymentExpiresAt),
   ]

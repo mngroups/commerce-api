@@ -2,6 +2,15 @@
  * The shop calendar: WITA (Asia/Makassar, UTC+8, no daylight saving). "Today" on the
  * dashboard and the day in order numbers both follow it.
  */
+/** Indonesia's zones; none observes daylight saving, so each is a fixed offset. */
+export const SHOP_TIMEZONES = ["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura"] as const;
+export type ShopTimezone = (typeof SHOP_TIMEZONES)[number];
+export const TZ_OFFSET_HOURS: Record<ShopTimezone, number> = {
+  "Asia/Jakarta": 7,
+  "Asia/Makassar": 8,
+  "Asia/Jayapura": 9,
+};
+
 const OFFSET_MS = 8 * 60 * 60 * 1000;
 
 const shifted = (now: Date) => new Date(now.getTime() + OFFSET_MS);

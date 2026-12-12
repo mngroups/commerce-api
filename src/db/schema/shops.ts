@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, integer, jsonb, pgTable, text, uuid, varchar } from "drizzle-orm/pg-core";
+import { SHOP_TIMEZONES } from "../../lib/local-time.js";
 import { createdAt, inList, money, updatedAt } from "./columns.js";
 
 export const SHOP_STATUSES = ["active", "suspended"] as const;
@@ -21,13 +22,19 @@ export const shops = pgTable(
     flatShippingCost: money("flat_shipping_cost").notNull().default(0),
     storefrontRevalidateUrl: text("storefront_revalidate_url"),
     storefrontRevalidateSecret: text("storefront_revalidate_secret"),
+    /** Retired: read only by the plans backfill; dropped after rollout. */
     platformFeeBps: integer("platform_fee_bps").notNull().default(0),
+    /** The shop's calendar (trial end, billing month). Timestamps are stored in UTC. */
+    timezone: varchar("timezone", { length: 40, enum: SHOP_TIMEZONES })
+      .notNull()
+      .default("Asia/Makassar"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     check("shops_status_check", sql.raw(`status in (${inList(SHOP_STATUSES)})`)),
     check("shops_expiry_check", sql`${t.orderExpiryHours} between 1 and 168`),
+    check("shops_timezone_check", sql.raw(`timezone in (${inList(SHOP_TIMEZONES)})`)),
     check("shops_fee_check", sql`${t.platformFeeBps} between 0 and 10000`),
   ]
 );
