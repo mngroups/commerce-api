@@ -20,7 +20,7 @@ const { db, close } = createDb(env.DATABASE_URL, 1);
 try {
   // The single shop of a jual-putus deployment is created here too, before SINGLE_SHOP_ID is set.
   const service = createShopsService(db, createShopsRepository(), {});
-  const shop = await service.create(createShopsBodyParser(values));
+  const shop = await service.create(createShopsBodyParser(values), "shop:create");
   console.log(`Toko dibuat: ${shop.name} (${shop.id}, slug ${shop.slug})`);
 } finally {
   await close();

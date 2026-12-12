@@ -1,5 +1,7 @@
 import { CHANNEL_TYPES } from "@mono/commerce";
 import { z } from "zod";
+import { PLAN_CODES } from "../../db/schema/index.js";
+import { SHOP_TIMEZONES } from "../../lib/local-time.js";
 
 export const SLUG_RE = /^[a-z0-9](?:-?[a-z0-9])*$/;
 
@@ -9,6 +11,10 @@ export const createShopBodySchema = z.object({
   slug: z.string().trim().min(2).max(60).regex(SLUG_RE),
   name: z.string().trim().min(1).max(120),
   domain: z.string().trim().toLowerCase().max(255).optional(),
+  /** The shop's calendar; timestamps are stored in UTC. */
+  timezone: z.enum(SHOP_TIMEZONES).default("Asia/Makassar"),
+  /** Starts a 1-month trial on this plan. */
+  plan_code: z.enum(PLAN_CODES).default("mulai"),
 });
 
 export const bankTransferSchema = z.object({
@@ -41,7 +47,7 @@ export const shopSettingsSchema = z.object({
   storefront_revalidate_url: z.string().nullable(),
   /** The secret itself is write-only. */
   has_revalidate_secret: z.boolean(),
-  platform_fee_bps: z.number(),
+  timezone: z.enum(SHOP_TIMEZONES),
   created_at: z.string(),
 });
 

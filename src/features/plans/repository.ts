@@ -8,7 +8,9 @@ import {
   products,
   type ShopSubscriptionRow,
   shopSubscriptions,
+  shops,
 } from "../../db/schema/index.js";
+import type { ShopTimezone } from "../../lib/local-time.js";
 
 /** Queries only. `plans` is a platform table; `shop_subscriptions` is RLS-scoped. */
 export const plansRepository = {
@@ -38,6 +40,32 @@ export const plansRepository = {
 
   listPlans(tx: Db): Promise<PlanRow[]> {
     return tx.select().from(plans).orderBy(asc(plans.monthlyPrice));
+  },
+
+  async insertSubscription(
+    tx: Db,
+    values: typeof shopSubscriptions.$inferInsert
+  ): Promise<ShopSubscriptionRow> {
+    const [row] = await tx.insert(shopSubscriptions).values(values).returning();
+    return row as ShopSubscriptionRow;
+  },
+
+  async updateSubscription(
+    tx: Db,
+    id: string,
+    values: Partial<ShopSubscriptionRow>
+  ): Promise<ShopSubscriptionRow> {
+    const [row] = await tx
+      .update(shopSubscriptions)
+      .set(values)
+      .where(eq(shopSubscriptions.id, id))
+      .returning();
+    return row as ShopSubscriptionRow;
+  },
+
+  async shopTimezone(tx: Db, shopId: string): Promise<ShopTimezone | null> {
+    const [row] = await tx.select({ tz: shops.timezone }).from(shops).where(eq(shops.id, shopId));
+    return row?.tz ?? null;
   },
 
   async countProducts(tx: Db, shopId: string): Promise<number> {

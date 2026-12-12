@@ -597,6 +597,24 @@
                   "domain": {
                     "type": "string",
                     "maxLength": 255
+                  },
+                  "timezone": {
+                    "default": "Asia/Makassar",
+                    "type": "string",
+                    "enum": [
+                      "Asia/Jakarta",
+                      "Asia/Makassar",
+                      "Asia/Jayapura"
+                    ]
+                  },
+                  "plan_code": {
+                    "default": "mulai",
+                    "type": "string",
+                    "enum": [
+                      "mulai",
+                      "tumbuh",
+                      "multichannel"
+                    ]
                   }
                 },
                 "required": [
@@ -696,8 +714,13 @@
                         "has_revalidate_secret": {
                           "type": "boolean"
                         },
-                        "platform_fee_bps": {
-                          "type": "number"
+                        "timezone": {
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
                         },
                         "created_at": {
                           "type": "string"
@@ -714,7 +737,7 @@
                         "flat_shipping_cost",
                         "storefront_revalidate_url",
                         "has_revalidate_secret",
-                        "platform_fee_bps",
+                        "timezone",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -851,8 +874,13 @@
                               "has_revalidate_secret": {
                                 "type": "boolean"
                               },
-                              "platform_fee_bps": {
-                                "type": "number"
+                              "timezone": {
+                                "type": "string",
+                                "enum": [
+                                  "Asia/Jakarta",
+                                  "Asia/Makassar",
+                                  "Asia/Jayapura"
+                                ]
                               },
                               "created_at": {
                                 "type": "string"
@@ -869,7 +897,7 @@
                               "flat_shipping_cost",
                               "storefront_revalidate_url",
                               "has_revalidate_secret",
-                              "platform_fee_bps",
+                              "timezone",
                               "created_at"
                             ],
                             "additionalProperties": false
@@ -990,8 +1018,13 @@
                         "has_revalidate_secret": {
                           "type": "boolean"
                         },
-                        "platform_fee_bps": {
-                          "type": "number"
+                        "timezone": {
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
                         },
                         "created_at": {
                           "type": "string"
@@ -1008,7 +1041,7 @@
                         "flat_shipping_cost",
                         "storefront_revalidate_url",
                         "has_revalidate_secret",
-                        "platform_fee_bps",
+                        "timezone",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1185,8 +1218,13 @@
                         "has_revalidate_secret": {
                           "type": "boolean"
                         },
-                        "platform_fee_bps": {
-                          "type": "number"
+                        "timezone": {
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
                         },
                         "created_at": {
                           "type": "string"
@@ -1203,7 +1241,7 @@
                         "flat_shipping_cost",
                         "storefront_revalidate_url",
                         "has_revalidate_secret",
-                        "platform_fee_bps",
+                        "timezone",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1301,6 +1339,535 @@
                       },
                       "required": [
                         "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/plans": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "mulai",
+                                  "tumbuh",
+                                  "multichannel"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "monthly_price": {
+                                "type": "number"
+                              },
+                              "setup_price": {
+                                "type": "number"
+                              },
+                              "mall_fee_bps": {
+                                "type": "number"
+                              },
+                              "limits": {
+                                "type": "object",
+                                "properties": {
+                                  "max_products": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "max_staff": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "custom_domain": {
+                                    "type": "boolean"
+                                  },
+                                  "themes": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "marketplace_channels": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "max_products",
+                                  "max_staff",
+                                  "custom_domain",
+                                  "themes",
+                                  "marketplace_channels"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "active": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "name",
+                              "monthly_price",
+                              "setup_price",
+                              "mall_fee_bps",
+                              "limits",
+                              "active"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/shops/{id}/subscription": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "plan_code": {
+                          "type": "string",
+                          "enum": [
+                            "mulai",
+                            "tumbuh",
+                            "multichannel"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "trial",
+                            "active",
+                            "past_due",
+                            "cancelled"
+                          ]
+                        },
+                        "current_period_start": {
+                          "type": "string"
+                        },
+                        "current_period_end": {
+                          "type": "string"
+                        },
+                        "activated_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "mall_fee_bps_override": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "effective_mall_fee_bps": {
+                          "type": "number"
+                        },
+                        "created_by": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "plan_code",
+                        "status",
+                        "current_period_start",
+                        "current_period_end",
+                        "activated_at",
+                        "mall_fee_bps_override",
+                        "effective_mall_fee_bps",
+                        "created_by",
+                        "created_at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plan_code": {
+                    "type": "string",
+                    "enum": [
+                      "mulai",
+                      "tumbuh",
+                      "multichannel"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "trial",
+                      "active"
+                    ]
+                  },
+                  "mall_fee_bps_override": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  }
+                },
+                "required": [
+                  "plan_code",
+                  "status",
+                  "mall_fee_bps_override"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "plan_code": {
+                          "type": "string",
+                          "enum": [
+                            "mulai",
+                            "tumbuh",
+                            "multichannel"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "trial",
+                            "active",
+                            "past_due",
+                            "cancelled"
+                          ]
+                        },
+                        "current_period_start": {
+                          "type": "string"
+                        },
+                        "current_period_end": {
+                          "type": "string"
+                        },
+                        "activated_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "mall_fee_bps_override": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "effective_mall_fee_bps": {
+                          "type": "number"
+                        },
+                        "created_by": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "plan_code",
+                        "status",
+                        "current_period_start",
+                        "current_period_end",
+                        "activated_at",
+                        "mall_fee_bps_override",
+                        "effective_mall_fee_bps",
+                        "created_by",
+                        "created_at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "cancelled"
+                    ]
+                  },
+                  "mall_fee_bps_override": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "plan_code": {
+                          "type": "string",
+                          "enum": [
+                            "mulai",
+                            "tumbuh",
+                            "multichannel"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "trial",
+                            "active",
+                            "past_due",
+                            "cancelled"
+                          ]
+                        },
+                        "current_period_start": {
+                          "type": "string"
+                        },
+                        "current_period_end": {
+                          "type": "string"
+                        },
+                        "activated_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "mall_fee_bps_override": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "effective_mall_fee_bps": {
+                          "type": "number"
+                        },
+                        "created_by": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "plan_code",
+                        "status",
+                        "current_period_start",
+                        "current_period_end",
+                        "activated_at",
+                        "mall_fee_bps_override",
+                        "effective_mall_fee_bps",
+                        "created_by",
+                        "created_at"
                       ],
                       "additionalProperties": false
                     }

@@ -1,6 +1,6 @@
-import { envelopeSchema } from "@mono/server-kit";
+import { type AuthUser, envelopeSchema } from "@mono/server-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
-import { shopCallerOf } from "../../auth-context.js";
+import { actorNameOf, shopCallerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
 import {
   channelListSchema,
@@ -23,7 +23,10 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
       schema: { body: createShopBodySchema, response: { 201: envelopeSchema(shopSettingsSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.create(request.body), { code: 201, message: "Toko berhasil dibuat" });
+      reply.ok(await service.create(request.body, actorNameOf(request.user as AuthUser)), {
+        code: 201,
+        message: "Toko berhasil dibuat",
+      });
     }
   );
 

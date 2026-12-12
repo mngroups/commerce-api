@@ -1,6 +1,7 @@
 import { count, desc, eq, or } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { type SalesChannelRow, type ShopRow, salesChannels, shops } from "../../db/schema/index.js";
+import type { ShopTimezone } from "../../lib/local-time.js";
 
 /** Queries only. `shops` is not RLS-scoped; channels are (call inside withShop). */
 export function createShopsRepository() {
@@ -16,7 +17,7 @@ export function createShopsRepository() {
 
     async insertShop(
       tx: Db,
-      values: { id: string; slug: string; name: string; domain?: string }
+      values: { id: string; slug: string; name: string; domain?: string; timezone: ShopTimezone }
     ): Promise<ShopRow> {
       const [row] = await tx.insert(shops).values(values).returning();
       return row as ShopRow;

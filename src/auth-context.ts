@@ -11,13 +11,19 @@ export type ShopCaller = {
 };
 
 /** Every seller query is scoped to `shopId`: never read or write outside it. */
+/** A display name for audit columns: the name claim, the username, else the user id. */
+export function actorNameOf(user: AuthUser): string {
+  const { name, preferred_username: username } = user.claims;
+  return (
+    (typeof name === "string" && name) || (typeof username === "string" && username) || user.id
+  );
+}
+
 export function shopCallerOf(user: AuthUser | null | undefined): ShopCaller {
   if (!user?.orgId) throw new AppError(403, MESSAGE_NO_ORG);
-  const { name, preferred_username: username } = user.claims;
   return {
     userId: user.id,
-    userName:
-      (typeof name === "string" && name) || (typeof username === "string" && username) || user.id,
+    userName: actorNameOf(user),
     shopId: user.orgId,
     permissions: user.permissions,
   };

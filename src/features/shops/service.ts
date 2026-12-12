@@ -4,7 +4,7 @@ import type { Db } from "../../db/client.js";
 import type { SalesChannelRow, ShopRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { isPublicHttpsUrl } from "../../lib/public-url.js";
-import { assertCanUseDomain } from "../plans/service.js";
+import { assertCanUseDomain, startSubscription } from "../plans/service.js";
 import type { ShopsRepository } from "./repository.js";
 import type { Channel, CreateShopBody, SettingsPatch, ShopSettings } from "./schema.js";
 
@@ -26,7 +26,7 @@ export const toSettings = (row: ShopRow): ShopSettings => ({
   flat_shipping_cost: row.flatShippingCost,
   storefront_revalidate_url: row.storefrontRevalidateUrl,
   has_revalidate_secret: Boolean(row.storefrontRevalidateSecret),
-  platform_fee_bps: row.platformFeeBps,
+  timezone: row.timezone,
   created_at: row.createdAt.toISOString(),
 });
 
@@ -51,15 +51,29 @@ export function createShopsService(
   }
 
   return {
-    async create(body: CreateShopBody): Promise<ShopSettings> {
+    async create(body: CreateShopBody, actor: string): Promise<ShopSettings> {
       if (opts.singleShopId) throw new AppError(403, MESSAGES_SHOPS.singleShop);
       // system: platform operator creates a tenant and its default channels.
       const row = await withSystem(db, async (tx) => {
         if (await repo.findClash(tx, body.id, body.slug)) {
           throw new AppError(409, MESSAGES_SHOPS.duplicate);
         }
-        const shop = await repo.insertShop(tx, body);
+        const shop = await repo.insertShop(tx, {
+          id: body.id,
+          slug: body.slug,
+          name: body.name,
+          domain: body.domain,
+          timezone: body.timezone,
+        });
         await repo.insertDefaultChannels(tx, shop.id);
+        await startSubscription(tx, {
+          shopId: shop.id,
+          planCode: body.plan_code,
+          status: "trial",
+          override: null,
+          actor,
+          now: new Date(),
+        });
         return shop;
       });
       return toSettings(row);

@@ -1,14 +1,83 @@
+import type { AuthUser } from "@mono/server-kit";
 import { envelopeSchema } from "@mono/server-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
-import { shopCallerOf } from "../../auth-context.js";
+import { actorNameOf, shopCallerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
-import { shopPlanSchema } from "./schema.js";
-import type { PlansService } from "./service.js";
+import {
+  changeSubscriptionBodySchema,
+  planListSchema,
+  shopIdParamsSchema,
+  shopPlanSchema,
+  startSubscriptionBodySchema,
+  subscriptionViewSchema,
+} from "./schema.js";
+import type { PlansService, PlatformPlansService } from "./service.js";
 
-export const planRoutes: FastifyPluginAsyncZod<{ service: PlansService }> = async (
-  app,
-  { service }
-) => {
+export const planRoutes: FastifyPluginAsyncZod<{
+  service: PlansService;
+  platform: PlatformPlansService;
+}> = async (app, { service, platform }) => {
+  const operator = { preHandler: app.requirePermission(PERMISSIONS.platformShopManage) };
+
+  app.get(
+    "/v1/platform/plans",
+    { ...operator, schema: { response: { 200: envelopeSchema(planListSchema) } } },
+    async (_request, reply) => {
+      reply.ok(await platform.listPlans());
+    }
+  );
+
+  app.get(
+    "/v1/platform/shops/:id/subscription",
+    {
+      ...operator,
+      schema: {
+        params: shopIdParamsSchema,
+        response: { 200: envelopeSchema(subscriptionViewSchema.nullable()) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await platform.getSubscription(request.params.id));
+    }
+  );
+
+  app.post(
+    "/v1/platform/shops/:id/subscription",
+    {
+      ...operator,
+      schema: {
+        params: shopIdParamsSchema,
+        body: startSubscriptionBodySchema,
+        response: { 201: envelopeSchema(subscriptionViewSchema) },
+      },
+    },
+    async (request, reply) => {
+      const view = await platform.start(
+        request.params.id,
+        request.body,
+        actorNameOf(request.user as AuthUser)
+      );
+      reply.ok(view, { code: 201, message: "Paket toko disimpan" });
+    }
+  );
+
+  app.patch(
+    "/v1/platform/shops/:id/subscription",
+    {
+      ...operator,
+      schema: {
+        params: shopIdParamsSchema,
+        body: changeSubscriptionBodySchema,
+        response: { 200: envelopeSchema(subscriptionViewSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await platform.change(request.params.id, request.body), {
+        message: "Paket toko disimpan",
+      });
+    }
+  );
+
   app.get(
     "/v1/shop/plan",
     {

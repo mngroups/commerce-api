@@ -1,10 +1,17 @@
 import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
-import type { PlanLimits, PlanRow, ShopSubscriptionRow } from "../../db/schema/index.js";
-import { withShop } from "../../db/with-shop.js";
+import type { PlanCode, PlanLimits, PlanRow, ShopSubscriptionRow } from "../../db/schema/index.js";
+import { withShop, withSystem } from "../../db/with-shop.js";
+import { addLocalMonths } from "../../lib/local-time.js";
 import { plansRepository as repo } from "./repository.js";
-import type { ShopPlan } from "./schema.js";
+import type {
+  ChangeSubscriptionBody,
+  PlanView,
+  ShopPlan,
+  StartSubscriptionBody,
+  SubscriptionView,
+} from "./schema.js";
 
 export const MESSAGES_PLANS = {
   productLimit: (n: number, plan?: string) =>
@@ -71,6 +78,148 @@ export async function assertCanUseDomain(
     MESSAGES_PLANS.customDomain(await upgradeName(tx, (l) => l.custom_domain))
   );
 }
+
+async function periodFrom(tx: Db, shopId: string, now: Date) {
+  const tz = await repo.shopTimezone(tx, shopId);
+  if (!tz) throw new AppError(404, "Toko tidak ditemukan");
+  return { currentPeriodStart: now, currentPeriodEnd: addLocalMonths(now, 1, tz) };
+}
+
+/** Cancels the current subscription (if any) and starts a new one-period subscription. */
+export async function startSubscription(
+  tx: Db,
+  p: {
+    shopId: string;
+    planCode: PlanCode;
+    status: "trial" | "active";
+    override: number | null;
+    actor: string;
+    now: Date;
+  }
+): Promise<ShopSubscriptionRow> {
+  if (!(await repo.byCode(tx, p.planCode))) throw new AppError(404, MESSAGES_PLANS.noPlan);
+  const current = await repo.current(tx, p.shopId);
+  if (current) await repo.updateSubscription(tx, current.sub.id, { status: "cancelled" });
+  return repo.insertSubscription(tx, {
+    shopId: p.shopId,
+    planCode: p.planCode,
+    status: p.status,
+    ...(await periodFrom(tx, p.shopId, p.now)),
+    activatedAt: p.status === "active" ? p.now : null,
+    mallFeeBpsOverride: p.override,
+    createdBy: p.actor,
+  });
+}
+
+const MOVES: Record<string, readonly string[]> = {
+  active: ["trial", "past_due"],
+  cancelled: ["trial", "active", "past_due"],
+};
+
+/** Operator moves: trial|past_due → active, any current → cancelled; and the fee override. */
+export async function changeSubscription(
+  tx: Db,
+  p: {
+    shopId: string;
+    status?: "active" | "cancelled";
+    override?: number | null;
+    now: Date;
+  }
+): Promise<ShopSubscriptionRow> {
+  const current = await repo.current(tx, p.shopId);
+  if (!current) throw new AppError(404, MESSAGES_PLANS.noPlan);
+  const { sub } = current;
+  const values: Partial<ShopSubscriptionRow> = {};
+  if (p.override !== undefined) values.mallFeeBpsOverride = p.override;
+  if (p.status && p.status !== sub.status) {
+    if (!MOVES[p.status]?.includes(sub.status)) {
+      throw new AppError(422, MESSAGES_PLANS.badTransition);
+    }
+    values.status = p.status;
+    if (p.status === "active" && !sub.activatedAt) {
+      values.activatedAt = p.now;
+      Object.assign(values, await periodFrom(tx, p.shopId, p.now));
+    }
+  } else if (p.status) {
+    throw new AppError(422, MESSAGES_PLANS.badTransition);
+  }
+  return Object.keys(values).length ? repo.updateSubscription(tx, sub.id, values) : sub;
+}
+
+const toPlanView = (p: PlanRow): PlanView => ({
+  code: p.code,
+  name: p.name,
+  monthly_price: p.monthlyPrice,
+  setup_price: p.setupPrice,
+  mall_fee_bps: p.mallFeeBps,
+  limits: p.limits,
+  active: p.active,
+});
+
+async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<SubscriptionView> {
+  const plan = (await repo.byCode(tx, sub.planCode)) as PlanRow;
+  return {
+    id: sub.id,
+    plan_code: sub.planCode,
+    status: sub.status,
+    current_period_start: sub.currentPeriodStart.toISOString(),
+    current_period_end: sub.currentPeriodEnd.toISOString(),
+    activated_at: sub.activatedAt?.toISOString() ?? null,
+    mall_fee_bps_override: sub.mallFeeBpsOverride,
+    effective_mall_fee_bps: sub.mallFeeBpsOverride ?? plan.mallFeeBps,
+    created_by: sub.createdBy,
+    created_at: sub.createdAt.toISOString(),
+  };
+}
+
+/** MN operators: plans and each shop's subscription. */
+export function createPlatformPlansService(db: Db) {
+  return {
+    async listPlans(): Promise<{ items: PlanView[] }> {
+      // system: plans is a platform table, read by operators.
+      const rows = await withSystem(db, (tx) => repo.listPlans(tx));
+      return { items: rows.map(toPlanView) };
+    },
+
+    getSubscription(shopId: string): Promise<SubscriptionView | null> {
+      // system: operators manage any shop's subscription; every query names the shop.
+      return withSystem(db, async (tx) => {
+        const current = await repo.current(tx, shopId);
+        return current ? toSubscriptionView(tx, current.sub) : null;
+      });
+    },
+
+    start(shopId: string, body: StartSubscriptionBody, actor: string): Promise<SubscriptionView> {
+      // system: operators manage any shop's subscription; every query names the shop.
+      return withSystem(db, async (tx) => {
+        const sub = await startSubscription(tx, {
+          shopId,
+          planCode: body.plan_code,
+          status: body.status,
+          override: body.mall_fee_bps_override,
+          actor,
+          now: new Date(),
+        });
+        return toSubscriptionView(tx, sub);
+      });
+    },
+
+    change(shopId: string, body: ChangeSubscriptionBody): Promise<SubscriptionView> {
+      // system: operators manage any shop's subscription; every query names the shop.
+      return withSystem(db, async (tx) => {
+        const sub = await changeSubscription(tx, {
+          shopId,
+          status: body.status,
+          override: body.mall_fee_bps_override,
+          now: new Date(),
+        });
+        return toSubscriptionView(tx, sub);
+      });
+    },
+  };
+}
+
+export type PlatformPlansService = ReturnType<typeof createPlatformPlansService>;
 
 export function createPlansService(db: Db, opts: { singleShopId?: string }) {
   return {

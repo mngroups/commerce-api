@@ -88,7 +88,16 @@ export async function seedDemo(db: Db): Promise<{ created: string[] }> {
   const shopsService = createShopsService(db, createShopsRepository(), {});
   const [shop] = await db.select().from(shops).where(eq(shops.id, DEMO_SHOP_ID));
   if (!shop) {
-    await shopsService.create({ id: DEMO_SHOP_ID, slug: "contoh", name: "Toko Contoh" });
+    await shopsService.create(
+      {
+        id: DEMO_SHOP_ID,
+        slug: "contoh",
+        name: "Toko Contoh",
+        timezone: "Asia/Makassar",
+        plan_code: "tumbuh",
+      },
+      "seed:demo"
+    );
     await shopsService.updateSettings(caller, {
       bank_transfer: { bank: "BCA", account_number: "1234567890", account_name: "Toko Contoh" },
       flat_shipping_cost: 15000,

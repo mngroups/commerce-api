@@ -23,3 +23,44 @@ export const shopPlanSchema = z.object({
 });
 
 export type ShopPlan = z.infer<typeof shopPlanSchema>;
+
+export const planViewSchema = z.object({
+  code: z.enum(PLAN_CODES),
+  name: z.string(),
+  monthly_price: z.number(),
+  setup_price: z.number(),
+  mall_fee_bps: z.number(),
+  limits: planLimitsSchema,
+  active: z.boolean(),
+});
+export const planListSchema = z.object({ items: z.array(planViewSchema) });
+
+export const subscriptionViewSchema = z.object({
+  id: z.string(),
+  plan_code: z.enum(PLAN_CODES),
+  status: z.enum(SUBSCRIPTION_STATUSES),
+  current_period_start: z.string(),
+  current_period_end: z.string(),
+  activated_at: z.string().nullable(),
+  mall_fee_bps_override: z.number().nullable(),
+  effective_mall_fee_bps: z.number(),
+  created_by: z.string(),
+  created_at: z.string(),
+});
+
+const bps = z.number().int().min(0).max(10_000);
+export const startSubscriptionBodySchema = z.object({
+  plan_code: z.enum(PLAN_CODES),
+  status: z.enum(["trial", "active"]),
+  mall_fee_bps_override: bps.nullable(),
+});
+export const changeSubscriptionBodySchema = z.object({
+  status: z.enum(["active", "cancelled"]).optional(),
+  mall_fee_bps_override: bps.nullable().optional(),
+});
+export const shopIdParamsSchema = z.object({ id: z.uuid() });
+
+export type PlanView = z.infer<typeof planViewSchema>;
+export type SubscriptionView = z.infer<typeof subscriptionViewSchema>;
+export type StartSubscriptionBody = z.infer<typeof startSubscriptionBodySchema>;
+export type ChangeSubscriptionBody = z.infer<typeof changeSubscriptionBodySchema>;

@@ -37,7 +37,7 @@ import { createPaymentService } from "./features/payments/ensure.js";
 import { paymentAccountRoutes } from "./features/payments/seller-routes.js";
 import { createPaymentAccountService } from "./features/payments/seller-service.js";
 import { planRoutes } from "./features/plans/routes.js";
-import { createPlansService } from "./features/plans/service.js";
+import { createPlansService, createPlatformPlansService } from "./features/plans/service.js";
 import { sellerOrderRoutes } from "./features/seller-orders/routes.js";
 import { createSellerOrdersService } from "./features/seller-orders/service.js";
 import { createShopsRepository } from "./features/shops/repository.js";
@@ -179,6 +179,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   await app.register(planRoutes, {
     service: createPlansService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
+    platform: createPlatformPlansService(opts.db),
   });
   await app.register(catalogRoutes, {
     service: createCatalogService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
