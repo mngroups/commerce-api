@@ -58,6 +58,32 @@ export const billingRepository = {
     return row ?? null;
   },
 
+  /** Does the shop have an issued invoice whose due date is before `cutoff`? */
+  async hasOverdue(tx: Db, shopId: string, cutoff: Date): Promise<boolean> {
+    const [row] = await tx
+      .select({ id: platformInvoices.id })
+      .from(platformInvoices)
+      .where(
+        and(
+          eq(platformInvoices.shopId, shopId),
+          eq(platformInvoices.status, "issued"),
+          lt(platformInvoices.dueAt, cutoff)
+        )
+      )
+      .limit(1);
+    return Boolean(row);
+  },
+
+  /** The shop's past_due subscription back to active; returns how many changed. */
+  async liftPastDue(tx: Db, shopId: string): Promise<number> {
+    const rows = await tx
+      .update(shopSubscriptions)
+      .set({ status: "active" })
+      .where(and(eq(shopSubscriptions.shopId, shopId), eq(shopSubscriptions.status, "past_due")))
+      .returning({ id: shopSubscriptions.id });
+    return rows.length;
+  },
+
   async byId(tx: Db, id: string, opts: { lock?: boolean } = {}) {
     const q = tx.select().from(platformInvoices).where(eq(platformInvoices.id, id));
     const [row] = opts.lock ? await q.for("update") : await q;
