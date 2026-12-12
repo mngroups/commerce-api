@@ -4,6 +4,9 @@ import {
   localDayKey,
   localDayStart,
   localMonthStart,
+  periodOf,
+  periodRange,
+  previousPeriod,
 } from "../local-time.js";
 
 describe("WITA calendar", () => {
@@ -31,5 +34,25 @@ describe("shop time zones", () => {
     expect(addLocalMonths(new Date("2026-12-11T03:00:00Z"), 1, "Asia/Jayapura").toISOString()).toBe(
       "2027-01-11T03:00:00.000Z"
     );
+  });
+});
+
+describe("billing periods", () => {
+  it("names the month in the shop's zone", () => {
+    expect(periodOf(new Date("2026-12-31T17:30:00Z"), "Asia/Jakarta")).toBe("2027-01");
+    expect(periodOf(new Date("2026-12-31T16:30:00Z"), "Asia/Jakarta")).toBe("2026-12");
+    expect(periodOf(new Date("2026-12-31T16:30:00Z"), "Asia/Makassar")).toBe("2027-01");
+  });
+
+  it("gives the previous month, across a year", () => {
+    expect(previousPeriod(new Date("2027-01-01T00:00:00Z"), "Asia/Jakarta")).toBe("2026-12");
+    expect(previousPeriod(new Date("2026-12-15T00:00:00Z"), "Asia/Jayapura")).toBe("2026-11");
+  });
+
+  it("spans a period as a half-open UTC range", () => {
+    expect(periodRange("2026-12", "Asia/Jakarta")).toEqual({
+      start: new Date("2026-11-30T17:00:00Z"),
+      end: new Date("2026-12-31T17:00:00Z"),
+    });
   });
 });

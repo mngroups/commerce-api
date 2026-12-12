@@ -1,0 +1,76 @@
+import { sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+import { createdAt, inList, money, shopId, updatedAt } from "./columns.js";
+
+export const INVOICE_STATUSES = ["draft", "issued", "paid", "void"] as const;
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+export const INVOICE_LINE_KINDS = ["subscription", "setup", "mall_fee", "adjustment"] as const;
+export type InvoiceLineKind = (typeof INVOICE_LINE_KINDS)[number];
+
+/**
+ * MN's monthly bill to a shop: subscription + mall fees for one period (`YYYY-MM` in the
+ * shop's own zone). Shop-scoped with RLS so sellers read their own; jobs use withSystem.
+ */
+export const platformInvoices = pgTable(
+  "platform_invoices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: shopId(),
+    period: varchar("period", { length: 7 }).notNull(),
+    number: varchar("number", { length: 20 }).notNull().unique(),
+    status: text("status", { enum: INVOICE_STATUSES }).notNull().default("draft"),
+    total: money("total").notNull(),
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    issuedAt: timestamp("issued_at", { withTimezone: true }),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    /** MN's Xendit invoice id and hosted page, once created. */
+    paymentRef: varchar("payment_ref", { length: 120 }),
+    paymentUrl: text("payment_url"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("platform_invoices_shop_period").on(t.shopId, t.period),
+    check("platform_invoices_status_check", sql.raw(`status in (${inList(INVOICE_STATUSES)})`)),
+    check("platform_invoices_period_check", sql`${t.period} ~ '^[0-9]{4}-[0-9]{2}$'`),
+    index("platform_invoices_status_due_idx").on(t.status, t.dueAt),
+  ]
+);
+
+/** `amount` is the signed unit amount; a line's value is `amount × quantity`. */
+export const platformInvoiceLines = pgTable(
+  "platform_invoice_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => platformInvoices.id, { onDelete: "cascade" }),
+    shopId: shopId(),
+    kind: text("kind", { enum: INVOICE_LINE_KINDS }).notNull(),
+    description: varchar("description", { length: 200 }).notNull(),
+    quantity: integer("quantity").notNull().default(1),
+    amount: money("amount").notNull(),
+    /** "system" for lines the billing job writes; an operator's name for adjustments. */
+    createdBy: text("created_by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("platform_invoice_lines_kind_check", sql.raw(`kind in (${inList(INVOICE_LINE_KINDS)})`)),
+    check("platform_invoice_lines_qty_check", sql`${t.quantity} > 0`),
+    index("platform_invoice_lines_invoice_idx").on(t.invoiceId),
+  ]
+);
+
+export type PlatformInvoiceRow = typeof platformInvoices.$inferSelect;
+export type PlatformInvoiceLineRow = typeof platformInvoiceLines.$inferSelect;

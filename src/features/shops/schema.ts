@@ -5,10 +5,21 @@ import { SHOP_TIMEZONES } from "../../lib/local-time.js";
 
 export const SLUG_RE = /^[a-z0-9](?:-?[a-z0-9])*$/;
 
+/** Subdomains of the Omza host that are never a shop. */
+export const RESERVED_SLUGS = ["www", "demo", "admin", "api", "mall", "app", "static"] as const;
+
 export const createShopBodySchema = z.object({
   /** The monexa-auth org id: the shop and the org are one tenant. */
   id: z.uuid(),
-  slug: z.string().trim().min(2).max(60).regex(SLUG_RE),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(60)
+    .regex(SLUG_RE)
+    .refine((s) => !(RESERVED_SLUGS as readonly string[]).includes(s), {
+      message: "Nama toko ini dicadangkan",
+    }),
   name: z.string().trim().min(1).max(120),
   domain: z.string().trim().toLowerCase().max(255).optional(),
   /** The shop's calendar; timestamps are stored in UTC. */

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, integer, jsonb, pgTable, text, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, check, integer, jsonb, pgTable, text, uuid, varchar } from "drizzle-orm/pg-core";
 import { SHOP_TIMEZONES } from "../../lib/local-time.js";
 import { createdAt, inList, money, updatedAt } from "./columns.js";
 
@@ -17,6 +17,8 @@ export const shops = pgTable(
     name: varchar("name", { length: 120 }).notNull(),
     domain: varchar("domain", { length: 255 }).unique(),
     status: text("status", { enum: SHOP_STATUSES }).notNull().default("active"),
+    /** The showcase shop: takes no orders, never in the mall. Set by the seed, not by sellers. */
+    isDemo: boolean("is_demo").notNull().default(false),
     orderExpiryHours: integer("order_expiry_hours").notNull().default(24),
     bankTransfer: jsonb("bank_transfer").$type<BankTransfer>(),
     flatShippingCost: money("flat_shipping_cost").notNull().default(0),
@@ -24,6 +26,8 @@ export const shops = pgTable(
     storefrontRevalidateSecret: text("storefront_revalidate_secret"),
     /** Retired: read only by the plans backfill; dropped after rollout. */
     platformFeeBps: integer("platform_fee_bps").notNull().default(0),
+    /** Where MN sends this shop's monthly invoice (staff emails live in monexa-auth). */
+    billingEmail: varchar("billing_email", { length: 254 }),
     /** The shop's calendar (trial end, billing month). Timestamps are stored in UTC. */
     timezone: varchar("timezone", { length: 40, enum: SHOP_TIMEZONES })
       .notNull()
