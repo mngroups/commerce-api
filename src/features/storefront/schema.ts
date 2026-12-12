@@ -11,3 +11,6 @@ export const storefrontSellerViewSchema = z.object({
   is_demo: z.boolean(),
 });
 export type StorefrontSellerView = z.infer<typeof storefrontSellerViewSchema>;
+
+export const previewTokenSchema = z.object({ token: z.string(), expires_at: z.string() });
+export type PreviewToken = z.infer<typeof previewTokenSchema>;

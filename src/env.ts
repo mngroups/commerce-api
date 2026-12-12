@@ -77,6 +77,8 @@ export const envSchema = z
     BUYER_SESSION_DAYS: int(30),
     // Public base for product media keys (CDN or bucket URL); unset → the bare key.
     MEDIA_BASE_URL: z.url().optional(),
+    /** Signs storefront draft-preview tokens; unset turns preview off. */
+    STOREFRONT_PREVIEW_SECRET: z.string().min(32).optional(),
 
     // The mall frontend's server credential for /store/v1/mall/*: 1–2 comma-separated
     // secrets (two while rotating), each ≥ 32 chars. Unset → no mall routes.

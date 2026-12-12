@@ -1,8 +1,10 @@
 import {
+  configMediaKeys,
   defaultStorefrontConfig,
   STOREFRONT_PRESETS,
   type StorefrontConfig,
   type StorefrontPreset,
+  type StorefrontView,
   sectionCategoryIds,
   sectionProductIds,
 } from "@mono/commerce";
@@ -11,11 +13,13 @@ import { eq } from "drizzle-orm";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import { type PlanLimits, shops } from "../../db/schema/index.js";
-import { withShop } from "../../db/with-shop.js";
+import { withShop, withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
+import { signPreviewToken, verifyPreviewToken } from "../../lib/preview-token.js";
+import { activeAccount } from "../payments/accounts.js";
 import { entitlementOf, upgradeName } from "../plans/service.js";
 import { storefrontRepository as repo } from "./repository.js";
-import type { StorefrontSellerView } from "./schema.js";
+import type { PreviewToken, StorefrontSellerView } from "./schema.js";
 
 export const MESSAGES_STOREFRONT = {
   presetLocked: (plan?: string) =>
@@ -23,6 +27,7 @@ export const MESSAGES_STOREFRONT = {
   badReference: "Produk atau kategori yang dipilih tidak ditemukan di toko ini",
   nothingToPublish: "Belum ada draf untuk diterbitkan",
   shopNotFound: "Toko tidak ditemukan",
+  previewOff: "Pratinjau belum dikonfigurasi",
 } as const;
 
 /** `null` limits (no subscription) or `themes: null` unlock every preset; else the first N. */
@@ -31,8 +36,18 @@ export function allowedPresets(limits: PlanLimits | null): readonly StorefrontPr
   return STOREFRONT_PRESETS.slice(0, limits.themes);
 }
 
-export function createStorefrontService(db: Db, opts: { singleShopId?: string }) {
+export type StorefrontOptions = {
+  singleShopId?: string;
+  previewSecret?: string;
+  /** `.omza.mngroup.id`: a shop without its own domain lives at `<slug><suffix>`. */
+  hostSuffix?: string;
+  mediaBaseUrl?: string;
+};
+
+export function createStorefrontService(db: Db, opts: StorefrontOptions) {
   const singleShop = Boolean(opts.singleShopId);
+  const base = opts.mediaBaseUrl?.replace(/\/+$/, "");
+  const mediaUrl = (key: string) => (base ? `${base}/${key}` : key);
 
   /** `shops` is the tenant table (no RLS); read inside the caller's transaction. */
   async function shopOf(tx: Db, shopId: string) {
@@ -82,6 +97,52 @@ export function createStorefrontService(db: Db, opts: { singleShopId?: string })
   }
 
   return {
+    previewToken(caller: ShopCaller, now = new Date()): PreviewToken {
+      if (!opts.previewSecret) throw new AppError(503, MESSAGES_STOREFRONT.previewOff);
+      const ttl = 900;
+      return {
+        token: signPreviewToken(opts.previewSecret, caller.shopId, now, ttl),
+        expires_at: new Date(now.getTime() + ttl * 1000).toISOString(),
+      };
+    },
+
+    /**
+     * What a storefront renders for an already-resolved shop: the published config (or the
+     * default), or the draft when `previewToken` verifies for this very shop.
+     */
+    storeView(shopId: string, previewToken?: string, now = new Date()): Promise<StorefrontView> {
+      const preview = Boolean(
+        previewToken &&
+          opts.previewSecret &&
+          verifyPreviewToken(opts.previewSecret, previewToken, now)?.shopId === shopId
+      );
+      // system: a public Store API read for a shop resolved from its host.
+      return withSystem(db, async (tx) => {
+        const [shop] = await tx.select().from(shops).where(eq(shops.id, shopId));
+        if (!shop) throw new AppError(404, MESSAGES_STOREFRONT.shopNotFound);
+        const row = await repo.find(tx, shopId);
+        const config =
+          (preview ? row?.draft : row?.published) ?? defaultStorefrontConfig(shop.name);
+        const gateway = await activeAccount(tx, shopId);
+        return {
+          shop: {
+            id: shop.id,
+            name: shop.name,
+            slug: shop.slug,
+            canonical_host: shop.domain ?? `${shop.slug}${opts.hostSuffix ?? ""}`,
+            is_demo: shop.isDemo,
+          },
+          config,
+          media: Object.fromEntries(configMediaKeys(config).map((k) => [k, mediaUrl(k)])),
+          payment_methods: [
+            ...(shop.bankTransfer ? ["manual_transfer"] : []),
+            ...(gateway ? [gateway.provider] : []),
+          ],
+          preview,
+        };
+      });
+    },
+
     get(caller: ShopCaller): Promise<StorefrontSellerView> {
       return withShop(db, caller.shopId, (tx) => view(tx, caller.shopId));
     },

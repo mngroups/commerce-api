@@ -183,9 +183,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     service: createPlansService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
     platform: createPlatformPlansService(opts.db),
   });
-  await app.register(storefrontRoutes, {
-    service: createStorefrontService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
+  const storefront = createStorefrontService(opts.db, {
+    singleShopId: env.SINGLE_SHOP_ID,
+    previewSecret: env.STOREFRONT_PREVIEW_SECRET,
+    hostSuffix: env.PLATFORM_HOST_SUFFIX,
+    mediaBaseUrl: env.MEDIA_BASE_URL,
   });
+  await app.register(storefrontRoutes, { service: storefront });
   await app.register(catalogRoutes, {
     service: createCatalogService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
   });
@@ -220,6 +224,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     gateways,
     box,
     payments,
+    storefront,
   });
 
   await app.register(cronRoutes, {

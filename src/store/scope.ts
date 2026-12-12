@@ -13,6 +13,8 @@ import type { PaymentService } from "../features/payments/ensure.js";
 import { paymentRoutes } from "../features/payments/routes.js";
 import { storeCatalogRoutes } from "../features/store-catalog/routes.js";
 import { createStoreCatalogService } from "../features/store-catalog/service.js";
+import type { StorefrontService } from "../features/storefront/service.js";
+import { storeStorefrontRoutes } from "../features/storefront/store-routes.js";
 import { storeVoucherRoutes } from "../features/vouchers/routes.js";
 import type { VouchersService } from "../features/vouchers/service.js";
 import type { SecretBox } from "../lib/secret-box.js";
@@ -32,7 +34,8 @@ export const storeScope: FastifyPluginAsync<{
   gateways: GatewayRegistry;
   box: SecretBox | null;
   payments: PaymentService;
-}> = async (app, { db, env, vouchers, gateways, box, payments }) => {
+  storefront: StorefrontService;
+}> = async (app, { db, env, vouchers, gateways, box, payments, storefront }) => {
   app.decorateRequest("buyer", null);
   app.addHook("onRoute", (route) => {
     route.config = { ...route.config, public: true };
@@ -55,6 +58,7 @@ export const storeScope: FastifyPluginAsync<{
     service: createStoreCatalogService(db, { mediaBaseUrl: env.MEDIA_BASE_URL }),
     shopOf,
   });
+  await app.register(storeStorefrontRoutes, { service: storefront, shopOf: (r) => shopOf(r) });
   const carts = createCartService(db);
   await app.register(cartRoutes, { service: carts, auth });
   const checkout = createCheckoutService(db, {

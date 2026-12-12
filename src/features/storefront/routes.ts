@@ -4,7 +4,7 @@ import { envelopeSchema } from "@mono/server-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { actorNameOf, shopCallerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
-import { storefrontSellerViewSchema } from "./schema.js";
+import { previewTokenSchema, storefrontSellerViewSchema } from "./schema.js";
 import type { StorefrontService } from "./service.js";
 
 /** Seller routes for the shop's storefront look: read, save the draft, publish. */
@@ -45,6 +45,14 @@ export const storefrontRoutes: FastifyPluginAsyncZod<{ service: StorefrontServic
         actorNameOf(request.user as AuthUser)
       );
       reply.ok(view, { message: "Tampilan toko diterbitkan" });
+    }
+  );
+
+  app.post(
+    "/v1/storefront/preview-token",
+    { ...settings, schema: { response: { 200: envelopeSchema(previewTokenSchema) } } },
+    async (request, reply) => {
+      reply.ok(service.previewToken(shopCallerOf(request.user)));
     }
   );
 };
