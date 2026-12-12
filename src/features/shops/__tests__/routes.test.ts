@@ -39,6 +39,14 @@ describe("platform shops", () => {
     expect((await createShop(SHOP_A, "Toko Saya")).statusCode).toBe(422);
   });
 
+  it("refuses reserved slugs", async () => {
+    for (const slug of ["www", "demo", "admin", "api", "mall"]) {
+      const res = await createShop(SHOP_A, slug);
+      expect(res.statusCode).toBe(422);
+      expect(JSON.stringify(res.json())).toContain("Nama toko ini dicadangkan");
+    }
+  });
+
   it("is closed to sellers", async () => {
     const res = await h().app.inject({
       method: "POST",

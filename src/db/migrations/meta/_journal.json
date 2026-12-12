@@ -57,6 +57,20 @@
       "when": 1797043735848,
       "tag": "0007_mysterious_dust",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797045332449,
+      "tag": "0008_numerous_slyde",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797045335645,
+      "tag": "0009_storefront_rls",
+      "breakpoints": true
     }
   ]
 }
