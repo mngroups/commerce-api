@@ -23,6 +23,12 @@ export const storeCatalogRoutes: FastifyPluginAsyncZod<{
           page_size: z.coerce.number().int().min(1).max(60).default(24),
           search: z.string().trim().min(1).max(100).optional(),
           category: z.string().min(1).max(60).optional(),
+          /** Picked products (homepage sections): 1–24 comma-separated ids; other filters are ignored. */
+          ids: z
+            .string()
+            .transform((v) => v.split(","))
+            .pipe(z.array(z.uuid()).min(1).max(24))
+            .optional(),
         }),
         response: { 200: envelopeSchema(storeProductListSchema) },
       },

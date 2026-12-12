@@ -13,6 +13,25 @@ beforeEach(async () => {
 });
 
 describe("store catalog", () => {
+  it("returns picked products by id, in the order asked, only the shop's active ones", async () => {
+    const a = await seedProduct(h().db, SHOP_A, { slug: "a", sku: "a" });
+    const b = await seedProduct(h().db, SHOP_A, { slug: "b", sku: "b" });
+    const draft = await seedProduct(h().db, SHOP_A, { slug: "d", sku: "d" });
+    await h().db.update(products).set({ status: "draft" }).where(eq(products.id, draft.product.id));
+    const other = await seedProduct(h().db, SHOP_B, { slug: "x", sku: "x" });
+    const ids = [b.product.id, other.product.id, draft.product.id, a.product.id].join(",");
+    const res = await get(`/store/v1/products?shop=toko-a&ids=${ids}&search=zzz`);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.items.map((p: { slug: string }) => p.slug)).toEqual(["b", "a"]);
+    expect(res.json().data.total).toBe(2);
+  });
+
+  it("refuses more than 24 ids or a malformed one", async () => {
+    const many = Array.from({ length: 25 }, () => crypto.randomUUID()).join(",");
+    expect((await get(`/store/v1/products?shop=toko-a&ids=${many}`)).statusCode).toBe(422);
+    expect((await get("/store/v1/products?shop=toko-a&ids=nope")).statusCode).toBe(422);
+  });
+
   it("lists only active products with active variants, per shop", async () => {
     const { product } = await seedProduct(h().db, SHOP_A, { onHand: 10 });
     await h().db.insert(variants).values({

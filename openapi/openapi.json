@@ -15619,6 +15619,14 @@
             "in": "query",
             "name": "category",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "ids",
+            "required": false
           }
         ],
         "responses": {
