@@ -177,7 +177,9 @@ describe("buildApp", () => {
       customerExport: "shop.customer:export",
       voucherManage: "shop.voucher:manage",
       settingsManage: "shop.settings:manage",
+      billingView: "shop.billing:view",
       platformShopManage: "platform.shop:manage",
+      platformBillingManage: "platform.billing:manage",
     });
   });
 });

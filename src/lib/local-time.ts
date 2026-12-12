@@ -72,3 +72,27 @@ export function addLocalMonths(at: Date, months: number, tz: ShopTimezone): Date
   );
   return new Date(target - offset);
 }
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** The billing period (`YYYY-MM`) containing `at`, in the shop's zone. */
+export function periodOf(at: Date, tz: ShopTimezone): string {
+  const local = new Date(at.getTime() + TZ_OFFSET_HOURS[tz] * 60 * 60 * 1000);
+  return `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}`;
+}
+
+/** The period before the one containing `at`: what the 1st-of-month run bills. */
+export function previousPeriod(at: Date, tz: ShopTimezone): string {
+  const [y, m] = periodOf(at, tz).split("-").map(Number) as [number, number];
+  return m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`;
+}
+
+/** A period as a half-open UTC range `[start, end)`. */
+export function periodRange(period: string, tz: ShopTimezone): { start: Date; end: Date } {
+  const [y, m] = period.split("-").map(Number) as [number, number];
+  const offset = TZ_OFFSET_HOURS[tz] * 60 * 60 * 1000;
+  return {
+    start: new Date(Date.UTC(y, m - 1, 1) - offset),
+    end: new Date(Date.UTC(y, m, 1) - offset),
+  };
+}

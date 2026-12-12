@@ -1,0 +1,207 @@
+import { AppError } from "@mono/server-kit";
+import { eq } from "drizzle-orm";
+import { seedShop } from "../../../__tests__/fixtures.js";
+import { setupApp } from "../../../__tests__/harness.js";
+import { SHOP_A } from "../../../__tests__/helpers.js";
+import { outbox, platformInvoiceLines, platformInvoices, shops } from "../../../db/schema/index.js";
+import type { GatewayPayment, PaymentGateway } from "../../../ports/payment.js";
+
+const PLATFORM = {
+  PLATFORM_XENDIT_SECRET_KEY: "xnd_platform",
+  PLATFORM_XENDIT_CALLBACK_TOKEN: "platform-cb-token",
+};
+
+/** In-memory Xendit for MN's own account. */
+function fakeXendit() {
+  const invoices = new Map<string, GatewayPayment>();
+  const state = {
+    creates: [] as { id: string; amount: number; description?: string; email: string }[],
+    finds: 0,
+    lose: false,
+    expired: [] as string[],
+    /** Runs while the gateway call is in flight (another operator acting meanwhile). */
+    during: null as null | ((payableId: string) => Promise<void>),
+  };
+  const gateway: PaymentGateway = {
+    method: "xendit",
+    async createPayment({ payable, amount, credentials, description, buyer }) {
+      expect(credentials?.secretKey).toBe("xnd_platform");
+      expect(payable.kind).toBe("platform_invoice");
+      state.creates.push({ id: payable.id, amount, description, email: buyer.email });
+      const inv = {
+        externalRef: `inv_${state.creates.length}`,
+        redirectUrl: `https://pay.test/inv_${state.creates.length}`,
+        status: "pending" as const,
+      };
+      invoices.set(payable.id, inv);
+      await state.during?.(payable.id);
+      if (state.lose) throw new AppError(502, "Gagal menghubungi Xendit, coba lagi");
+      return inv;
+    },
+    async findPayment(_c, payable) {
+      state.finds += 1;
+      return invoices.get(payable.id) ?? null;
+    },
+    async expirePayment(_c, ref) {
+      state.expired.push(ref);
+    },
+  };
+  return { gateway, state };
+}
+
+const x = fakeXendit();
+const h = setupApp(PLATFORM, { gateways: { xendit: x.gateway } });
+const OPERATOR = ["platform:all"];
+
+beforeEach(async () => {
+  x.state.creates = [];
+  x.state.finds = 0;
+  x.state.lose = false;
+  x.state.expired = [];
+  x.state.during = null;
+  await seedShop(h().db, SHOP_A);
+  await h().db.update(shops).set({ billingEmail: "pemilik@toko-a.id" }).where(eq(shops.id, SHOP_A));
+});
+
+async function draft(total = 549_000) {
+  const [inv] = await h()
+    .db.insert(platformInvoices)
+    .values({ shopId: SHOP_A, period: "2026-12", number: "OMZ/2612/0001", total })
+    .returning();
+  await h().db.insert(platformInvoiceLines).values({
+    invoiceId: inv!.id,
+    shopId: SHOP_A,
+    kind: "subscription",
+    description: "Langganan",
+    amount: total,
+    createdBy: "system",
+  });
+  return inv!;
+}
+const post = async (url: string, app = h) =>
+  app().app.inject({ method: "POST", url, headers: await app().as(OPERATOR) });
+
+describe("issuing an invoice", () => {
+  it("issues a positive draft on MN's account, due in 14 days, and mails the link", async () => {
+    const inv = await draft();
+    const before = Date.now();
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(res.statusCode).toBe(200);
+    const data = res.json().data;
+    expect(data).toMatchObject({ status: "issued", payment_url: "https://pay.test/inv_1" });
+    const due = new Date(data.due_at).getTime() - new Date(data.issued_at).getTime();
+    expect(due).toBe(14 * 24 * 3600_000);
+    expect(new Date(data.issued_at).getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(x.state.creates).toEqual([
+      {
+        id: inv.id,
+        amount: 549_000,
+        description: "Tagihan Omza OMZ/2612/0001 — Toko toko-a",
+        email: "pemilik@toko-a.id",
+      },
+    ]);
+    const mails = await h().db.select().from(outbox).where(eq(outbox.topic, "notification.send"));
+    expect(mails).toHaveLength(1);
+    expect(mails[0]?.payload).toMatchObject({
+      to: "pemilik@toko-a.id",
+      subject: "Tagihan Omza OMZ/2612/0001",
+    });
+    expect(String(mails[0]?.payload.text)).toContain("https://pay.test/inv_1");
+  });
+
+  it("refuses a zero or negative total", async () => {
+    const inv = await draft(0);
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("Total tagihan harus lebih dari nol");
+  });
+
+  it("retries a lost Xendit response without creating a second payment", async () => {
+    const inv = await draft();
+    x.state.lose = true;
+    const first = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(first.statusCode).toBe(200);
+    expect(first.json().data).toMatchObject({ status: "issued", payment_url: null });
+    x.state.lose = false;
+    const again = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(again.json().data.payment_url).toBe("https://pay.test/inv_1");
+    expect(x.state.creates).toHaveLength(1);
+    expect(x.state.finds).toBe(2);
+  });
+
+  it("voids an issued invoice and expires its payment; a paid one cannot be voided", async () => {
+    const inv = await draft();
+    await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/void`);
+    expect(res.json().data.status).toBe("void");
+    expect(x.state.expired).toEqual(["inv_1"]);
+    await h().db.update(platformInvoices).set({ status: "paid" });
+    expect((await post(`/v1/platform/billing/invoices/${inv.id}/void`)).statusCode).toBe(422);
+  });
+});
+
+describe("issuing races", () => {
+  const mails = () => h().db.select().from(outbox).where(eq(outbox.topic, "notification.send"));
+
+  it("a void during the gateway call expires the new link and mails nothing", async () => {
+    const inv = await draft();
+    x.state.during = async (id) => {
+      await h()
+        .db.update(platformInvoices)
+        .set({ status: "void" })
+        .where(eq(platformInvoices.id, id));
+    };
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(res.json().data).toMatchObject({ status: "void", payment_url: null });
+    expect(x.state.expired).toEqual(["inv_1"]);
+    expect(await mails()).toHaveLength(0);
+  });
+
+  it("a concurrent issue that stored its link first wins; ours is expired, no second mail", async () => {
+    const inv = await draft();
+    x.state.during = async (id) => {
+      await h()
+        .db.update(platformInvoices)
+        .set({ paymentRef: "inv_winner", paymentUrl: "https://pay.test/winner" })
+        .where(eq(platformInvoices.id, id));
+    };
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(res.json().data.payment_url).toBe("https://pay.test/winner");
+    expect(x.state.expired).toEqual(["inv_1"]);
+    expect(await mails()).toHaveLength(0);
+  });
+
+  it("re-issuing after the link expired creates a fresh link and mails it", async () => {
+    const inv = await draft();
+    await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    await h()
+      .db.update(platformInvoices)
+      .set({ paymentExpiresAt: new Date(Date.now() - 1000) })
+      .where(eq(platformInvoices.id, inv.id));
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(res.json().data.payment_url).toBe("https://pay.test/inv_2");
+    expect(x.state.creates).toHaveLength(2);
+    expect(await mails()).toHaveLength(2);
+    const [row] = await h()
+      .db.select()
+      .from(platformInvoices)
+      .where(eq(platformInvoices.id, inv.id));
+    expect(row!.paymentExpiresAt!.getTime()).toBeGreaterThan(Date.now());
+  });
+});
+
+describe("without MN's Xendit keys", () => {
+  const bare = setupApp({}, { gateways: { xendit: x.gateway } });
+  it("answers 503 and leaves the draft as it is", async () => {
+    await seedShop(bare().db, SHOP_A);
+    const [inv] = await bare()
+      .db.insert(platformInvoices)
+      .values({ shopId: SHOP_A, period: "2026-12", number: "OMZ/2612/0001", total: 1000 })
+      .returning();
+    const res = await post(`/v1/platform/billing/invoices/${inv!.id}/issue`, bare);
+    expect(res.statusCode).toBe(503);
+    expect(res.json().message).toBe("Pembayaran MN belum dikonfigurasi");
+    const [after] = await bare().db.select().from(platformInvoices);
+    expect(after?.status).toBe("draft");
+  });
+});

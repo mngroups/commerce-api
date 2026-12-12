@@ -1,6 +1,11 @@
 import type { ShopRow } from "../db/schema/index.js";
 
-export type Payable = { kind: "order" | "checkout"; id: string; number: string };
+/** What is paid: a shop's order (its account) or MN's invoice to a shop (MN's account). */
+export type Payable = {
+  kind: "order" | "checkout" | "platform_invoice";
+  id: string;
+  number: string;
+};
 
 /** A shop's own gateway keys, opened from `shop_payment_accounts`. Never logged. */
 export type GatewayCredentials = { secretKey: string; callbackToken: string };
@@ -36,6 +41,8 @@ export interface PaymentGateway {
     amount: number;
     buyer: { email: string };
     expiresAt: Date;
+    /** Shown on the hosted page; defaults to the shop's order wording. */
+    description?: string;
   }): Promise<GatewayPayment>;
   /** A payment already created for this payable (dedupes after a lost response). */
   findPayment?(credentials: GatewayCredentials, payable: Payable): Promise<GatewayPayment | null>;

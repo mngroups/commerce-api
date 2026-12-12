@@ -1,0 +1,162 @@
+import { AppError } from "@mono/server-kit";
+import type { ShopCaller } from "../../auth-context.js";
+import type { Db } from "../../db/client.js";
+import type { PlatformInvoiceLineRow, PlatformInvoiceRow } from "../../db/schema/index.js";
+import { withShop, withSystem } from "../../db/with-shop.js";
+import { type BuildResult, buildDrafts, MESSAGES_BILLING } from "./build.js";
+import { type IssueDeps, issueInvoice, voidInvoice } from "./issue.js";
+import { attentionOf } from "./overdue.js";
+import { billingRepository as repo } from "./repository.js";
+import type { AdjustmentBody, Attention, InvoiceView, PlatformInvoiceQuery } from "./schema.js";
+
+/** What a seller sees: a draft is not a bill yet. */
+const SELLER_STATUSES = ["issued", "paid", "void"] as const;
+
+export function toInvoiceView(
+  inv: PlatformInvoiceRow,
+  shopName: string,
+  lines: PlatformInvoiceLineRow[]
+): InvoiceView {
+  return {
+    id: inv.id,
+    shop_id: inv.shopId,
+    shop_name: shopName,
+    period: inv.period,
+    number: inv.number,
+    status: inv.status,
+    total: inv.total,
+    due_at: inv.dueAt?.toISOString() ?? null,
+    issued_at: inv.issuedAt?.toISOString() ?? null,
+    paid_at: inv.paidAt?.toISOString() ?? null,
+    payment_url: inv.paymentUrl,
+    lines: lines
+      .filter((l) => l.invoiceId === inv.id)
+      .map((l) => ({
+        id: l.id,
+        kind: l.kind,
+        description: l.description,
+        quantity: l.quantity,
+        amount: l.amount,
+        created_by: l.createdBy,
+      })),
+  };
+}
+
+async function viewsOf(tx: Db, rows: { invoice: PlatformInvoiceRow; shopName: string }[]) {
+  const lines = await repo.lines(
+    tx,
+    rows.map((r) => r.invoice.id)
+  );
+  return rows.map((r) => toInvoiceView(r.invoice, r.shopName, lines));
+}
+
+/** One invoice as a view (any status); throws 404 when missing. */
+export async function invoiceView(tx: Db, id: string): Promise<InvoiceView> {
+  const inv = await repo.byId(tx, id);
+  if (!inv) throw new AppError(404, MESSAGES_BILLING.notFound);
+  return toInvoiceView(inv, await repo.shopName(tx, inv.shopId), await repo.lines(tx, [inv.id]));
+}
+
+async function draftOrFail(tx: Db, id: string): Promise<PlatformInvoiceRow> {
+  const inv = await repo.byId(tx, id, { lock: true });
+  if (!inv) throw new AppError(404, MESSAGES_BILLING.notFound);
+  if (inv.status !== "draft") throw new AppError(422, MESSAGES_BILLING.notDraft);
+  return inv;
+}
+
+export function createBillingService(db: Db, deps: Partial<IssueDeps> = {}) {
+  const issueDeps: IssueDeps = { credentials: null, ...deps };
+  const viewById = (id: string) =>
+    // system: operators read any shop's invoice after acting on it.
+    withSystem(db, (tx) => invoiceView(tx, id));
+  return {
+    /** Operator: ended trials and overdue invoices, computed on read. */
+    attention(): Promise<Attention> {
+      return attentionOf(db, new Date());
+    },
+
+    /** Operator: draft → issued with a payment link on MN's account (idempotent retry). */
+    async issue(id: string): Promise<InvoiceView> {
+      return viewById(await issueInvoice(db, id, new Date(), issueDeps));
+    },
+
+    /** Operator: draft or issued → void; expires an outstanding payment link. */
+    async void(id: string): Promise<InvoiceView> {
+      return viewById(await voidInvoice(db, id, new Date(), issueDeps));
+    },
+
+    /** Seller: their own issued, paid and void invoices. */
+    sellerList(caller: ShopCaller, q: { page: number; page_size: number }) {
+      return withShop(db, caller.shopId, async (tx) => {
+        const { rows, total } = await repo.list(tx, {
+          shopId: caller.shopId,
+          statuses: SELLER_STATUSES,
+          offset: (q.page - 1) * q.page_size,
+          limit: q.page_size,
+        });
+        return { items: await viewsOf(tx, rows), total };
+      });
+    },
+
+    sellerGet(caller: ShopCaller, id: string): Promise<InvoiceView> {
+      return withShop(db, caller.shopId, async (tx) => {
+        const view = await invoiceView(tx, id).catch(() => null);
+        if (!view || view.status === "draft") throw new AppError(404, MESSAGES_BILLING.notFound);
+        return view;
+      });
+    },
+
+    platformList(q: PlatformInvoiceQuery) {
+      // system: operators see every shop's invoices.
+      return withSystem(db, async (tx) => {
+        const { rows, total } = await repo.list(tx, {
+          statuses: q.status ? [q.status] : undefined,
+          period: q.period,
+          offset: (q.page - 1) * q.page_size,
+          limit: q.page_size,
+        });
+        return { items: await viewsOf(tx, rows), total };
+      });
+    },
+
+    platformGet(id: string): Promise<InvoiceView> {
+      // system: operators see every shop's invoices.
+      return withSystem(db, (tx) => invoiceView(tx, id));
+    },
+
+    addAdjustment(id: string, body: AdjustmentBody, actor: string): Promise<InvoiceView> {
+      // system: operators adjust any shop's draft; the invoice names its shop.
+      return withSystem(db, async (tx) => {
+        const inv = await draftOrFail(tx, id);
+        await repo.insertLine(tx, {
+          invoiceId: inv.id,
+          shopId: inv.shopId,
+          kind: "adjustment",
+          description: body.description,
+          amount: body.amount,
+          createdBy: actor,
+        });
+        await repo.updateInvoice(tx, inv.id, { total: await repo.totalOf(tx, inv.id) });
+        return invoiceView(tx, inv.id);
+      });
+    },
+
+    removeAdjustment(id: string, lineId: string): Promise<InvoiceView> {
+      // system: operators adjust any shop's draft; the invoice names its shop.
+      return withSystem(db, async (tx) => {
+        const inv = await draftOrFail(tx, id);
+        if (!(await repo.deleteAdjustment(tx, inv.id, lineId))) {
+          throw new AppError(422, MESSAGES_BILLING.notAdjustment);
+        }
+        await repo.updateInvoice(tx, inv.id, { total: await repo.totalOf(tx, inv.id) });
+        return invoiceView(tx, inv.id);
+      });
+    },
+
+    runDrafts(now: Date): Promise<BuildResult> {
+      return buildDrafts(db, now, deps.log);
+    },
+  };
+}
+
+export type BillingService = ReturnType<typeof createBillingService>;

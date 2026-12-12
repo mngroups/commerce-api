@@ -25,6 +25,10 @@ import { createXendit } from "./adapters/payment/xendit.js";
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
+import { platformCredentials } from "./features/billing/issue.js";
+import { billingRoutes } from "./features/billing/routes.js";
+import { createBillingService } from "./features/billing/service.js";
+import { billingWebhookRoutes } from "./features/billing/webhook-routes.js";
 import { catalogRoutes } from "./features/catalog/routes.js";
 import { createCatalogService } from "./features/catalog/service.js";
 import { cronRoutes } from "./features/cron/routes.js";
@@ -193,6 +197,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   };
   const box = env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null;
   const payments = createPaymentService(opts.db, { gateways, box });
+  const platformXendit = { gateway: gateways.xendit, credentials: platformCredentials(env) };
+  await app.register(billingRoutes, {
+    service: createBillingService(opts.db, { ...platformXendit, log: app.log }),
+  });
+  await app.register(billingWebhookRoutes, { db: opts.db, ...platformXendit });
   await app.register(paymentAccountRoutes, {
     service: createPaymentAccountService(opts.db, { gateways, box }),
     publicApiUrl: env.PUBLIC_API_URL,
@@ -223,6 +232,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       db: opts.db,
       notifier: opts.notifier ?? notifierFromEnv(env),
       fetch: opts.fetch,
+      log: app.log,
     }),
   });
 

@@ -27,6 +27,7 @@ export const toSettings = (row: ShopRow): ShopSettings => ({
   storefront_revalidate_url: row.storefrontRevalidateUrl,
   has_revalidate_secret: Boolean(row.storefrontRevalidateSecret),
   timezone: row.timezone,
+  billing_email: row.billingEmail,
   created_at: row.createdAt.toISOString(),
 });
 
@@ -64,6 +65,7 @@ export function createShopsService(
           name: body.name,
           domain: body.domain,
           timezone: body.timezone,
+          billingEmail: body.billing_email,
         });
         await repo.insertDefaultChannels(tx, shop.id);
         await startSubscription(tx, {
@@ -106,6 +108,7 @@ export function createShopsService(
       const row = await withSystem(db, (tx) =>
         repo.updateShop(tx, caller.shopId, {
           name: patch.name,
+          billingEmail: patch.billing_email,
           domain: patch.domain,
           bankTransfer: patch.bank_transfer,
           orderExpiryHours: patch.order_expiry_hours,

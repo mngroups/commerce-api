@@ -1,0 +1,96 @@
+import type { Db } from "../../db/client.js";
+import { withSystem } from "../../db/with-shop.js";
+import { periodRange, previousPeriod } from "../../lib/local-time.js";
+import { billingRepository as repo, type SystemLine } from "./repository.js";
+
+export const MESSAGES_BILLING = {
+  notFound: "Tagihan tidak ditemukan",
+  notDraft: "Hanya draf yang bisa diubah",
+  notPositive: "Total tagihan harus lebih dari nol",
+  noGateway: "Pembayaran MN belum dikonfigurasi",
+  badWebhook: "Webhook tidak valid",
+  notAdjustment: "Hanya baris penyesuaian yang bisa dihapus",
+  cannotVoid: "Tagihan ini tidak bisa dibatalkan",
+} as const;
+
+export type BuildResult = { created: number; updated: number; skipped: number };
+
+/**
+ * The 1st-of-month run, safe on any day and any number of times: each current
+ * subscription's shop gets one draft for its previous period (in its own zone).
+ * - `mall_fee`: net platform fees posted in the period;
+ * - `subscription`: only when the plan was active for the whole period;
+ * - `setup`: when the subscription became active in the period.
+ * A draft is recomputed (adjustments kept); anything issued or later is left alone.
+ * A shop with nothing to bill and no invoice yet is skipped.
+ */
+export async function buildDrafts(
+  db: Db,
+  now: Date,
+  log?: { warn(obj: object, msg: string): void }
+): Promise<BuildResult> {
+  const result: BuildResult = { created: 0, updated: 0, skipped: 0 };
+  // system: the billing job reads every shop's current subscription.
+  const work = await withSystem(db, (tx) => repo.billable(tx));
+  for (const { sub, plan, shop } of work) {
+    const period = previousPeriod(now, shop.timezone);
+    const range = periodRange(period, shop.timezone);
+    if (shop.createdAt >= range.end) {
+      result.skipped += 1;
+      continue;
+    }
+    try {
+      // system: one transaction per shop; every query names this shop.
+      const outcome = await withSystem(db, async (tx) => {
+        const lines: SystemLine[] = [];
+        const mallFee = await repo.mallFeeNet(tx, shop.id, range);
+        if (mallFee !== 0) {
+          lines.push({
+            kind: "mall_fee",
+            description: `Potongan mall ${period}`,
+            amount: mallFee,
+            quantity: 1,
+          });
+        }
+        const activated = sub.activatedAt;
+        if (sub.status !== "trial" && activated && activated < range.start) {
+          lines.push({
+            kind: "subscription",
+            description: `Langganan ${plan.name} ${period}`,
+            amount: plan.monthlyPrice,
+            quantity: 1,
+          });
+        }
+        if (activated && activated >= range.start && activated < range.end) {
+          lines.push({
+            kind: "setup",
+            description: `Biaya setup ${plan.name}`,
+            amount: plan.setupPrice,
+            quantity: 1,
+          });
+        }
+        const existing = await repo.byShopPeriod(tx, shop.id, period);
+        if (existing && existing.status !== "draft") return "skipped" as const;
+        if (!existing && lines.reduce((s, l) => s + l.amount * l.quantity, 0) === 0) {
+          return "skipped" as const;
+        }
+        const invoice =
+          existing ??
+          (await repo.insertInvoice(tx, {
+            shopId: shop.id,
+            period,
+            number: await repo.nextNumber(tx, period),
+            total: 0,
+          }));
+        await repo.replaceSystemLines(tx, invoice.id, shop.id, lines);
+        await repo.updateInvoice(tx, invoice.id, { total: await repo.totalOf(tx, invoice.id) });
+        return existing ? ("updated" as const) : ("created" as const);
+      });
+      result[outcome] += 1;
+    } catch (err) {
+      log?.warn({ err, shopId: shop.id, period }, "billing draft failed");
+      result.skipped += 1;
+    }
+  }
+  return result;
+}

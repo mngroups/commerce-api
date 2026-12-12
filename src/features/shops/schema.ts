@@ -5,14 +5,27 @@ import { SHOP_TIMEZONES } from "../../lib/local-time.js";
 
 export const SLUG_RE = /^[a-z0-9](?:-?[a-z0-9])*$/;
 
+/** Subdomains of the Omza host that are never a shop. */
+export const RESERVED_SLUGS = ["www", "demo", "admin", "api", "mall", "app", "static"] as const;
+
 export const createShopBodySchema = z.object({
   /** The monexa-auth org id: the shop and the org are one tenant. */
   id: z.uuid(),
-  slug: z.string().trim().min(2).max(60).regex(SLUG_RE),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(60)
+    .regex(SLUG_RE)
+    .refine((s) => !(RESERVED_SLUGS as readonly string[]).includes(s), {
+      message: "Nama toko ini dicadangkan",
+    }),
   name: z.string().trim().min(1).max(120),
   domain: z.string().trim().toLowerCase().max(255).optional(),
   /** The shop's calendar; timestamps are stored in UTC. */
   timezone: z.enum(SHOP_TIMEZONES).default("Asia/Makassar"),
+  /** Where MN sends this shop's monthly invoice. */
+  billing_email: z.email().max(254).optional(),
   /** Starts a 1-month trial on this plan. */
   plan_code: z.enum(PLAN_CODES).default("mulai"),
 });
@@ -32,6 +45,7 @@ export const settingsPatchSchema = z
     flat_shipping_cost: z.number().int().min(0).max(100_000_000),
     storefront_revalidate_url: z.url().nullable(),
     storefront_revalidate_secret: z.string().min(1).max(200).nullable(),
+    billing_email: z.email().max(254).nullable(),
   })
   .partial();
 
@@ -48,6 +62,7 @@ export const shopSettingsSchema = z.object({
   /** The secret itself is write-only. */
   has_revalidate_secret: z.boolean(),
   timezone: z.enum(SHOP_TIMEZONES),
+  billing_email: z.string().nullable(),
   created_at: z.string(),
 });
 
