@@ -19,11 +19,13 @@ import type { ShippingProvider } from "../../ports/shipping.js";
 import { buyersRepository } from "../buyers/repository.js";
 import { cartRepository, type VariantInfo } from "../cart/repository.js";
 import { type CartService, MESSAGES_CART, variantLabel } from "../cart/service.js";
+import { isMallChannel } from "../orders/mall-channel.js";
 import { nextOrderNumber } from "../orders/numbering.js";
 import { ordersRepository as orders } from "../orders/repository.js";
 import { MESSAGES_ORDERS, toStoreOrder } from "../orders/service.js";
 import { resolveGateway } from "../payments/accounts.js";
 import type { PaymentService } from "../payments/ensure.js";
+import { entitlementOf } from "../plans/service.js";
 import { reserve } from "../stock/service.js";
 import { calcDiscount } from "../vouchers/calc.js";
 import { vouchersRepository } from "../vouchers/repository.js";
@@ -35,6 +37,9 @@ export const MESSAGES_CHECKOUT = {
   badShipping: "Pilihan pengiriman tidak valid",
   unavailable: (name: string) => `Produk ${name} tidak tersedia lagi`,
 } as const;
+
+/** Decided by the calling surface, never by the buyer: a storefront or the mall. */
+export type SurfaceChannel = "own_store" | "mall";
 
 /** Thrown inside the transaction so it rolls back; answered as 409 with the fresh cart. */
 class PriceChanged extends Error {}
@@ -135,7 +140,7 @@ export function createCheckoutService(
   async function placeIn(
     tx: Db,
     input: CheckoutInput,
-    ctx: { buyer: BuyerRow | null; now: Date }
+    ctx: { buyer: BuyerRow | null; now: Date; channel: SurfaceChannel }
   ): Promise<{ result: CheckoutResult; gatewayOrders: string[] }> {
     const cart = await cartRepository.byTokenHash(tx, hashToken(input.cart_token), { lock: true });
     if (!cart) throw new AppError(404, MESSAGES_CART.notFound);
@@ -167,8 +172,12 @@ export function createCheckoutService(
     // Shop id order: the per-shop advisory locks are taken in one global order.
     plans.sort((x, y) => x.shop.id.localeCompare(y.shop.id));
     for (const p of plans) {
-      const channel = await orders.shopChannel(tx, p.shop.id, input.via);
+      const channel = await orders.shopChannel(tx, p.shop.id, ctx.channel);
       if (!channel) throw new AppError(404, "Toko tidak ditemukan");
+      // The rate is fixed now: a later plan or override change never touches this order.
+      const platformFeeBps = isMallChannel(channel.type)
+        ? ((await entitlementOf(tx, p.shop.id))?.mallFeeBps ?? 0)
+        : 0;
       const status = newToken();
       const expiresAt = new Date(ctx.now.getTime() + p.shop.orderExpiryHours * HOUR_MS);
       const { gateway, accountId } = await resolveGateway(tx, p.shop.id, deps.gateways, deps.box);
@@ -187,6 +196,7 @@ export function createCheckoutService(
         shippingCost: p.quote.cost,
         total: p.total,
         paymentMethod: gateway.method,
+        platformFeeBps,
         paymentAccountId: accountId,
         paymentExpiresAt: expiresAt,
         address: { ...input.address },
@@ -290,7 +300,7 @@ export function createCheckoutService(
      */
     async place(
       input: CheckoutInput,
-      ctx: { buyer: BuyerRow | null; now: Date }
+      ctx: { buyer: BuyerRow | null; now: Date; channel: SurfaceChannel }
     ): Promise<CheckoutResult> {
       try {
         // system: a checkout is not yet any shop's; every lookup names its shop explicitly.

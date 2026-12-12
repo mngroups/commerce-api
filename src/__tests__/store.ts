@@ -47,13 +47,16 @@ export function storeClient(h: () => Harness) {
         shop?: string;
         email?: string;
         vouchers?: Record<string, string>;
-        via?: "own_store" | "mall";
         headers?: Record<string, string>;
+        /** Mall checkout (`/store/v1/mall/checkout`) instead of the storefront's. */
+        url?: string;
+        /** Extra body keys, e.g. a stray `via` the server must ignore. */
+        extra?: Record<string, unknown>;
       }
     ) {
       return h().app.inject({
         method: "POST",
-        url: "/store/v1/checkout",
+        url: p.url ?? "/store/v1/checkout",
         headers: p.headers,
         payload: {
           cart_token: cart["x-cart-token"],
@@ -63,7 +66,7 @@ export function storeClient(h: () => Harness) {
           shipping: Object.fromEntries(p.shops.map((s) => [s, { option_id: "flat" }])),
           vouchers: p.vouchers ?? {},
           expected_total: p.expected_total,
-          via: p.via,
+          ...p.extra,
         },
       });
     },

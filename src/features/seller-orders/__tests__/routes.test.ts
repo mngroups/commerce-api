@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { storeClient } from "../../../__tests__/store.js";
@@ -7,7 +7,7 @@ import {
   ledgerEntries,
   orders,
   shopCustomers,
-  shops,
+  shopSubscriptions,
   stockMovements,
   variants,
 } from "../../../db/schema/index.js";
@@ -21,7 +21,7 @@ let variantId: string;
 beforeEach(async () => {
   await seedShop(h().db, SHOP_A);
   await seedShop(h().db, SHOP_B);
-  await h().db.update(shops).set({ platformFeeBps: 100 }).where(eq(shops.id, SHOP_A));
+  await seedSubscription(h().db, SHOP_A, { plan: "tumbuh", override: 100 });
   variantId = (await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 })).variant.id;
 });
 
@@ -36,6 +36,18 @@ const post = async (url: string, payload?: object, perms = MANAGE, orgId = SHOP_
 const variant = async () =>
   (await h().db.select().from(variants).where(eq(variants.id, variantId)))[0]!;
 const DAY = 24 * 3_600_000;
+
+/** Moves a placed order onto the shop's mall channel with a fee snapshot (Task 6 adds the route). */
+async function asMallOrder<T extends { id: string }>(order: T, bps: number): Promise<T> {
+  const mall = await h().db.query.salesChannels.findFirst({
+    where: (c, { and, eq: is }) => and(is(c.shopId, SHOP_A), is(c.type, "mall")),
+  });
+  await h()
+    .db.update(orders)
+    .set({ channelId: mall!.id, platformFeeBps: bps })
+    .where(eq(orders.id, order.id));
+  return order;
+}
 
 describe("seller orders", () => {
   it("lists with filters and shows the detail; other shops 404", async () => {
@@ -93,10 +105,8 @@ describe("seller orders", () => {
     const sales = await h().db.select().from(stockMovements).where(eq(stockMovements.type, "sale"));
     expect(sales).toHaveLength(1);
     const ledger = await h().db.select().from(ledgerEntries);
-    expect(ledger.map((e) => [e.type, e.amount])).toEqual([
-      ["sale", 100000],
-      ["platform_fee", -1000],
-    ]);
+    // An own-store order: no platform fee, whatever the plan's rate.
+    expect(ledger.map((e) => [e.type, e.amount])).toEqual([["sale", 100000]]);
     expect(await variant()).toMatchObject({ onHand: 3, reserved: 0 });
     const [customer] = await h().db.select().from(shopCustomers);
     expect(customer).toMatchObject({ orderCount: 1, totalSpent: 100000 });
@@ -186,6 +196,41 @@ describe("seller orders", () => {
       .from(ledgerEntries)
       .where(eq(ledgerEntries.type, "refund"));
     expect(refund.map((e) => e.amount)).toEqual([-100000]);
+  });
+
+  it("a mall order pays the rate snapshotted at checkout, not today's plan", async () => {
+    const order = await asMallOrder(await placeOrder(2), 100);
+    await h()
+      .db.update(shopSubscriptions)
+      .set({ mallFeeBpsOverride: 300 })
+      .where(eq(shopSubscriptions.shopId, SHOP_A));
+    await post(`/v1/orders/${order.id}/confirm-payment`);
+    const fees = await h()
+      .db.select()
+      .from(ledgerEntries)
+      .where(eq(ledgerEntries.type, "platform_fee"));
+    expect(fees.map((e) => e.amount)).toEqual([-1000]);
+  });
+
+  it("cancelling a paid mall order with a refund reverses its fee", async () => {
+    const order = await asMallOrder(await placeOrder(2), 100);
+    await post(`/v1/orders/${order.id}/confirm-payment`);
+    await post(`/v1/orders/${order.id}/cancel`, { reason: "Stok rusak", refunded: true });
+    const rows = await h().db.select().from(ledgerEntries);
+    expect(rows.filter((e) => e.type === "refund").map((e) => e.amount)).toEqual([-100000]);
+    const fees = rows.filter((e) => e.type === "platform_fee").map((e) => e.amount);
+    expect(fees.sort()).toEqual([-1000, 1000]);
+  });
+
+  it("cancelling a paid mall order without a refund keeps its fee", async () => {
+    const order = await asMallOrder(await placeOrder(1), 100);
+    await post(`/v1/orders/${order.id}/confirm-payment`);
+    await post(`/v1/orders/${order.id}/cancel`, { reason: "Batal" });
+    const fees = await h()
+      .db.select()
+      .from(ledgerEntries)
+      .where(eq(ledgerEntries.type, "platform_fee"));
+    expect(fees.map((e) => e.amount)).toEqual([-500]);
   });
 
   it("rotates the buyer's status token", async () => {

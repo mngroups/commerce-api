@@ -1,7 +1,7 @@
 import { AppError } from "@mono/server-kit";
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { type OrderRow, type StatusSource, shopCustomers, shops } from "../../db/schema/index.js";
+import { type OrderRow, type StatusSource, shopCustomers } from "../../db/schema/index.js";
 import { stockRepository } from "../stock/repository.js";
 import { convertReservation, MESSAGES_STOCK, reserve } from "../stock/service.js";
 import { reclaimRedemption } from "../vouchers/service.js";
@@ -69,11 +69,7 @@ export async function confirmPaid(
   }
   if (order.status === "expired") await reclaimRedemption(tx, order);
   const paid = await transitionOrder(tx, { order, to: "paid", source: p.source, actor: p.actor });
-  const [shop] = await tx
-    .select({ bps: shops.platformFeeBps })
-    .from(shops)
-    .where(eq(shops.id, paid.shopId));
-  const entries = paymentEntries(paid, shop?.bps ?? 0, p.now);
+  const entries = paymentEntries(paid, p.now);
   if (p.gatewayFee) {
     entries.push({
       shopId: paid.shopId,

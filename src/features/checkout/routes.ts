@@ -40,6 +40,8 @@ export const checkoutRoutes: FastifyPluginAsyncZod<{
       const result = await service.place(request.body, {
         buyer: await auth.buyerOf(request),
         now: new Date(),
+        // A storefront: own-store traffic never pays a mall fee.
+        channel: "own_store",
       });
       reply.ok(result, { code: 201, message: "Pesanan dibuat" });
     }
