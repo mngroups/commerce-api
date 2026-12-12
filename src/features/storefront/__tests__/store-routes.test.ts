@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
-import { shopPaymentAccounts, shops } from "../../../db/schema/index.js";
+import { shopPaymentAccounts, shops, storefrontConfigs } from "../../../db/schema/index.js";
 import { signPreviewToken } from "../../../lib/preview-token.js";
 
 const SECRET = "p".repeat(32);
@@ -108,6 +108,48 @@ describe("GET /store/v1/storefront", () => {
       .db.insert(shopPaymentAccounts)
       .values({ shopId: SHOP_A, provider: "xendit", credentialsEnc: "x", status: "active" });
     expect((await view()).json().data.payment_methods).toEqual(["manual_transfer", "xendit"]);
+  });
+
+  it("keeps a long-named shop's default config valid (final review: critical)", async () => {
+    await h()
+      .db.update(shops)
+      .set({ name: "N".repeat(120) })
+      .where(eq(shops.id, SHOP_A));
+    const store = await view();
+    expect(store.statusCode).toBe(200);
+    expect(store.json().data.config.home.sections[0].content.title).toBe("N".repeat(80));
+    const editor = await h().app.inject({
+      method: "GET",
+      url: "/v1/storefront/config",
+      headers: await h().as(SETTINGS),
+    });
+    expect(editor.statusCode).toBe(200);
+  });
+
+  it("falls back to the default when a stored config no longer fits the schema (final review: important)", async () => {
+    await seller("PUT", "/v1/storefront/config", heroConfig("Terbit"));
+    await seller("POST", "/v1/storefront/config/publish");
+    const broken = {
+      ...heroConfig("Terbit"),
+      theme: { preset: "retired", brand_color: "#000000", mode: "light" },
+    };
+    await h()
+      .db.update(storefrontConfigs)
+      .set({
+        published: broken as unknown as StorefrontConfig,
+        draft: broken as unknown as StorefrontConfig,
+      });
+    const store = await view();
+    expect(store.statusCode).toBe(200);
+    expect(store.json().data.config).toEqual(defaultStorefrontConfig("Toko toko-a"));
+    const editor = await h().app.inject({
+      method: "GET",
+      url: "/v1/storefront/config",
+      headers: await h().as(SETTINGS),
+    });
+    expect(editor.statusCode).toBe(200);
+    expect(editor.json().data.draft).toEqual(defaultStorefrontConfig("Toko toko-a"));
+    expect(editor.json().data.published).toBeNull();
   });
 
   it("answers 404 for an unknown host", async () => {

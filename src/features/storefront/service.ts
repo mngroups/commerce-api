@@ -7,6 +7,7 @@ import {
   type StorefrontView,
   sectionCategoryIds,
   sectionProductIds,
+  storefrontConfigSchema,
 } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import { eq } from "drizzle-orm";
@@ -29,6 +30,23 @@ export const MESSAGES_STOREFRONT = {
   shopNotFound: "Toko tidak ditemukan",
   previewOff: "Pratinjau belum dikonfigurasi",
 } as const;
+
+/** The hero title holds 80 characters; shop names hold 120. */
+const HERO_TITLE_MAX = 80;
+
+/** The default config for a shop name of any allowed length. */
+export function defaultFor(shopName: string): StorefrontConfig {
+  return defaultStorefrontConfig(shopName.trim().slice(0, HERO_TITLE_MAX).trim() || "Toko");
+}
+
+/**
+ * A stored config as it may be served: one that no longer fits the schema (a tightened
+ * schema, a hand-edited row) reads as `null`, so callers fall back instead of answering 500.
+ */
+export function readable(raw: unknown): StorefrontConfig | null {
+  const parsed = storefrontConfigSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
 
 /** `null` limits (no subscription) or `themes: null` unlock every preset; else the first N. */
 export function allowedPresets(limits: PlanLimits | null): readonly StorefrontPreset[] {
@@ -86,8 +104,8 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
     const row = await repo.find(tx, shopId);
     const limits = await limitsOf(tx, shopId);
     return {
-      draft: row?.draft ?? defaultStorefrontConfig(shop.name),
-      published: row?.published ?? null,
+      draft: readable(row?.draft) ?? defaultFor(shop.name),
+      published: readable(row?.published),
       published_at: row?.publishedAt?.toISOString() ?? null,
       allowed_presets: [...allowedPresets(limits)],
       all_presets: [...STOREFRONT_PRESETS],
@@ -121,8 +139,7 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
         const [shop] = await tx.select().from(shops).where(eq(shops.id, shopId));
         if (!shop) throw new AppError(404, MESSAGES_STOREFRONT.shopNotFound);
         const row = await repo.find(tx, shopId);
-        const config =
-          (preview ? row?.draft : row?.published) ?? defaultStorefrontConfig(shop.name);
+        const config = readable(preview ? row?.draft : row?.published) ?? defaultFor(shop.name);
         const gateway = await activeAccount(tx, shopId);
         return {
           shop: {
