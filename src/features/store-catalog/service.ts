@@ -63,9 +63,16 @@ export function createStoreCatalogService(db: Db, opts: StoreCatalogOptions = {}
   return {
     list(
       shopId: string,
-      q: { page: number; page_size: number; search?: string; category?: string }
+      q: { page: number; page_size: number; search?: string; category?: string; ids?: string[] }
     ): Promise<StoreProductList> {
       return withShop(db, shopId, async (tx) => {
+        if (q.ids) {
+          const rows = await repo.byIds(tx, q.ids);
+          const order = new Map(q.ids.map((id, i) => [id, i]));
+          rows.sort((x, y) => (order.get(x.id) as number) - (order.get(y.id) as number));
+          const items = await shape(tx, rows);
+          return { items, total: items.length };
+        }
         const { rows, total } = await repo.list(tx, {
           offset: (q.page - 1) * q.page_size,
           limit: q.page_size,
