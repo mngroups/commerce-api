@@ -36,10 +36,10 @@ describe("seedShowcase", () => {
       "usp",
       "testimonials",
       "about",
-      "contact",
     ]);
     expect(published.home.sections[0]).toMatchObject({ type: "hero", model: "minimal" });
-    expect(published.footer.socials.whatsapp).toMatch(/^62\d+$/);
+    // No WhatsApp: a made-up number may belong to a real person.
+    expect(published.footer.socials.whatsapp).toBeUndefined();
     await t.close();
   });
 });

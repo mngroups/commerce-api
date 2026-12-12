@@ -42,7 +42,10 @@ const PRODUCTS: Item[] = [
   { name: "Kacang Bawang", category: "Camilan", price: 20000, sizes: ["200 g"], stock: 45 },
 ];
 
-/** The showcase's homepage: every section type except promo_banner (it needs an image). */
+/**
+ * The showcase's homepage: every section type except promo_banner (it needs an image) and
+ * contact (no WhatsApp number: a made-up one may belong to a real person).
+ */
 export function showcaseConfig(productIds: string[], categoryIds: string[]): StorefrontConfig {
   return storefrontConfigSchema.parse({
     version: 1,
@@ -128,18 +131,11 @@ export function showcaseConfig(productIds: string[], categoryIds: string[]): Sto
             text: "Toko Contoh Omza adalah toko fiktif untuk mencoba tampilan toko online di Omza.\nSemua produk dan harga hanya contoh: pesanan tidak diterima.",
           },
         },
-        {
-          id: "kontak",
-          type: "contact",
-          model: "whatsapp_card",
-          visible: true,
-          content: { title: "Ada pertanyaan? Chat kami" },
-        },
       ],
     },
     footer: {
       about: "Toko contoh untuk mencoba tampilan Omza.",
-      socials: { instagram: "omza.id", whatsapp: "6281100000000" },
+      socials: { instagram: "omza.id" },
       show_payment_logos: true,
     },
   });
