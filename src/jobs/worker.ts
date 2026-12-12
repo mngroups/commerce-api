@@ -7,7 +7,11 @@ import { createJobs, notifierFromEnv } from "./runner.js";
 
 const env = loadEnv();
 const { db, close } = createDb(env.DATABASE_URL, 2);
-const jobs = createJobs({ db, notifier: notifierFromEnv(env) });
+const jobs = createJobs({
+  db,
+  notifier: notifierFromEnv(env),
+  storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
+});
 const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => stop.abort());
 

@@ -20,11 +20,13 @@ export function createJobs(deps: {
   db: Db;
   notifier: NotificationSender;
   fetch?: typeof fetch;
+  storefront?: { url?: string; secret?: string };
 }): Jobs {
   const handlers = createHandlers({
     db: deps.db,
     notifier: deps.notifier,
     fetch: deps.fetch ?? globalThis.fetch,
+    storefront: deps.storefront,
   });
   return {
     sweep: async () => {
