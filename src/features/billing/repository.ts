@@ -1,0 +1,157 @@
+import { and, eq, gte, inArray, lt, sql, sum } from "drizzle-orm";
+import type { Db } from "../../db/client.js";
+import {
+  CURRENT_SUBSCRIPTION_STATUSES,
+  ledgerEntries,
+  type PlanRow,
+  type PlatformInvoiceLineRow,
+  type PlatformInvoiceRow,
+  plans,
+  platformInvoiceLines,
+  platformInvoices,
+  type ShopRow,
+  type ShopSubscriptionRow,
+  shopSubscriptions,
+  shops,
+} from "../../db/schema/index.js";
+
+export type SystemLine = Pick<
+  PlatformInvoiceLineRow,
+  "kind" | "description" | "amount" | "quantity"
+>;
+
+/** Queries only. Invoices are RLS-scoped; jobs and operators call these inside withSystem. */
+export const billingRepository = {
+  /** Every current subscription with its plan and shop (the billing job's work list). */
+  billable(tx: Db): Promise<{ sub: ShopSubscriptionRow; plan: PlanRow; shop: ShopRow }[]> {
+    return tx
+      .select({ sub: shopSubscriptions, plan: plans, shop: shops })
+      .from(shopSubscriptions)
+      .innerJoin(plans, eq(plans.code, shopSubscriptions.planCode))
+      .innerJoin(shops, eq(shops.id, shopSubscriptions.shopId))
+      .where(inArray(shopSubscriptions.status, [...CURRENT_SUBSCRIPTION_STATUSES]));
+  },
+
+  /** What the shop owes MN in mall fees over `[start, end)`: fees minus reversals. */
+  async mallFeeNet(tx: Db, shopId: string, range: { start: Date; end: Date }): Promise<number> {
+    const [row] = await tx
+      .select({ total: sum(ledgerEntries.amount).mapWith(Number) })
+      .from(ledgerEntries)
+      .where(
+        and(
+          eq(ledgerEntries.shopId, shopId),
+          eq(ledgerEntries.type, "platform_fee"),
+          gte(ledgerEntries.occurredAt, range.start),
+          lt(ledgerEntries.occurredAt, range.end)
+        )
+      );
+    return -(row?.total ?? 0) || 0;
+  },
+
+  async byShopPeriod(tx: Db, shopId: string, period: string): Promise<PlatformInvoiceRow | null> {
+    const [row] = await tx
+      .select()
+      .from(platformInvoices)
+      .where(and(eq(platformInvoices.shopId, shopId), eq(platformInvoices.period, period)))
+      .for("update");
+    return row ?? null;
+  },
+
+  async byId(tx: Db, id: string, opts: { lock?: boolean } = {}) {
+    const q = tx.select().from(platformInvoices).where(eq(platformInvoices.id, id));
+    const [row] = opts.lock ? await q.for("update") : await q;
+    return row ?? null;
+  },
+
+  async insertInvoice(
+    tx: Db,
+    values: typeof platformInvoices.$inferInsert
+  ): Promise<PlatformInvoiceRow> {
+    const [row] = await tx.insert(platformInvoices).values(values).returning();
+    return row as PlatformInvoiceRow;
+  },
+
+  async updateInvoice(
+    tx: Db,
+    id: string,
+    values: Partial<PlatformInvoiceRow>
+  ): Promise<PlatformInvoiceRow> {
+    const [row] = await tx
+      .update(platformInvoices)
+      .set(values)
+      .where(eq(platformInvoices.id, id))
+      .returning();
+    return row as PlatformInvoiceRow;
+  },
+
+  lines(tx: Db, invoiceIds: string[]): Promise<PlatformInvoiceLineRow[]> {
+    if (invoiceIds.length === 0) return Promise.resolve([]);
+    return tx
+      .select()
+      .from(platformInvoiceLines)
+      .where(inArray(platformInvoiceLines.invoiceId, invoiceIds))
+      .orderBy(platformInvoiceLines.createdAt);
+  },
+
+  /** Swaps the job's own lines; operator adjustments stay. */
+  async replaceSystemLines(
+    tx: Db,
+    invoiceId: string,
+    shopId: string,
+    lines: SystemLine[]
+  ): Promise<void> {
+    await tx
+      .delete(platformInvoiceLines)
+      .where(
+        and(
+          eq(platformInvoiceLines.invoiceId, invoiceId),
+          eq(platformInvoiceLines.createdBy, "system")
+        )
+      );
+    if (lines.length === 0) return;
+    await tx
+      .insert(platformInvoiceLines)
+      .values(lines.map((l) => ({ ...l, invoiceId, shopId, createdBy: "system" })));
+  },
+
+  async insertLine(tx: Db, values: typeof platformInvoiceLines.$inferInsert) {
+    const [row] = await tx.insert(platformInvoiceLines).values(values).returning();
+    return row as PlatformInvoiceLineRow;
+  },
+
+  async deleteAdjustment(tx: Db, invoiceId: string, lineId: string): Promise<boolean> {
+    const rows = await tx
+      .delete(platformInvoiceLines)
+      .where(
+        and(
+          eq(platformInvoiceLines.id, lineId),
+          eq(platformInvoiceLines.invoiceId, invoiceId),
+          eq(platformInvoiceLines.kind, "adjustment")
+        )
+      )
+      .returning({ id: platformInvoiceLines.id });
+    return rows.length > 0;
+  },
+
+  /** `OMZ/YYMM/NNNN`, sequential per period; the lock makes concurrent drafts take turns. */
+  async nextNumber(tx: Db, period: string): Promise<string> {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice-number:${period}`}))`);
+    const [row] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(platformInvoices)
+      .where(eq(platformInvoices.period, period));
+    const seq = String((row?.n ?? 0) + 1).padStart(4, "0");
+    return `OMZ/${period.slice(2, 4)}${period.slice(5, 7)}/${seq}`;
+  },
+
+  /** Sum of `amount × quantity` over all of the invoice's lines. */
+  async totalOf(tx: Db, invoiceId: string): Promise<number> {
+    const [row] = await tx
+      .select({
+        total: sql<number>`coalesce(sum(${platformInvoiceLines.amount} * ${platformInvoiceLines.quantity}), 0)::bigint`,
+      })
+      .from(platformInvoiceLines)
+      .where(eq(platformInvoiceLines.invoiceId, invoiceId));
+    return Number(row?.total ?? 0);
+  },
+};

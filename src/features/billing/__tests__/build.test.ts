@@ -1,0 +1,163 @@
+import { eq } from "drizzle-orm";
+import { createTestDb } from "../../../__tests__/db.js";
+import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
+import {
+  ledgerEntries,
+  platformInvoiceLines,
+  platformInvoices,
+  shopSubscriptions,
+  shops,
+} from "../../../db/schema/index.js";
+import { buildDrafts } from "../build.js";
+
+let t: Awaited<ReturnType<typeof createTestDb>>;
+const NOW = new Date("2027-01-03T03:00:00Z");
+const LONG_AGO = new Date("2026-01-01T00:00:00Z");
+
+beforeEach(async () => {
+  t = await createTestDb();
+  await seedShop(t.db, SHOP_A);
+  await seedShop(t.db, SHOP_B);
+  await t.db.update(shops).set({ createdAt: LONG_AGO });
+});
+afterEach(() => t.close());
+
+const fee = (shopId: string, amount: number, at: string) =>
+  t.db.insert(ledgerEntries).values({
+    shopId,
+    type: "platform_fee",
+    amount,
+    occurredAt: new Date(at),
+  });
+const invoiceOf = async (shopId = SHOP_A) => {
+  const [inv] = await t.db
+    .select()
+    .from(platformInvoices)
+    .where(eq(platformInvoices.shopId, shopId));
+  if (!inv) return null;
+  const lines = await t.db
+    .select()
+    .from(platformInvoiceLines)
+    .where(eq(platformInvoiceLines.invoiceId, inv.id));
+  return { ...inv, lines: lines.map((l) => [l.kind, l.amount]).sort() };
+};
+async function activate(at: string) {
+  await t.db
+    .update(shopSubscriptions)
+    .set({ status: "active", activatedAt: new Date(at) })
+    .where(eq(shopSubscriptions.shopId, SHOP_A));
+}
+
+describe("buildDrafts", () => {
+  it("a trial shop is billed its mall fees only", async () => {
+    await seedSubscription(t.db, SHOP_A, { plan: "tumbuh", status: "trial" });
+    await fee(SHOP_A, -3000, "2026-12-10T03:00:00Z");
+    await fee(SHOP_A, -2000, "2026-12-20T03:00:00Z");
+    await fee(SHOP_A, -9999, "2027-01-02T03:00:00Z"); // January: next invoice
+    await buildDrafts(t.db, NOW);
+    const inv = await invoiceOf();
+    expect(inv).toMatchObject({ period: "2026-12", status: "draft", total: 5000 });
+    expect(inv?.lines).toEqual([["mall_fee", 5000]]);
+  });
+
+  it("an active shop pays the subscription; activation month bills setup, not subscription", async () => {
+    await seedSubscription(t.db, SHOP_A, { plan: "tumbuh" });
+    await activate("2026-12-15T03:00:00Z");
+    await fee(SHOP_A, -1000, "2026-12-16T03:00:00Z");
+    await buildDrafts(t.db, NOW);
+    expect((await invoiceOf())?.lines).toEqual([
+      ["mall_fee", 1000],
+      ["setup", 5_000_000],
+    ]);
+    await t.db.delete(platformInvoices);
+    await activate("2026-11-15T03:00:00Z");
+    await buildDrafts(t.db, NOW);
+    const inv = await invoiceOf();
+    expect(inv?.lines).toEqual([
+      ["mall_fee", 1000],
+      ["subscription", 549_000],
+    ]);
+    expect(inv?.total).toBe(550_000);
+  });
+
+  it("fees at a month boundary follow the shop's zone", async () => {
+    await t.db.update(shops).set({ timezone: "Asia/Jakarta" }).where(eq(shops.id, SHOP_A));
+    await seedSubscription(t.db, SHOP_A, { status: "trial" });
+    await seedSubscription(t.db, SHOP_B, { status: "trial" });
+    // 2026-12-31 23:30 WIB = 2027-01-01 00:30 WITA: December for A, January for B.
+    await fee(SHOP_A, -100, "2026-12-31T16:30:00Z");
+    await fee(SHOP_B, -100, "2026-12-31T16:30:00Z");
+    // 2027-01-01 00:30 WIB: January for both.
+    await fee(SHOP_A, -7, "2026-12-31T17:30:00Z");
+    await fee(SHOP_B, -7, "2026-12-31T17:30:00Z");
+    // 2026-11-30 16:30 UTC = 1 Dec 00:30 WITA: December for B.
+    await fee(SHOP_B, -50, "2026-11-30T16:30:00Z");
+    await buildDrafts(t.db, NOW);
+    expect((await invoiceOf(SHOP_A))?.total).toBe(100);
+    expect((await invoiceOf(SHOP_B))?.total).toBe(50);
+  });
+
+  it("re-running updates the draft and keeps adjustments; issued invoices are untouched", async () => {
+    await seedSubscription(t.db, SHOP_A, { status: "trial" });
+    await fee(SHOP_A, -1000, "2026-12-10T03:00:00Z");
+    await buildDrafts(t.db, NOW);
+    const first = (await invoiceOf()) as NonNullable<Awaited<ReturnType<typeof invoiceOf>>>;
+    await t.db.insert(platformInvoiceLines).values({
+      invoiceId: first.id,
+      shopId: SHOP_A,
+      kind: "adjustment",
+      description: "Diskon",
+      amount: -500,
+      createdBy: "Sari",
+    });
+    await fee(SHOP_A, -2000, "2026-12-11T03:00:00Z");
+    expect(await buildDrafts(t.db, NOW)).toMatchObject({ updated: 1, created: 0 });
+    const second = await invoiceOf();
+    expect(second?.id).toBe(first.id);
+    expect(second?.lines).toEqual([
+      ["adjustment", -500],
+      ["mall_fee", 3000],
+    ]);
+    expect(second?.total).toBe(2500);
+
+    await t.db.update(platformInvoices).set({ status: "issued" });
+    await fee(SHOP_A, -4000, "2026-12-12T03:00:00Z");
+    expect(await buildDrafts(t.db, NOW)).toMatchObject({ skipped: 1, updated: 0 });
+    expect((await invoiceOf())?.total).toBe(2500);
+  });
+
+  it("a zero total creates nothing; a negative total is kept as a draft", async () => {
+    await seedSubscription(t.db, SHOP_A, { status: "trial" });
+    expect(await buildDrafts(t.db, NOW)).toMatchObject({ created: 0, skipped: 1 });
+    expect(await invoiceOf()).toBeNull();
+    await fee(SHOP_A, -1000, "2026-12-10T03:00:00Z");
+    await buildDrafts(t.db, NOW);
+    await fee(SHOP_A, 2000, "2026-12-11T03:00:00Z"); // reversals outweigh fees
+    await buildDrafts(t.db, NOW);
+    expect(await invoiceOf()).toMatchObject({ status: "draft", total: -1000 });
+  });
+
+  it("skips shops created after the period, and cancelled subscriptions", async () => {
+    await t.db
+      .update(shops)
+      .set({ createdAt: new Date("2027-01-02T00:00:00Z") })
+      .where(eq(shops.id, SHOP_A));
+    await seedSubscription(t.db, SHOP_A, { status: "trial" });
+    await seedSubscription(t.db, SHOP_B, { status: "cancelled" });
+    await fee(SHOP_A, -1000, "2026-12-10T03:00:00Z");
+    await fee(SHOP_B, -1000, "2026-12-10T03:00:00Z");
+    expect(await buildDrafts(t.db, NOW)).toMatchObject({ created: 0 });
+    expect(await t.db.select().from(platformInvoices)).toHaveLength(0);
+  });
+
+  it("numbers invoices per period in sequence", async () => {
+    await seedSubscription(t.db, SHOP_A, { status: "trial" });
+    await seedSubscription(t.db, SHOP_B, { status: "trial" });
+    await fee(SHOP_A, -1000, "2026-12-10T03:00:00Z");
+    await fee(SHOP_B, -1000, "2026-12-10T03:00:00Z");
+    expect(await buildDrafts(t.db, NOW)).toMatchObject({ created: 2 });
+    const numbers = (await t.db.select().from(platformInvoices)).map((i) => i.number).sort();
+    expect(numbers).toEqual(["OMZ/2612/0001", "OMZ/2612/0002"]);
+  });
+});
