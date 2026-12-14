@@ -10,7 +10,7 @@ import { feeReversal, postLedger } from "../orders/ledger.js";
 import { ordersRepository } from "../orders/repository.js";
 import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
 import type { PaymentService } from "../payments/ensure.js";
-import { recordMovement, releaseReservation } from "../stock/service.js";
+import { baseQty, recordMovement, releaseReservation } from "../stock/service.js";
 import { releaseRedemption } from "../vouchers/service.js";
 import { sellerOrdersRepository as repo } from "./repository.js";
 import type { CancelBody, OrderDetail, OrderListItem, OrderListQuery, ShipBody } from "./schema.js";
@@ -200,7 +200,7 @@ export function createSellerOrdersService(
               shopId: order.shopId,
               variantId: line.variantId,
               type: "return",
-              qty: line.qty,
+              qty: baseQty(line),
               channelId: order.channelId,
               refType: "order",
               refId: id,
