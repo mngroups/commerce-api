@@ -53,6 +53,25 @@ export const storeCatalogRepository = {
     return { rows, total: (totals[0] as { total: number }).total };
   },
 
+  /** Active products with an active variant among `ids` (RLS keeps it to the shop). */
+  byIds(tx: Db, ids: string[]): Promise<ProductRow[]> {
+    return tx
+      .select()
+      .from(products)
+      .where(
+        and(
+          inArray(products.id, ids),
+          eq(products.status, "active"),
+          exists(
+            tx
+              .select({ id: variants.id })
+              .from(variants)
+              .where(and(eq(variants.productId, products.id), eq(variants.status, "active")))
+          )
+        )
+      );
+  },
+
   async bySlug(tx: Db, slug: string): Promise<ProductRow | null> {
     const [row] = await tx
       .select()
