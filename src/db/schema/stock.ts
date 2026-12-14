@@ -4,7 +4,14 @@ import { check, index, integer, pgTable, text, timestamp, uuid } from "drizzle-o
 import { variants } from "./catalog.js";
 import { createdAt, inList, shopId } from "./columns.js";
 
-export const STOCK_REF_TYPES = ["order", "reservation", "manual", "import"] as const;
+/** `wholesale_order`: goods received from a grosir order (prepared, F9). */
+export const STOCK_REF_TYPES = [
+  "order",
+  "reservation",
+  "manual",
+  "import",
+  "wholesale_order",
+] as const;
 export const RESERVATION_STATUSES = ["held", "converted", "released"] as const;
 
 /** The stock ledger: one row per change, signed `qty`. */

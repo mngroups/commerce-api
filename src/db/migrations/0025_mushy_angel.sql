@@ -1,0 +1,1 @@
+ALTER TABLE "shipments" ADD CONSTRAINT "shipments_provider_check" CHECK ("shipments"."provider" <> '');

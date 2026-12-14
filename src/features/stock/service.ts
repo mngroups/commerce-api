@@ -12,6 +12,11 @@ import type { AdjustBody, LevelQuery, MovementQuery, VariantStock } from "./sche
 /** A tracked variant with this many or fewer available units is "low" (dashboard and Stok page). */
 export const LOW_STOCK_AT = 5;
 
+/** An order line's quantity in base units: a carton of 40 sold twice moves 80. */
+export function baseQty(line: { qty: number; unitFactor: number }): number {
+  return line.qty * line.unitFactor;
+}
+
 export const MESSAGES_STOCK = {
   short: "Stok tidak cukup",
   notFound: "Data tidak ditemukan",

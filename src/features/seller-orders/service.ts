@@ -9,8 +9,10 @@ import { confirmPaid } from "../orders/confirm.js";
 import { feeReversal, postLedger } from "../orders/ledger.js";
 import { ordersRepository } from "../orders/repository.js";
 import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
+import { channelKind } from "../orders/state-machine.js";
 import type { PaymentService } from "../payments/ensure.js";
-import { recordMovement, releaseReservation } from "../stock/service.js";
+import { shipmentsRepository } from "../shipments/repository.js";
+import { baseQty, recordMovement, releaseReservation } from "../stock/service.js";
 import { releaseRedemption } from "../vouchers/service.js";
 import { sellerOrdersRepository as repo } from "./repository.js";
 import type { CancelBody, OrderDetail, OrderListItem, OrderListQuery, ShipBody } from "./schema.js";
@@ -150,6 +152,18 @@ export function createSellerOrdersService(
             ...(body.courier ? { courier: body.courier } : {}),
           },
         });
+        // F6: our own checkouts get a shipment record; orders.tracking_number stays as a cached
+        // copy. A marketplace ships with its own logistics, so its orders get none.
+        const channel = await ordersRepository.channel(tx, order.channelId);
+        if (channelKind(channel?.type ?? "own_store") !== "direct") return detail(tx, id);
+        await shipmentsRepository.createForOrder(tx, {
+          order,
+          providerKind: "seller_own",
+          provider: body.courier ?? order.courier,
+          service: order.service,
+          trackingNumber: body.tracking_number,
+          cost: order.shippingCost,
+        });
         return detail(tx, id);
       });
     },
@@ -200,7 +214,7 @@ export function createSellerOrdersService(
               shopId: order.shopId,
               variantId: line.variantId,
               type: "return",
-              qty: line.qty,
+              qty: baseQty(line),
               channelId: order.channelId,
               refType: "order",
               refId: id,

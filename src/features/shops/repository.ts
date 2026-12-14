@@ -1,4 +1,4 @@
-import { count, desc, eq, or } from "drizzle-orm";
+import { and, asc, between, count, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { type SalesChannelRow, type ShopRow, salesChannels, shops } from "../../db/schema/index.js";
 import type { ShopTimezone } from "../../lib/local-time.js";
@@ -53,6 +53,37 @@ export function createShopsRepository() {
     async updateShop(tx: Db, id: string, values: Partial<ShopRow>): Promise<ShopRow> {
       const [row] = await tx.update(shops).set(values).where(eq(shops.id, id)).returning();
       return row as ShopRow;
+    },
+
+    /**
+     * Active, non-demo shops within `radiusM` of a point, nearest first. No PostGIS: a
+     * lat/lng box narrows the rows on `shops_lat_lng_idx`, then haversine decides.
+     */
+    async near(
+      tx: Db,
+      p: { lat: number; lng: number; radiusM: number }
+    ): Promise<{ id: string; distanceM: number }[]> {
+      const dLat = p.radiusM / 111320;
+      const dLng = dLat / Math.max(Math.cos((p.lat * Math.PI) / 180), 0.01);
+      const distance = sql<number>`(6371000 * 2 * asin(sqrt(
+        power(sin(radians(${shops.lat}::float8 - ${p.lat}) / 2), 2) +
+        cos(radians(${p.lat})) * cos(radians(${shops.lat}::float8)) *
+        power(sin(radians(${shops.lng}::float8 - ${p.lng}) / 2), 2))))`;
+      const rows = await tx
+        .select({ id: shops.id, distanceM: distance.mapWith(Number) })
+        .from(shops)
+        .where(
+          and(
+            eq(shops.status, "active"),
+            eq(shops.isDemo, false),
+            isNotNull(shops.lat),
+            between(shops.lat, p.lat - dLat, p.lat + dLat),
+            between(shops.lng, p.lng - dLng, p.lng + dLng),
+            sql`${distance} <= ${p.radiusM}`
+          )
+        )
+        .orderBy(asc(distance));
+      return rows;
     },
 
     listChannels(tx: Db): Promise<SalesChannelRow[]> {

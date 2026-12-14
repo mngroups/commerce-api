@@ -51,6 +51,14 @@ describe("order and money schema", () => {
     ).rejects.toThrow();
   });
 
+  it("stores cod and seller_credit payment methods", async () => {
+    await t.db.insert(orders).values({ ...order("INV/5", null), paymentMethod: "cod" });
+    await t.db.insert(orders).values({ ...order("INV/6", null), paymentMethod: "seller_credit" });
+    await expect(
+      t.db.insert(orders).values({ ...order("INV/7", null), paymentMethod: "cash" as "cod" })
+    ).rejects.toThrow();
+  });
+
   it("allows many direct orders but one row per external marketplace order", async () => {
     await t.db.insert(orders).values(order("INV/1", null));
     await t.db.insert(orders).values(order("INV/2", null));

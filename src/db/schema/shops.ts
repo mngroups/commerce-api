@@ -1,5 +1,17 @@
+import type { ShopAddress } from "@mono/commerce";
 import { sql } from "drizzle-orm";
-import { boolean, check, integer, jsonb, pgTable, text, uuid, varchar } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
 import { SHOP_TIMEZONES } from "../../lib/local-time.js";
 import { createdAt, inList, money, updatedAt } from "./columns.js";
 
@@ -32,6 +44,13 @@ export const shops = pgTable(
     timezone: varchar("timezone", { length: 40, enum: SHOP_TIMEZONES })
       .notNull()
       .default("Asia/Makassar"),
+    /** F5 (prepared): set by operators; nearby search comes with project 7. */
+    address: jsonb("address").$type<ShopAddress>(),
+    lat: numeric("lat", { precision: 9, scale: 6, mode: "number" }),
+    lng: numeric("lng", { precision: 9, scale: 6, mode: "number" }),
+    /** Kemendagri kode wilayah down to kecamatan, e.g. "51.71.01". */
+    regionCode: varchar("region_code", { length: 13 }),
+    serviceRadiusM: integer("service_radius_m"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -40,6 +59,15 @@ export const shops = pgTable(
     check("shops_expiry_check", sql`${t.orderExpiryHours} between 1 and 168`),
     check("shops_timezone_check", sql.raw(`timezone in (${inList(SHOP_TIMEZONES)})`)),
     check("shops_fee_check", sql`${t.platformFeeBps} between 0 and 10000`),
+    check(
+      "shops_coords_check",
+      sql`(${t.lat} is null) = (${t.lng} is null) and coalesce(${t.lat} between -90 and 90 and ${t.lng} between -180 and 180, true)`
+    ),
+    check(
+      "shops_radius_check",
+      sql`${t.serviceRadiusM} is null or ${t.serviceRadiusM} between 1 and 100000`
+    ),
+    index("shops_lat_lng_idx").on(t.lat, t.lng),
   ]
 );
 

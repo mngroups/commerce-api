@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { type OrderRow, type StatusSource, shopCustomers } from "../../db/schema/index.js";
 import { stockRepository } from "../stock/repository.js";
-import { convertReservation, MESSAGES_STOCK, reserve } from "../stock/service.js";
+import { baseQty, convertReservation, MESSAGES_STOCK, reserve } from "../stock/service.js";
 import { reclaimRedemption } from "../vouchers/service.js";
 import { paymentEntries, postLedger } from "./ledger.js";
 import { ordersRepository as repo } from "./repository.js";
@@ -24,7 +24,7 @@ async function sellStock(tx: Db, order: OrderRow, actor: string, now: Date) {
   const held = new Set((await stockRepository.heldForOrder(tx, order.id)).map((r) => r.variantId));
   const missing = (await repo.linesOf(tx, [order.id]))
     .filter((l) => !held.has(l.variantId))
-    .map((l) => ({ variantId: l.variantId, qty: l.qty }));
+    .map((l) => ({ variantId: l.variantId, qty: baseQty(l) }));
   if (missing.length > 0) {
     try {
       await reserve(tx, {
