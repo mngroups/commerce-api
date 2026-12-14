@@ -46,6 +46,8 @@ import { platformCategoryRoutes } from "./features/platform-categories/routes.js
 import { createPlatformCategoriesService } from "./features/platform-categories/service.js";
 import { sellerOrderRoutes } from "./features/seller-orders/routes.js";
 import { createSellerOrdersService } from "./features/seller-orders/service.js";
+import { createShopLocationService } from "./features/shops/location.js";
+import { shopLocationRoutes } from "./features/shops/location-routes.js";
 import { createShopsRepository } from "./features/shops/repository.js";
 import { shopRoutes } from "./features/shops/routes.js";
 import { createShopsService } from "./features/shops/service.js";
@@ -183,6 +185,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       // Dev storefronts run on http://localhost; production may only call public https hosts.
       allowPrivateRevalidate: env.NODE_ENV !== "production",
     }),
+  });
+
+  await app.register(shopLocationRoutes, {
+    service: createShopLocationService(opts.db, createShopsRepository()),
   });
 
   await app.register(planRoutes, {
