@@ -1,9 +1,10 @@
-import type { BuyerAddress, BuyerAddressInput, BuyerAddressPatch } from "@mono/commerce";
+import type { BuyerAddress, BuyerAddressInput } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
 import type { BuyerAddressRow } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import { type AddressValues, buyerAddressesRepository as repo } from "./repository.js";
+import type { AddressPatch } from "./schema.js";
 
 export const MESSAGES_ADDRESSES = {
   notFound: "Alamat tidak ditemukan",
@@ -30,7 +31,7 @@ export function toAddress(r: BuyerAddressRow): BuyerAddress {
   };
 }
 
-function values(p: BuyerAddressPatch): Partial<AddressValues> {
+function values(p: AddressPatch): Partial<AddressValues> {
   const v: Partial<AddressValues> = {
     label: p.label,
     recipient: p.recipient,
@@ -74,7 +75,7 @@ export function createBuyerAddressesService(db: Db) {
       });
     },
 
-    update(buyerId: string, id: string, patch: BuyerAddressPatch): Promise<BuyerAddress> {
+    update(buyerId: string, id: string, patch: AddressPatch): Promise<BuyerAddress> {
       return tx(async (t) => {
         await repo.lockBuyer(t, buyerId);
         const current = await repo.find(t, buyerId, id);

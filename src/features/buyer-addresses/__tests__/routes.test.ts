@@ -56,6 +56,28 @@ describe("saved addresses", () => {
     expect((await list(headers))[0]?.label).toBe("Rumah Baru");
   });
 
+  it("a partial patch keeps the fields it didn't send", async () => {
+    const headers = await store.login("a@x.id");
+    const { id } = (
+      await add(headers, "Rumah", { note: "pagar hijau", lat: -8.65, lng: 115.216 })
+    ).json().data;
+    await add(headers, "Kantor", { is_default: true });
+    const res = await h().app.inject({
+      method: "PATCH",
+      url: `${URL}/${id}`,
+      headers,
+      payload: { label: "Rumah Ibu" },
+    });
+    expect(res.json().data).toMatchObject({
+      label: "Rumah Ibu",
+      note: "pagar hijau",
+      lat: -8.65,
+      lng: 115.216,
+      is_default: false,
+    });
+    expect(await defaults(headers)).toEqual(["Kantor"]);
+  });
+
   it("deleting the default promotes the oldest", async () => {
     const headers = await store.login("a@x.id");
     const first = (await add(headers, "Rumah")).json().data;

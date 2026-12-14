@@ -5,8 +5,8 @@ import { z } from "zod";
 import { type BuyerAuth, currentBuyer } from "../../store/buyer-auth.js";
 import {
   addressParamsSchema,
+  addressPatchSchema,
   buyerAddressInputSchema,
-  buyerAddressPatchSchema,
   buyerAddressSchema,
 } from "./schema.js";
 import type { BuyerAddressesService } from "./service.js";
@@ -56,7 +56,7 @@ export const buyerAddressRoutes: FastifyPluginAsyncZod<{
     {
       schema: {
         params: addressParamsSchema,
-        body: buyerAddressPatchSchema,
+        body: addressPatchSchema,
         response: { 200: envelopeSchema(buyerAddressSchema) },
       },
     },

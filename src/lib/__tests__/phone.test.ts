@@ -7,6 +7,9 @@ describe("normalizePhone", () => {
     "+62 (812) 3456-7890",
     "81234567890",
     "0812.3456.7890",
+    "+62 0812 3456 7890",
+    "62 0812 3456 7890",
+    "0062 812 3456 7890",
   ])("normalises Indonesian format %s", (raw) => {
     expect(normalizePhone(raw)).toBe("+6281234567890");
   });

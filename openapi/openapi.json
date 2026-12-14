@@ -16157,32 +16157,28 @@
                     "type": "string",
                     "pattern": "^\\d{5}$"
                   },
-                  "note": {
-                    "default": "",
-                    "type": "string",
-                    "maxLength": 255
-                  },
                   "label": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 40
                   },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
                   "lat": {
-                    "default": null,
                     "nullable": true,
                     "type": "number",
                     "minimum": -90,
                     "maximum": 90
                   },
                   "lng": {
-                    "default": null,
                     "nullable": true,
                     "type": "number",
                     "minimum": -180,
                     "maximum": 180
                   },
                   "is_default": {
-                    "default": false,
                     "type": "boolean"
                   }
                 }
@@ -20741,32 +20737,28 @@
                     "type": "string",
                     "pattern": "^\\d{5}$"
                   },
-                  "note": {
-                    "default": "",
-                    "type": "string",
-                    "maxLength": 255
-                  },
                   "label": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 40
                   },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
                   "lat": {
-                    "default": null,
                     "nullable": true,
                     "type": "number",
                     "minimum": -90,
                     "maximum": 90
                   },
                   "lng": {
-                    "default": null,
                     "nullable": true,
                     "type": "number",
                     "minimum": -180,
                     "maximum": 180
                   },
                   "is_default": {
-                    "default": false,
                     "type": "boolean"
                   }
                 }
