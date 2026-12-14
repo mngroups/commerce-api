@@ -1,8 +1,13 @@
 import { eq } from "drizzle-orm";
-import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { seedPlatformCategory, seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
-import { outbox, productMedia, stockMovements } from "../../../db/schema/index.js";
+import {
+  outbox,
+  platformCategories,
+  productMedia,
+  stockMovements,
+} from "../../../db/schema/index.js";
 
 const h = setupApp();
 const MANAGE = ["shop.product:manage"];
@@ -181,5 +186,71 @@ describe("catalog categories", () => {
     const events = await h().db.select().from(outbox).where(eq(outbox.topic, "category.changed"));
     expect(events).toHaveLength(3);
     expect(events.every((e) => e.shopId === SHOP_A)).toBe(true);
+  });
+});
+
+describe("mall category on a product", () => {
+  it("create and update set a platform category", async () => {
+    const wanita = await seedPlatformCategory(h().db);
+    const pria = await seedPlatformCategory(h().db, "pakaian-pria");
+    const res = await create({
+      name: "Kaos",
+      platform_category_id: wanita,
+      variants: [variant("K-1")],
+    });
+    expect(res.statusCode).toBe(201);
+    const { id, platform_category_id } = res.json().data;
+    expect(platform_category_id).toBe(wanita);
+    const moved = await call("PATCH", `/v1/catalog/products/${id}`, { platform_category_id: pria });
+    expect(moved.json().data.platform_category_id).toBe(pria);
+    const cleared = await call("PATCH", `/v1/catalog/products/${id}`, {
+      platform_category_id: null,
+    });
+    expect(cleared.json().data.platform_category_id).toBeNull();
+    const list = await call("GET", "/v1/catalog/products");
+    expect(list.json().data.items[0].platform_category_id).toBeNull();
+  });
+
+  it("an unknown or inactive platform category answers 422", async () => {
+    const res = await create({
+      name: "Kaos",
+      platform_category_id: "00000000-0000-4000-8000-000000000999",
+      variants: [variant("K-1")],
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("Kategori mall tidak ditemukan");
+
+    const wanita = await seedPlatformCategory(h().db);
+    const { id } = (await create({ name: "Kaos", variants: [variant("K-2")] })).json().data;
+    await h()
+      .db.update(platformCategories)
+      .set({ active: false })
+      .where(eq(platformCategories.id, wanita));
+    const patch = await call("PATCH", `/v1/catalog/products/${id}`, {
+      platform_category_id: wanita,
+      name: "Kaos Baru",
+    });
+    expect(patch.statusCode).toBe(422);
+    const after = await call("GET", `/v1/catalog/products/${id}`);
+    expect(after.json().data).toMatchObject({ name: "Kaos", platform_category_id: null });
+  });
+});
+
+describe("platform categories list", () => {
+  it("lists active platform categories, roots first", async () => {
+    const res = await call("GET", "/v1/platform-categories");
+    expect(res.statusCode).toBe(200);
+    const rows = res.json().data as { slug: string; parent_id: string | null }[];
+    expect(rows).toHaveLength(10);
+    expect(rows.slice(0, 2).map((r) => r.slug)).toEqual(["fashion", "makanan-minuman"]);
+    expect(rows.slice(2).every((r) => r.parent_id !== null)).toBe(true);
+    await h()
+      .db.update(platformCategories)
+      .set({ active: false })
+      .where(eq(platformCategories.slug, "minuman"));
+    expect((await call("GET", "/v1/platform-categories")).json().data).toHaveLength(9);
+    expect((await call("GET", "/v1/platform-categories", undefined, [])).statusCode).toBe(403);
+    const viaOrders = await call("GET", "/v1/platform-categories", undefined, ["shop.order:view"]);
+    expect(viaOrders.statusCode).toBe(200);
   });
 });

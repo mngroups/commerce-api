@@ -42,6 +42,8 @@ import { paymentAccountRoutes } from "./features/payments/seller-routes.js";
 import { createPaymentAccountService } from "./features/payments/seller-service.js";
 import { planRoutes } from "./features/plans/routes.js";
 import { createPlansService, createPlatformPlansService } from "./features/plans/service.js";
+import { platformCategoryRoutes } from "./features/platform-categories/routes.js";
+import { createPlatformCategoriesService } from "./features/platform-categories/service.js";
 import { sellerOrderRoutes } from "./features/seller-orders/routes.js";
 import { createSellerOrdersService } from "./features/seller-orders/service.js";
 import { createShopsRepository } from "./features/shops/repository.js";
@@ -196,6 +198,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(storefrontRoutes, { service: storefront });
   await app.register(catalogRoutes, {
     service: createCatalogService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
+  });
+  await app.register(platformCategoryRoutes, {
+    service: createPlatformCategoriesService(opts.db),
   });
   await app.register(stockRoutes, { service: createStockService(opts.db) });
 

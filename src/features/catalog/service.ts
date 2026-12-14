@@ -26,6 +26,7 @@ export const MESSAGES_CATALOG = {
   notFound: "Data tidak ditemukan",
   skuTaken: "SKU sudah dipakai",
   categoryMissing: "Kategori tidak ditemukan",
+  platformCategory: "Kategori mall tidak ditemukan",
 } as const;
 
 const IMPORT_BATCH = 100;
@@ -48,6 +49,7 @@ async function detail(tx: Db, product: ProductRow): Promise<ProductDetail> {
     name: product.name,
     description: product.description,
     category_id: product.categoryId,
+    platform_category_id: product.platformCategoryId,
     status: product.status,
     variants: vs.map((v) => ({
       id: v.id,
@@ -80,6 +82,12 @@ function categoryChanged(tx: Db, shopId: string): Promise<void> {
 async function mustCategory(tx: Db, id: string | null | undefined): Promise<void> {
   if (id && !(await repo.categoryExists(tx, id)))
     throw new AppError(422, MESSAGES_CATALOG.categoryMissing);
+}
+
+/** `platform_categories` has no RLS, so the shop transaction can read it. Active only. */
+async function mustPlatformCategory(tx: Db, id: string | null | undefined): Promise<void> {
+  if (id && !(await repo.platformCategoryActive(tx, id)))
+    throw new AppError(422, MESSAGES_CATALOG.platformCategory);
 }
 
 /** Inserts a variant; a SKU clash in this shop → 409. Initial stock is a `receive` movement. */
@@ -144,6 +152,7 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
             name: r.product.name,
             status: r.product.status,
             category_id: r.product.categoryId,
+            platform_category_id: r.product.platformCategoryId,
             variant_count: r.variantCount,
             price_min: r.priceMin,
             price_max: r.priceMax,
@@ -164,6 +173,7 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
       return inShop(caller, async (tx) => {
         await assertCanAddProducts(tx, caller.shopId, 1, limits);
         await mustCategory(tx, input.category_id);
+        await mustPlatformCategory(tx, input.platform_category_id);
         const slug = await uniqueSlug(
           (s) => repo.slugTaken(tx, "products", s),
           slugify(input.name)
@@ -174,6 +184,7 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
           name: input.name,
           description: input.description,
           categoryId: input.category_id ?? null,
+          platformCategoryId: input.platform_category_id ?? null,
           status: input.status,
         });
         for (const v of input.variants) await addVariant(tx, caller, product.id, v);
@@ -186,10 +197,12 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
       return inShop(caller, async (tx) => {
         await mustProduct(tx, id);
         await mustCategory(tx, patch.category_id);
+        await mustPlatformCategory(tx, patch.platform_category_id);
         await repo.updateProduct(tx, id, {
           name: patch.name,
           description: patch.description,
           categoryId: patch.category_id,
+          platformCategoryId: patch.platform_category_id,
           status: patch.status,
         });
         await changed(tx, caller.shopId, [id]);
