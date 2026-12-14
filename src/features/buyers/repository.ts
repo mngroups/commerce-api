@@ -123,7 +123,13 @@ export const buyersRepository = {
   async updateBuyer(
     tx: Db,
     id: string,
-    patch: { name?: string; phone?: string; phoneVerified?: boolean }
+    patch: {
+      name?: string | null;
+      phone?: string | null;
+      phoneVerified?: boolean;
+      email?: string | null;
+      phoneE164?: string | null;
+    }
   ): Promise<BuyerRow> {
     const [row] = await tx.update(buyers).set(patch).where(eq(buyers.id, id)).returning();
     return row as BuyerRow;

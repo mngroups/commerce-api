@@ -54,7 +54,7 @@ export const storeScope: FastifyPluginAsync<{
     whatsapp: Boolean(env.WHATSAPP_SENDER),
   });
   const auth = createBuyerAuth(buyers);
-  await app.register(buyerRoutes, { service: buyers, auth });
+  await app.register(buyerRoutes, { db, service: buyers, auth });
   await app.register(storeCatalogRoutes, {
     service: createStoreCatalogService(db, { mediaBaseUrl: env.MEDIA_BASE_URL }),
     shopOf,

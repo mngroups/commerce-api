@@ -15,6 +15,8 @@ export const MESSAGES_BUYERS = {
   signIn: "Silakan masuk terlebih dahulu",
   badPhone: "Nomor WhatsApp tidak valid",
   whatsappOff: "Masuk lewat WhatsApp belum tersedia, gunakan email",
+  identityConflict:
+    "Akun lain dengan email atau nomor ini sudah memakai data yang berbeda. Hubungi kami untuk menggabungkannya",
 } as const;
 
 const REQUESTS_PER_WINDOW = 3;

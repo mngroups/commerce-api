@@ -27,6 +27,21 @@ export function storeClient(h: () => Harness) {
         payload: { variant_id, qty },
       });
     },
+    /** Signs in with a WhatsApp code (needs `WHATSAPP_SENDER=console`). */
+    async loginPhone(phone: string): Promise<Record<string, string>> {
+      await h().app.inject({ method: "POST", url: "/store/v1/auth/otp", payload: { phone } });
+      const res = await h().app.inject({
+        method: "POST",
+        url: "/store/v1/auth/verify",
+        payload: { phone, code: await this.lastCode() },
+      });
+      return { authorization: `Buyer ${res.json().data.token}` };
+    },
+    /** The code the last login message carried (messages go through the outbox). */
+    async lastCode(): Promise<string> {
+      const rows = await h().db.select().from(outbox).where(eq(outbox.topic, "notification.send"));
+      return String(rows.at(-1)?.payload.text).match(/\d{6}/)?.[0] as string;
+    },
     async login(email: string): Promise<Record<string, string>> {
       await h().app.inject({ method: "POST", url: "/store/v1/auth/otp", payload: { email } });
       const rows = await h().db.select().from(outbox).where(eq(outbox.topic, "notification.send"));
