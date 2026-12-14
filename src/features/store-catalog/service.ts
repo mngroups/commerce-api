@@ -19,45 +19,60 @@ export function availableOf(
 
 export type StoreCatalogOptions = { mediaBaseUrl?: string };
 
+/**
+ * Products in the Store API shape. `bufferOf` gives each product's shop the stock buffer of
+ * the channel it is shown on (own store for a storefront, mall for the mall).
+ */
+export async function shapeProducts(
+  tx: Db,
+  rows: ProductRow[],
+  o: { mediaUrl: (key: string) => string; bufferOf: (shopId: string) => number }
+): Promise<StoreProduct[]> {
+  const ids = rows.map((p) => p.id);
+  const [vs, media] = await Promise.all([repo.variantsOf(tx, ids), repo.mediaOf(tx, ids)]);
+  const byProduct = <T extends { productId: string }>(list: T[], id: string) =>
+    list.filter((x) => x.productId === id);
+  return rows.map((p) => {
+    const pv = byProduct(vs, p.id);
+    const prices = pv.map((v) => v.price);
+    const buffer = o.bufferOf(p.shopId);
+    return {
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      description: p.description,
+      category_id: p.categoryId,
+      media: byProduct<ProductMediaRow>(media, p.id).map((m) => ({
+        url: o.mediaUrl(m.s3Key),
+        alt: m.alt,
+      })),
+      variants: pv.map((v) => ({
+        id: v.id,
+        sku: v.sku,
+        options: v.options,
+        price: v.price,
+        compare_at_price: v.compareAtPrice,
+        available: availableOf(v, buffer),
+        weight_grams: v.weightGrams,
+      })),
+      price_min: prices.length ? Math.min(...prices) : 0,
+      price_max: prices.length ? Math.max(...prices) : 0,
+    };
+  });
+}
+
+/** Strips a trailing slash; unset base → the bare key. */
+export function mediaUrlOf(baseUrl?: string): (key: string) => string {
+  const base = baseUrl?.replace(/\/+$/, "");
+  return (key) => (base ? `${base}/${key}` : key);
+}
+
 export function createStoreCatalogService(db: Db, opts: StoreCatalogOptions = {}) {
-  const base = opts.mediaBaseUrl?.replace(/\/+$/, "");
-  const mediaUrl = (key: string) => (base ? `${base}/${key}` : key);
+  const mediaUrl = mediaUrlOf(opts.mediaBaseUrl);
 
   async function shape(tx: Db, rows: ProductRow[]): Promise<StoreProduct[]> {
-    const ids = rows.map((p) => p.id);
-    const [vs, media, buffer] = await Promise.all([
-      repo.variantsOf(tx, ids),
-      repo.mediaOf(tx, ids),
-      repo.ownStoreBuffer(tx),
-    ]);
-    const byProduct = <T extends { productId: string }>(list: T[], id: string) =>
-      list.filter((x) => x.productId === id);
-    return rows.map((p) => {
-      const pv = byProduct(vs, p.id);
-      const prices = pv.map((v) => v.price);
-      return {
-        id: p.id,
-        slug: p.slug,
-        name: p.name,
-        description: p.description,
-        category_id: p.categoryId,
-        media: byProduct<ProductMediaRow>(media, p.id).map((m) => ({
-          url: mediaUrl(m.s3Key),
-          alt: m.alt,
-        })),
-        variants: pv.map((v) => ({
-          id: v.id,
-          sku: v.sku,
-          options: v.options,
-          price: v.price,
-          compare_at_price: v.compareAtPrice,
-          available: availableOf(v, buffer),
-          weight_grams: v.weightGrams,
-        })),
-        price_min: prices.length ? Math.min(...prices) : 0,
-        price_max: prices.length ? Math.max(...prices) : 0,
-      };
-    });
+    const buffer = await repo.ownStoreBuffer(tx);
+    return shapeProducts(tx, rows, { mediaUrl, bufferOf: () => buffer });
   }
 
   return {

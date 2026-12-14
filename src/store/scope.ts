@@ -11,8 +11,11 @@ import { createCartService } from "../features/cart/service.js";
 import { mallCheckoutRoutes } from "../features/checkout/mall-routes.js";
 import { checkoutRoutes } from "../features/checkout/routes.js";
 import { createCheckoutService } from "../features/checkout/service.js";
+import { mallCatalogRoutes } from "../features/mall/routes.js";
+import { createMallCatalogService } from "../features/mall/service.js";
 import type { PaymentService } from "../features/payments/ensure.js";
 import { paymentRoutes } from "../features/payments/routes.js";
+import { createPlatformCategoriesService } from "../features/platform-categories/service.js";
 import { storeCatalogRoutes } from "../features/store-catalog/routes.js";
 import { createStoreCatalogService } from "../features/store-catalog/service.js";
 import type { StorefrontService } from "../features/storefront/service.js";
@@ -81,6 +84,12 @@ export const storeScope: FastifyPluginAsync<{
       prefix: "/mall",
       service: checkout,
       auth,
+      guard: createMallGuard(env.MALL_CLIENT_SECRETS),
+    });
+    await app.register(mallCatalogRoutes, {
+      prefix: "/mall",
+      service: createMallCatalogService(db, { mediaBaseUrl: env.MEDIA_BASE_URL }),
+      categories: createPlatformCategoriesService(db),
       guard: createMallGuard(env.MALL_CLIENT_SECRETS),
     });
     await app.register(buyerAddressRoutes, {
