@@ -2,6 +2,7 @@ import type { IdentityVerify, IdentityVerifyResult } from "@mono/commerce";
 import type { Db } from "../../db/client.js";
 import type { BuyerRow } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
+import { mergeBuyers } from "./merge.js";
 import { buyersRepository as repo } from "./repository.js";
 import {
   type BuyersService,
@@ -31,12 +32,21 @@ export async function linkIdentity(
   const id = identifierOf(body);
   const now = new Date();
   const codeId = await buyers.check(id, body.code, now);
-  // system: buyers and login codes are platform-wide.
+  // Spent in its own transaction, so a refused merge (409) still uses the code up.
+  // system: login codes are platform-wide.
+  await withSystem(db, (tx) => buyers.consume(tx, codeId, now));
+  // system: a merge moves the orders and customer rows of every shop the buyers used.
   return withSystem(db, async (tx) => {
-    await buyers.consume(tx, codeId, now);
     const owner = await ownerOf(tx, id);
-    if (owner && owner.id !== caller.id) throw new Error("merge not implemented");
-    const row = owner ? caller : await repo.updateBuyer(tx, caller.id, identityPatch(id));
-    return { profile: toProfile(row), session: null };
+    if (!owner) {
+      const row = await repo.updateBuyer(tx, caller.id, identityPatch(id));
+      return { profile: toProfile(row), session: null };
+    }
+    if (owner.id === caller.id) return { profile: toProfile(caller), session: null };
+    const { survivor } = await mergeBuyers(tx, caller.id, owner.id);
+    // The caller's own sessions went with the absorbed row: hand them the survivor's.
+    const session =
+      survivor.id === caller.id ? null : await buyers.startSession(tx, survivor.id, now);
+    return { profile: toProfile(survivor), session };
   });
 }
