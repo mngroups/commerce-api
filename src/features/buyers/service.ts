@@ -24,7 +24,8 @@ export type BuyersOptions = { otpTtlSeconds: number; sessionDays: number };
 export function toProfile(b: BuyerRow): BuyerProfile {
   return {
     id: b.id,
-    email: b.email,
+    // Until @mono/commerce 0.6.0 (Task 3): no phone-only buyer can exist before then.
+    email: b.email ?? "",
     name: b.name,
     phone: b.phone,
     phone_verified: b.phoneVerified,
@@ -41,11 +42,17 @@ export function createBuyersService(db: Db, opts: BuyersOptions) {
       const now = new Date();
       // system: buyers, sessions and login codes are platform-wide.
       await withSystem(db, async (tx) => {
-        const recent = await repo.countRecentCodes(tx, email, new Date(now.getTime() - WINDOW_MS));
+        const recent = await repo.countRecentCodes(
+          tx,
+          "email",
+          email,
+          new Date(now.getTime() - WINDOW_MS)
+        );
         if (recent >= REQUESTS_PER_WINDOW) throw new AppError(429, MESSAGES_BUYERS.tooMany);
         const code = newOtpCode();
         await repo.insertCode(tx, {
-          email,
+          channel: "email",
+          destination: email,
           codeHash: hashToken(code),
           expiresAt: new Date(now.getTime() + opts.otpTtlSeconds * 1000),
         });
@@ -69,7 +76,7 @@ export function createBuyersService(db: Db, opts: BuyersOptions) {
     async verifyOtp(rawEmail: string, code: string): Promise<BuyerSession> {
       const email = normalize(rawEmail);
       const now = new Date();
-      const live = await repo.latestLiveCode(db, email, now);
+      const live = await repo.latestLiveCode(db, "email", email, now);
       if (!live || !(await repo.spendAttempt(db, live.id, MAX_ATTEMPTS))) {
         throw new AppError(422, MESSAGES_BUYERS.badCode);
       }

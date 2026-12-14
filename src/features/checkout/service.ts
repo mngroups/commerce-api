@@ -170,7 +170,9 @@ export function createCheckoutService(
         phone: buyer.phone ?? input.address.phone,
       });
     }
-    const email = buyer.email;
+    // The contact email for this checkout. A phone-only buyer types one; it is never written
+    // to `buyers.email`, so typing someone else's email can't claim their account.
+    const email = buyer.email ?? input.email.trim().toLowerCase();
     const checkout = await orders.insertCheckout(tx, {
       buyerId: buyer.id,
       email,

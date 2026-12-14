@@ -14005,6 +14005,7 @@
                                 "type": "string"
                               },
                               "email": {
+                                "nullable": true,
                                 "type": "string"
                               },
                               "phone": {
@@ -14128,6 +14129,7 @@
                           "type": "string"
                         },
                         "email": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "phone": {
@@ -14291,6 +14293,7 @@
                           "type": "string"
                         },
                         "email": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "phone": {

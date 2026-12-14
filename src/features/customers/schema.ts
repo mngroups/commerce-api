@@ -10,7 +10,7 @@ export const customerListQuerySchema = z.object({
 export const customerSchema = z.object({
   buyer_id: z.string(),
   name: z.string().nullable(),
-  email: z.string(),
+  email: z.string().nullable(),
   phone: z.string().nullable(),
   order_count: z.number(),
   total_spent: z.number(),

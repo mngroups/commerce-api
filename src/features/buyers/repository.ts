@@ -1,27 +1,54 @@
 import { and, count, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { type BuyerRow, buyerSessions, buyers, otpCodes } from "../../db/schema/index.js";
+import {
+  type BuyerRow,
+  buyerSessions,
+  buyers,
+  type OTP_CHANNELS,
+  otpCodes,
+} from "../../db/schema/index.js";
+
+export type OtpChannel = (typeof OTP_CHANNELS)[number];
 
 /** Queries only. Buyers, sessions and codes are platform-wide (not RLS-scoped). */
 export const buyersRepository = {
-  async countRecentCodes(tx: Db, email: string, since: Date): Promise<number> {
+  async countRecentCodes(
+    tx: Db,
+    channel: OtpChannel,
+    destination: string,
+    since: Date
+  ): Promise<number> {
     const [row] = await tx
       .select({ n: count() })
       .from(otpCodes)
-      .where(and(eq(otpCodes.email, email), gt(otpCodes.createdAt, since)));
+      .where(
+        and(
+          eq(otpCodes.channel, channel),
+          eq(otpCodes.destination, destination),
+          gt(otpCodes.createdAt, since)
+        )
+      );
     return row?.n ?? 0;
   },
 
-  async insertCode(tx: Db, v: { email: string; codeHash: string; expiresAt: Date }) {
+  async insertCode(
+    tx: Db,
+    v: { channel: OtpChannel; destination: string; codeHash: string; expiresAt: Date }
+  ) {
     await tx.insert(otpCodes).values(v);
   },
 
-  async latestLiveCode(tx: Db, email: string, now: Date) {
+  async latestLiveCode(tx: Db, channel: OtpChannel, destination: string, now: Date) {
     const [row] = await tx
       .select()
       .from(otpCodes)
       .where(
-        and(eq(otpCodes.email, email), isNull(otpCodes.consumedAt), gt(otpCodes.expiresAt, now))
+        and(
+          eq(otpCodes.channel, channel),
+          eq(otpCodes.destination, destination),
+          isNull(otpCodes.consumedAt),
+          gt(otpCodes.expiresAt, now)
+        )
       )
       .orderBy(desc(otpCodes.createdAt))
       .limit(1);
