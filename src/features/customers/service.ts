@@ -23,7 +23,7 @@ function toCustomer({ customer: c, buyer: b, lastAddress }: CustomerRow): Custom
     buyer_id: b.id,
     name: b.name ?? lastAddress?.recipient ?? null,
     email: b.email,
-    phone: b.phone ?? lastAddress?.phone ?? null,
+    phone: b.phoneE164 ?? b.phone ?? lastAddress?.phone ?? null,
     order_count: c.orderCount,
     total_spent: c.totalSpent,
     last_order_at: c.lastOrderAt.toISOString(),

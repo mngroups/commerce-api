@@ -3,7 +3,7 @@ import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { storeClient } from "../../../__tests__/store.js";
-import { buyers } from "../../../db/schema/index.js";
+import { buyers, shopCustomers } from "../../../db/schema/index.js";
 import { withShop } from "../../../db/with-shop.js";
 import { createOrderFromChannel } from "../../orders/service.js";
 
@@ -126,5 +126,48 @@ describe("customers", () => {
   it("needs the export permission", async () => {
     const res = await h().app.inject({ url: "/v1/customers/export", headers: await h().as(VIEW) });
     expect(res.statusCode).toBe(403);
+  });
+});
+
+describe("customers without an email", () => {
+  async function phoneOnly() {
+    const [buyer] = await h()
+      .db.insert(buyers)
+      .values({ phoneE164: "+6281234567890", name: "Wati" })
+      .returning();
+    await h().db.insert(shopCustomers).values({
+      shopId: SHOP_A,
+      buyerId: buyer!.id,
+      firstOrderAt: new Date(),
+      lastOrderAt: new Date(),
+      orderCount: 1,
+      totalSpent: 50000,
+    });
+    return buyer!;
+  }
+
+  it("lists a phone-only customer", async () => {
+    await phoneOnly();
+    const list = await h().app.inject({ url: "/v1/customers", headers: await h().as(VIEW) });
+    expect(list.statusCode).toBe(200);
+    expect(list.json().data.items[0]).toMatchObject({
+      name: "Wati",
+      email: null,
+      phone: "+6281234567890",
+    });
+  });
+
+  it("search finds a customer by WhatsApp number in any spelling", async () => {
+    const buyer = await phoneOnly();
+    const headers = await h().as(VIEW);
+    for (const term of ["0812 3456 7890", "+6281234567890", "6281234567890"]) {
+      const res = await h().app.inject({
+        url: `/v1/customers?search=${encodeURIComponent(term)}`,
+        headers,
+      });
+      expect(res.json().data.items.map((c: { buyer_id: string }) => c.buyer_id)).toEqual([
+        buyer.id,
+      ]);
+    }
   });
 });

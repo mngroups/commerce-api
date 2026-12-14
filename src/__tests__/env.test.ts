@@ -169,3 +169,17 @@ describe("loadEnv (MN's Xendit account)", () => {
     ).not.toThrow();
   });
 });
+
+describe("loadEnv (WhatsApp sender)", () => {
+  const prod = { ...minimal, NODE_ENV: "production", SMTP_URL: "smtp://u:p@mail:587" };
+  it("is unset by default and accepts console outside production", () => {
+    expect(loadEnv(minimal).WHATSAPP_SENDER).toBeUndefined();
+    expect(loadEnv({ ...minimal, WHATSAPP_SENDER: "console" }).WHATSAPP_SENDER).toBe("console");
+  });
+  it("WHATSAPP_SENDER=console is refused in production", () => {
+    expect(() => loadEnv({ ...prod, WHATSAPP_SENDER: "console" })).toThrow(
+      /WHATSAPP_SENDER=console would log sign-in codes in production/
+    );
+    expect(() => loadEnv(prod)).not.toThrow();
+  });
+});

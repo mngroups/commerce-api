@@ -3,6 +3,7 @@ import type { Env } from "../env.js";
 import { buildDrafts } from "../features/billing/build.js";
 import { applyOverdue } from "../features/billing/overdue.js";
 import {
+  createChannelSender,
   createConsoleSender,
   createSmtpSender,
   type NotificationSender,
@@ -11,8 +12,13 @@ import { createHandlers } from "./handlers.js";
 import { drainOutbox } from "./outbox.js";
 import { purgeDisconnectedKeys, sweepExpired } from "./sweep.js";
 
-export function notifierFromEnv(env: Pick<Env, "SMTP_URL" | "MAIL_FROM">): NotificationSender {
-  return env.SMTP_URL ? createSmtpSender(env.SMTP_URL, env.MAIL_FROM) : createConsoleSender();
+export function notifierFromEnv(
+  env: Pick<Env, "SMTP_URL" | "MAIL_FROM"> & Partial<Pick<Env, "WHATSAPP_SENDER">>
+): NotificationSender {
+  return createChannelSender({
+    email: env.SMTP_URL ? createSmtpSender(env.SMTP_URL, env.MAIL_FROM) : createConsoleSender(),
+    whatsapp: env.WHATSAPP_SENDER === "console" ? createConsoleSender() : undefined,
+  });
 }
 
 export type Jobs = {

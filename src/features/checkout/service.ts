@@ -161,7 +161,8 @@ export function createCheckoutService(
     }
 
     let buyer =
-      ctx.buyer ?? (await buyersRepository.upsertBuyer(tx, input.email.trim().toLowerCase()));
+      ctx.buyer ??
+      (await buyersRepository.upsertBuyerByEmail(tx, input.email.trim().toLowerCase()));
     if (ctx.buyer && (!buyer.name || !buyer.phone)) {
       // A logged-in (verified) buyer's first address fills their empty profile; the phone
       // stays unverified. A guest's details stay on the order only: anyone can type an email.
@@ -170,7 +171,9 @@ export function createCheckoutService(
         phone: buyer.phone ?? input.address.phone,
       });
     }
-    const email = buyer.email;
+    // The contact email for this checkout. A phone-only buyer types one; it is never written
+    // to `buyers.email`, so typing someone else's email can't claim their account.
+    const email = buyer.email ?? input.email.trim().toLowerCase();
     const checkout = await orders.insertCheckout(tx, {
       buyerId: buyer.id,
       email,

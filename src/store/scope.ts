@@ -2,6 +2,8 @@ import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { createFlatRateProvider } from "../adapters/shipping/flat-rate.js";
 import type { Db } from "../db/client.js";
 import type { Env } from "../env.js";
+import { buyerAddressRoutes } from "../features/buyer-addresses/routes.js";
+import { createBuyerAddressesService } from "../features/buyer-addresses/service.js";
 import { buyerRoutes } from "../features/buyers/routes.js";
 import { createBuyersService } from "../features/buyers/service.js";
 import { cartRoutes } from "../features/cart/routes.js";
@@ -51,9 +53,12 @@ export const storeScope: FastifyPluginAsync<{
   const buyers = createBuyersService(db, {
     otpTtlSeconds: env.OTP_TTL_SECONDS,
     sessionDays: env.BUYER_SESSION_DAYS,
+    whatsapp: Boolean(env.WHATSAPP_SENDER),
   });
   const auth = createBuyerAuth(buyers);
-  await app.register(buyerRoutes, { service: buyers, auth });
+  await app.register(buyerRoutes, { db, service: buyers, auth });
+  const addresses = createBuyerAddressesService(db);
+  await app.register(buyerAddressRoutes, { prefix: "/me/addresses", service: addresses, auth });
   await app.register(storeCatalogRoutes, {
     service: createStoreCatalogService(db, { mediaBaseUrl: env.MEDIA_BASE_URL }),
     shopOf,
@@ -75,6 +80,12 @@ export const storeScope: FastifyPluginAsync<{
     await app.register(mallCheckoutRoutes, {
       prefix: "/mall",
       service: checkout,
+      auth,
+      guard: createMallGuard(env.MALL_CLIENT_SECRETS),
+    });
+    await app.register(buyerAddressRoutes, {
+      prefix: "/mall/me/addresses",
+      service: addresses,
       auth,
       guard: createMallGuard(env.MALL_CLIENT_SECRETS),
     });

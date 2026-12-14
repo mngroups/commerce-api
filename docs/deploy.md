@@ -52,6 +52,7 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
   - Stock stays correct either way, because expired reservations stop counting at checkout.
 - Point `DATABASE_URL` at a pooler and keep `DB_POOL_MAX` at 1–3. Set `MIGRATION_DATABASE_URL` to a direct connection.
 - Migrations run in the production build only (`scripts/vercel-build.sh`).
+  - They run **before** the new deployment is promoted, so the old one briefly serves against the new schema. Migration `0014` (Akun Omza) drops `otp_codes.email`: buyer sign-in on the old deployment fails until the new one is live, typically a minute or two. Deploy it at a quiet hour.
 
 ## 4. Environment
 
@@ -71,6 +72,7 @@ All template variables (auth, S3, rate limits) are documented in the README. The
 | `PLATFORM_XENDIT_CALLBACK_TOKEN` | SaaS               | Callback token of that same Xendit account (verifies `/v1/platform/billing/webhook/xendit`)                                                                                 |
 | `OTP_TTL_SECONDS`                | no (300)           | Buyer login code lifetime                                                                                                                                                   |
 | `BUYER_SESSION_DAYS`             | no (30)            | Buyer session length                                                                                                                                                        |
+| `WHATSAPP_SENDER`                | no                 | WhatsApp sign-in codes. Leave **unset** in production until a WhatsApp provider ships (phone sign-in answers 503); `console` logs codes and is refused in production        |
 | `MEDIA_BASE_URL`                 | recommended        | Public base for product images: a CDN or public bucket URL, or `<this API>/media` for a private bucket (each image then redirects to a 1-hour signed read)                  |
 | `PAYMENT_CREDENTIALS_KEY`        | for online payment | Base64, 32 bytes. Seals shops' Xendit keys. Keep it in the secret store; changing it means every shop reconnects Xendit                                                     |
 | `PUBLIC_API_URL`                 | for online payment | Public origin of this API (`https://api.example.id`), for the webhook URL sellers paste into Xendit                                                                         |

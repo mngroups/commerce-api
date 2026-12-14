@@ -3,6 +3,8 @@ import { z } from "zod";
 export {
   buyerProfileSchema,
   buyerSessionSchema,
+  identityVerifyResultSchema,
+  identityVerifySchema,
   otpRequestSchema,
   otpVerifySchema,
 } from "@mono/commerce";

@@ -71,6 +71,20 @@ describe("buyer otp login", () => {
   });
 });
 
+describe("whatsapp sign-in without a sender", () => {
+  it("phone sign-in is off without a whatsapp sender", async () => {
+    const res = await h().app.inject({
+      method: "POST",
+      url: "/store/v1/auth/otp",
+      payload: { phone: "081234567890" },
+    });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().message).toBe("Masuk lewat WhatsApp belum tersedia, gunakan email");
+    expect(await h().db.select().from(otpCodes)).toHaveLength(0);
+    expect(await h().db.select().from(outbox)).toHaveLength(0);
+  });
+});
+
 describe("buyer profile and session", () => {
   async function login() {
     await requestOtp("a@x.com");
