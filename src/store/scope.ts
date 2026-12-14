@@ -51,6 +51,7 @@ export const storeScope: FastifyPluginAsync<{
   const buyers = createBuyersService(db, {
     otpTtlSeconds: env.OTP_TTL_SECONDS,
     sessionDays: env.BUYER_SESSION_DAYS,
+    whatsapp: Boolean(env.WHATSAPP_SENDER),
   });
   const auth = createBuyerAuth(buyers);
   await app.register(buyerRoutes, { service: buyers, auth });

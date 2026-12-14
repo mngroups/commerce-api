@@ -15211,16 +15211,32 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "email": {
-                    "type": "string",
-                    "format": "email",
-                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "email": {
+                        "type": "string",
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                      }
+                    },
+                    "required": [
+                      "email"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "phone": {
+                        "type": "string",
+                        "pattern": "^\\+?[\\d\\s()-]{8,20}$"
+                      }
+                    },
+                    "required": [
+                      "phone"
+                    ]
                   }
-                },
-                "required": [
-                  "email"
                 ]
               }
             }
@@ -15280,21 +15296,42 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "email": {
-                    "type": "string",
-                    "format": "email",
-                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "email": {
+                        "type": "string",
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$"
+                      }
+                    },
+                    "required": [
+                      "email",
+                      "code"
+                    ]
                   },
-                  "code": {
-                    "type": "string",
-                    "pattern": "^\\d{6}$"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "phone": {
+                        "type": "string",
+                        "pattern": "^\\+?[\\d\\s()-]{8,20}$"
+                      },
+                      "code": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$"
+                      }
+                    },
+                    "required": [
+                      "phone",
+                      "code"
+                    ]
                   }
-                },
-                "required": [
-                  "email",
-                  "code"
                 ]
               }
             }
@@ -15439,6 +15476,11 @@
                           "type": "string"
                         },
                         "email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "phone_e164": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "name": {
@@ -15456,6 +15498,7 @@
                       "required": [
                         "id",
                         "email",
+                        "phone_e164",
                         "name",
                         "phone",
                         "phone_verified"
@@ -15530,6 +15573,11 @@
                           "type": "string"
                         },
                         "email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "phone_e164": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "name": {
@@ -15547,6 +15595,7 @@
                       "required": [
                         "id",
                         "email",
+                        "phone_e164",
                         "name",
                         "phone",
                         "phone_verified"

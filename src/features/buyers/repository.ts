@@ -74,7 +74,26 @@ export const buyersRepository = {
     return rows.length > 0;
   },
 
-  async upsertBuyer(tx: Db, email: string): Promise<BuyerRow> {
+  async buyerByEmail(tx: Db, email: string): Promise<BuyerRow | null> {
+    const [row] = await tx.select().from(buyers).where(eq(buyers.email, email)).limit(1);
+    return row ?? null;
+  },
+
+  async buyerByPhone(tx: Db, e164: string): Promise<BuyerRow | null> {
+    const [row] = await tx.select().from(buyers).where(eq(buyers.phoneE164, e164)).limit(1);
+    return row ?? null;
+  },
+
+  /** A new phone-only buyer; the verified number is also their contact phone. */
+  async insertBuyerByPhone(tx: Db, e164: string): Promise<BuyerRow> {
+    const [row] = await tx
+      .insert(buyers)
+      .values({ phoneE164: e164, phone: e164, phoneVerified: true })
+      .returning();
+    return row as BuyerRow;
+  },
+
+  async upsertBuyerByEmail(tx: Db, email: string): Promise<BuyerRow> {
     const [row] = await tx
       .insert(buyers)
       .values({ email })

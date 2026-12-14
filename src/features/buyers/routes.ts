@@ -20,8 +20,13 @@ export const buyerRoutes: FastifyPluginAsyncZod<{
     "/auth/otp",
     { schema: { body: otpRequestSchema, response: { 200: envelopeSchema(z.null()) } } },
     async (request, reply) => {
-      await service.requestOtp(request.body.email);
-      reply.ok(null, { message: "Kode masuk sudah dikirim ke email Anda" });
+      const sent = await service.requestOtp(request.body);
+      reply.ok(null, {
+        message:
+          sent.channel === "whatsapp"
+            ? "Kode masuk sudah dikirim ke WhatsApp Anda"
+            : "Kode masuk sudah dikirim ke email Anda",
+      });
     }
   );
 
@@ -29,7 +34,7 @@ export const buyerRoutes: FastifyPluginAsyncZod<{
     "/auth/verify",
     { schema: { body: otpVerifySchema, response: { 200: envelopeSchema(buyerSessionSchema) } } },
     async (request, reply) => {
-      reply.ok(await service.verifyOtp(request.body.email, request.body.code));
+      reply.ok(await service.verifyOtp(request.body));
     }
   );
 

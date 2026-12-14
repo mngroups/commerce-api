@@ -77,6 +77,9 @@ export const envSchema = z
     // Store API buyer login.
     OTP_TTL_SECONDS: int(300),
     BUYER_SESSION_DAYS: int(30),
+    // WhatsApp sign-in codes. Unset → phone sign-in answers 503 (until project 2c's
+    // provider); `console` logs them, for local development only.
+    WHATSAPP_SENDER: z.enum(["console"]).optional(),
     // Public base for product media keys (CDN or bucket URL); unset → the bare key.
     MEDIA_BASE_URL: z.url().optional(),
     /** Signs storefront draft-preview tokens; unset turns preview off. */
@@ -137,6 +140,13 @@ export const envSchema = z
         code: "custom",
         path: ["SMTP_URL"],
         message: "SMTP_URL is required in production",
+      });
+    }
+    if (env.NODE_ENV === "production" && env.WHATSAPP_SENDER === "console") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["WHATSAPP_SENDER"],
+        message: "WHATSAPP_SENDER=console would log sign-in codes in production",
       });
     }
     if (Boolean(env.S3_ACCESS_KEY_ID) !== Boolean(env.S3_SECRET_ACCESS_KEY)) {

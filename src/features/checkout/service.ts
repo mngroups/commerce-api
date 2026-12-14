@@ -161,7 +161,8 @@ export function createCheckoutService(
     }
 
     let buyer =
-      ctx.buyer ?? (await buyersRepository.upsertBuyer(tx, input.email.trim().toLowerCase()));
+      ctx.buyer ??
+      (await buyersRepository.upsertBuyerByEmail(tx, input.email.trim().toLowerCase()));
     if (ctx.buyer && (!buyer.name || !buyer.phone)) {
       // A logged-in (verified) buyer's first address fills their empty profile; the phone
       // stays unverified. A guest's details stay on the order only: anyone can type an email.
