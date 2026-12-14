@@ -3,7 +3,7 @@ import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { storeClient } from "../../../__tests__/store.js";
-import { buyers } from "../../../db/schema/index.js";
+import { buyers, orders, outbox } from "../../../db/schema/index.js";
 
 const h = setupApp({ WHATSAPP_SENDER: "console" });
 const store = storeClient(h);
@@ -95,6 +95,10 @@ describe("link a second identifier", () => {
       headers,
     });
     expect(res.statusCode).toBe(201);
+    const [order] = await h().db.select().from(orders);
+    expect(order?.buyerSnapshot.email).toBe("victim@x.id");
+    const mails = await h().db.select().from(outbox).where(eq(outbox.topic, "notification.send"));
+    expect(mails.at(-1)?.payload).toMatchObject({ to: "victim@x.id" });
     const [row] = await h().db.select().from(buyers).where(eq(buyers.id, id));
     expect(row?.email).toBeNull();
     const victim = await store.login("victim@x.id");

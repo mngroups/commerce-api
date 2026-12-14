@@ -8,6 +8,7 @@ import {
   shopCustomers,
 } from "../../db/schema/index.js";
 import { escapeLike } from "../../lib/like.js";
+import { normalizePhone } from "../../lib/phone.js";
 
 export type CustomerRow = {
   customer: ShopCustomerRow;
@@ -30,7 +31,14 @@ export const customersRepository = {
     const conds: SQL[] = [];
     if (p.search) {
       const term = `%${escapeLike(p.search)}%`;
-      conds.push(or(ilike(buyers.name, term), ilike(buyers.email, term)) as SQL);
+      const phone = normalizePhone(p.search);
+      conds.push(
+        or(
+          ilike(buyers.name, term),
+          ilike(buyers.email, term),
+          ...(phone ? [eq(buyers.phoneE164, phone)] : [])
+        ) as SQL
+      );
     }
     const where = conds.length ? and(...conds) : undefined;
     const orderBy =
