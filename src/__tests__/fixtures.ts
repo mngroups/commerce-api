@@ -4,6 +4,7 @@ import type { Db } from "../db/client.js";
 import {
   orders,
   type PlanCode,
+  platformCategories,
   products,
   type ShopSubscriptionRow,
   type SubscriptionStatus,
@@ -116,4 +117,13 @@ export async function seedProducts(db: Db, shopId: string, n: number): Promise<v
       status: "draft" as const,
     }))
   );
+}
+
+/** The id of a seeded mall category (`pakaian-wanita`, under `fashion`). */
+export async function seedPlatformCategory(db: Db, slug = "pakaian-wanita"): Promise<string> {
+  const [row] = await db
+    .select({ id: platformCategories.id })
+    .from(platformCategories)
+    .where(eq(platformCategories.slug, slug));
+  return row!.id;
 }

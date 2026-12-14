@@ -1,6 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import {
+  seedPlatformCategory,
+  seedProduct,
+  seedShop,
+  seedSubscription,
+} from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { storeClient } from "../../../__tests__/store.js";
@@ -21,7 +25,7 @@ async function listed(shopId: string, slug: string) {
   });
   await h()
     .db.update(products)
-    .set({ platformCategoryId: randomUUID() })
+    .set({ platformCategoryId: await seedPlatformCategory(h().db) })
     .where(eq(products.id, product.id));
   return variant.id;
 }

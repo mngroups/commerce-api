@@ -12,6 +12,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { createdAt, inList, money, shopId, updatedAt } from "./columns.js";
+import { platformCategories } from "./platform.js";
 
 export const PRODUCT_STATUSES = ["draft", "active", "archived"] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
@@ -38,8 +39,10 @@ export const products = pgTable(
     name: varchar("name", { length: 200 }).notNull(),
     description: text("description").notNull().default(""),
     categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
-    /** Mall taxonomy (project 4); unused in project 1. */
-    platformCategoryId: uuid("platform_category_id"),
+    /** Where the product sits on the mall; null keeps it off the mall. */
+    platformCategoryId: uuid("platform_category_id").references(() => platformCategories.id, {
+      onDelete: "set null",
+    }),
     status: text("status", { enum: PRODUCT_STATUSES }).notNull().default("draft"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -48,6 +51,12 @@ export const products = pgTable(
     unique("products_shop_slug").on(t.shopId, t.slug),
     check("products_status_check", sql.raw(`status in (${inList(PRODUCT_STATUSES)})`)),
     index("products_shop_updated_idx").on(t.shopId, t.updatedAt.desc()),
+    // Mall search. Must stay identical to PRODUCT_TSVECTOR in src/features/mall/search.ts,
+    // or Postgres won't use the index.
+    index("products_search_idx").using(
+      "gin",
+      sql`to_tsvector('simple', coalesce(${t.name}, '') || ' ' || coalesce(${t.description}, ''))`
+    ),
   ]
 );
 
