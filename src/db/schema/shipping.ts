@@ -26,6 +26,10 @@ export type ShipmentProof = { photo_key?: string; recipient_code?: string };
  * F6 (prepared): a parcel on its way. One shipment may carry several orders (titip belanja).
  * RLS follows the shop that created it; a cross-shop shipment comes only from the courier
  * network (project 10), through withSystem.
+ *
+ * Not every order has one: orders shipped before this table existed, and marketplace orders
+ * (their logistics are the marketplace's), have none. Readers fall back to the order's own
+ * `courier`/`tracking_number`.
  */
 export const shipments = pgTable(
   "shipments",
@@ -53,6 +57,7 @@ export const shipments = pgTable(
       sql.raw(`provider_kind in (${inList(SHIPMENT_PROVIDER_KINDS)})`)
     ),
     check("shipments_status_check", sql.raw(`status in (${inList(SHIPMENT_STATUSES)})`)),
+    check("shipments_provider_check", sql`${t.provider} <> ''`),
     check("shipments_money_check", sql`${t.cost} >= 0 and ${t.codAmount} >= 0`),
     index("shipments_operator_idx").on(t.operatorShopId, t.createdAt.desc()),
   ]

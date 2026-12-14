@@ -44,6 +44,7 @@ describe("shipments schema", () => {
     await expect(shipment({ status: "lost" })).rejects.toThrow();
     await expect(shipment({ providerKind: "drone" })).rejects.toThrow();
     await expect(shipment({ cost: -1 })).rejects.toThrow();
+    await expect(shipment({ provider: "" })).rejects.toThrow();
   });
 
   it("hides another shop's shipments and links under RLS", async () => {
