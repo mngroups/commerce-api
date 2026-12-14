@@ -8,6 +8,7 @@ import {
   pgTable,
   text,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -78,9 +79,16 @@ export const variants = pgTable(
     onHand: integer("on_hand").notNull().default(0),
     reserved: integer("reserved").notNull().default(0),
     status: text("status", { enum: VARIANT_STATUSES }).notNull().default("active"),
+    /** F8 (prepared): scanned at a POS; unique per shop when present. */
+    barcode: varchar("barcode", { length: 64 }),
+    /** The unit `on_hand`, `reserved` and `price` count in. */
+    baseUnit: varchar("base_unit", { length: 16 }).notNull().default("pcs"),
   },
   (t) => [
     unique("variants_shop_sku").on(t.shopId, t.sku),
+    uniqueIndex("variants_shop_barcode")
+      .on(t.shopId, t.barcode)
+      .where(sql`${t.barcode} is not null`),
     check("variants_status_check", sql.raw(`status in (${inList(VARIANT_STATUSES)})`)),
     check("variants_on_hand_check", sql`${t.onHand} >= 0`),
     check("variants_reserved_check", sql`${t.reserved} >= 0 and ${t.reserved} <= ${t.onHand}`),
@@ -108,3 +116,72 @@ export type CategoryRow = typeof categories.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
 export type VariantRow = typeof variants.$inferSelect;
 export type ProductMediaRow = typeof productMedia.$inferSelect;
+
+export const PRICE_LIST_AUDIENCES = ["all", "business"] as const;
+
+/** F8 (prepared): a pack of the base unit ("dus" = 40 pcs). The base unit itself has no row. */
+export const variantUnits = pgTable(
+  "variant_units",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: shopId(),
+    variantId: uuid("variant_id")
+      .notNull()
+      .references(() => variants.id, { onDelete: "cascade" }),
+    unit: varchar("unit", { length: 16 }).notNull(),
+    /** Base units in one of this unit. */
+    factor: integer("factor").notNull(),
+    barcode: varchar("barcode", { length: 64 }),
+  },
+  (t) => [
+    unique("variant_units_variant_unit").on(t.variantId, t.unit),
+    uniqueIndex("variant_units_shop_barcode")
+      .on(t.shopId, t.barcode)
+      .where(sql`${t.barcode} is not null`),
+    check("variant_units_factor_check", sql`${t.factor} > 1`),
+  ]
+);
+
+/** F8 (prepared): named price lists. Retail is implicit: it is `variants.price`. */
+export const priceLists = pgTable(
+  "price_lists",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: shopId(),
+    code: varchar("code", { length: 32 }).notNull(),
+    audience: text("audience", { enum: PRICE_LIST_AUDIENCES }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("price_lists_shop_code").on(t.shopId, t.code),
+    check("price_lists_code_check", sql`${t.code} <> 'retail'`),
+    check("price_lists_audience_check", sql.raw(`audience in (${inList(PRICE_LIST_AUDIENCES)})`)),
+  ]
+);
+
+/** F8 (prepared): a price per list, unit and minimum quantity (tiered wholesale). */
+export const variantPrices = pgTable(
+  "variant_prices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: shopId(),
+    variantId: uuid("variant_id")
+      .notNull()
+      .references(() => variants.id, { onDelete: "cascade" }),
+    priceListId: uuid("price_list_id")
+      .notNull()
+      .references(() => priceLists.id, { onDelete: "cascade" }),
+    unit: varchar("unit", { length: 16 }).notNull(),
+    minQty: integer("min_qty").notNull().default(1),
+    price: money("price").notNull(),
+  },
+  (t) => [
+    unique("variant_prices_tier").on(t.variantId, t.priceListId, t.unit, t.minQty),
+    check("variant_prices_min_qty_check", sql`${t.minQty} >= 1`),
+    check("variant_prices_price_check", sql`${t.price} >= 0`),
+  ]
+);
+
+export type VariantUnitRow = typeof variantUnits.$inferSelect;
+export type PriceListRow = typeof priceLists.$inferSelect;
+export type VariantPriceRow = typeof variantPrices.$inferSelect;

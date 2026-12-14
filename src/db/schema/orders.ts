@@ -105,8 +105,15 @@ export const orderLines = pgTable(
     qty: integer("qty").notNull(),
     weightGrams: integer("weight_grams").notNull(),
     lineTotal: money("line_total").notNull(),
+    /** F8 (prepared): the unit sold; stock moves `qty × unit_factor` base units. */
+    unit: varchar("unit", { length: 16 }).notNull().default("pcs"),
+    unitFactor: integer("unit_factor").notNull().default(1),
+    priceList: varchar("price_list", { length: 32 }).notNull().default("retail"),
   },
-  (t) => [index("order_lines_order_idx").on(t.orderId)]
+  (t) => [
+    index("order_lines_order_idx").on(t.orderId),
+    check("order_lines_unit_factor_check", sql`${t.unitFactor} >= 1`),
+  ]
 );
 
 export const orderStatusHistory = pgTable(

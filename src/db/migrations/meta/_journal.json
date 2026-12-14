@@ -134,6 +134,20 @@
       "when": 1797232703027,
       "tag": "0018_fearless_black_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797232849386,
+      "tag": "0019_calm_taskmaster",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797232849781,
+      "tag": "0020_units_prices_rls",
+      "breakpoints": true
     }
   ]
 }
