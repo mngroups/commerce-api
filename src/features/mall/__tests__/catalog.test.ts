@@ -147,19 +147,31 @@ describe("mall catalog", () => {
   });
 
   it("listedOnMall agrees with isMallEligible", async () => {
+    // A: listed. B: its only categorised product sits in a deactivated category.
+    // C: an active subscription, but its only categorised product has no active variant.
     await listed(SHOP_A, "kaos-a");
-    await listed(SHOP_C, "kaos-c");
-    await seedProduct(h().db, SHOP_B, { slug: "uncategorised" });
+    await listed(SHOP_B, "teh-b", { cat: "minuman" });
+    await h()
+      .db.update(platformCategories)
+      .set({ active: false })
+      .where(eq(platformCategories.slug, "minuman"));
+    await h().db.delete(shopSubscriptions).where(eq(shopSubscriptions.shopId, SHOP_C));
+    await seedSubscription(h().db, SHOP_C);
+    const c = await listed(SHOP_C, "kaos-c");
+    await h().db.update(variants).set({ status: "removed" }).where(eq(variants.id, c.variant.id));
     const listedShops = new Set(
       ((await get("/products")).json().data.items as { shop: { id: string } }[]).map(
         (p) => p.shop.id
       )
     );
+    expect([...listedShops]).toEqual([SHOP_A]);
     for (const id of [SHOP_A, SHOP_B, SHOP_C]) {
       // system: the test reads across shops like the mall does.
       const eligible = await withSystem(h().db, (tx) => isMallEligible(tx, id));
       expect({ id, eligible }).toEqual({ id, eligible: listedShops.has(id) });
     }
+    expect((await get("/shops/toko-b")).statusCode).toBe(404);
+    expect((await get("/shops/toko-c")).statusCode).toBe(404);
   });
 
   it("search matches name and description by prefix, ranked", async () => {
@@ -197,9 +209,18 @@ describe("mall catalog", () => {
   });
 
   it("sorts by price and newest, and pages", async () => {
+    // Explicit times: rows inserted back to back can share a timestamp.
+    const at = (slug: string, iso: string) =>
+      h()
+        .db.update(products)
+        .set({ createdAt: new Date(iso) })
+        .where(eq(products.slug, slug));
     await listed(SHOP_A, "murah", { price: 10000 });
     await listed(SHOP_B, "mahal", { price: 90000 });
     await listed(SHOP_A, "sedang", { price: 50000 });
+    await at("murah", "2026-12-01T00:00:00Z");
+    await at("mahal", "2026-12-02T00:00:00Z");
+    await at("sedang", "2026-12-03T00:00:00Z");
     const order = async (q: string) =>
       ((await get(`/products?${q}`)).json().data.items as { slug: string }[]).map((p) => p.slug);
     expect(await order("sort=price_asc")).toEqual(["murah", "sedang", "mahal"]);

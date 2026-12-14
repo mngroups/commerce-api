@@ -65,6 +65,15 @@ describe("mall cart", () => {
     expect(await h().db.select().from(cartItems)).toHaveLength(0);
   });
 
+  it("refuses a product the seller kept off the mall, even from an eligible shop", async () => {
+    const kept = (await seedProduct(h().db, SHOP_A, { slug: "polos", onHand: 5 })).variant.id;
+    const cart = await newCart();
+    const res = await add(cart, kept);
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("Produk Kaos tidak dijual di mall");
+    expect(await h().db.select().from(cartItems)).toHaveLength(0);
+  });
+
   it("the storefront cart still takes any shop's item", async () => {
     const cart = await newCart("/store/v1/cart", {});
     expect((await add(cart, offMall, "/store/v1/cart/items", {})).statusCode).toBe(200);

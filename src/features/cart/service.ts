@@ -20,8 +20,11 @@ const available = (info: VariantInfo | undefined) =>
 export const variantLabel = (info: Pick<VariantInfo, "options" | "sku">) =>
   Object.values(info.options).join(" / ") || info.sku;
 
-/** Throws when a shop's items may not go in this cart; runs inside the add transaction. */
-export type Admit = (tx: Db, shopId: string) => Promise<void>;
+/** Throws when an item may not go in this cart; runs inside the add transaction. */
+export type Admit = (
+  tx: Db,
+  item: { shopId: string; variantId: string; productName: string }
+) => Promise<void>;
 
 export function createCartService(db: Db) {
   async function cartOf(tx: Db, token: string | null): Promise<CartRow> {
@@ -74,7 +77,7 @@ export function createCartService(db: Db) {
   async function place(tx: Db, cartId: string, variantId: string, qty: number, admit?: Admit) {
     const info = (await repo.variantInfo(tx, [variantId])).get(variantId);
     if (!info?.sellable) throw new AppError(404, MESSAGES_CART.productGone);
-    if (admit) await admit(tx, info.shopId);
+    if (admit) await admit(tx, { shopId: info.shopId, variantId, productName: info.productName });
     if (qty > available(info)) throw new AppError(409, MESSAGES_STOCK.short);
     const existing = await repo.itemByVariant(tx, cartId, variantId);
     if (existing) await repo.setItem(tx, existing.id, { qty, seenUnitPrice: info.price });

@@ -25,7 +25,7 @@ import { ordersRepository as orders } from "../orders/repository.js";
 import { MESSAGES_ORDERS, toStoreOrder } from "../orders/service.js";
 import { resolveGateway } from "../payments/accounts.js";
 import type { PaymentService } from "../payments/ensure.js";
-import { isMallEligible, MESSAGES_MALL } from "../plans/eligibility.js";
+import { isMallEligible, isVariantOnMall, MESSAGES_MALL } from "../plans/eligibility.js";
 import { entitlementOf } from "../plans/service.js";
 import { reserve } from "../stock/service.js";
 import { calcDiscount } from "../vouchers/calc.js";
@@ -156,6 +156,12 @@ export function createCheckoutService(
       for (const p of plans) {
         if (!(await isMallEligible(tx, p.shop.id))) {
           throw new AppError(422, MESSAGES_MALL.unavailable);
+        }
+        // A product the seller kept off the mall can't be bought there, even in a shared cart.
+        for (const { item, info } of p.items) {
+          if (!(await isVariantOnMall(tx, item.variantId))) {
+            throw new AppError(422, MESSAGES_MALL.productOff(info.productName));
+          }
         }
       }
     }

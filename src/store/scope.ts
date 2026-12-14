@@ -15,7 +15,7 @@ import { mallCatalogRoutes } from "../features/mall/routes.js";
 import { createMallCatalogService } from "../features/mall/service.js";
 import type { PaymentService } from "../features/payments/ensure.js";
 import { paymentRoutes } from "../features/payments/routes.js";
-import { admitMallShop } from "../features/plans/eligibility.js";
+import { admitMallItem } from "../features/plans/eligibility.js";
 import { createPlatformCategoriesService } from "../features/platform-categories/service.js";
 import { storeCatalogRoutes } from "../features/store-catalog/routes.js";
 import { createStoreCatalogService } from "../features/store-catalog/service.js";
@@ -92,7 +92,7 @@ export const storeScope: FastifyPluginAsync<{
       service: carts,
       auth,
       guard: createMallGuard(env.MALL_CLIENT_SECRETS),
-      admit: admitMallShop,
+      admit: admitMallItem,
     });
     await app.register(mallCatalogRoutes, {
       prefix: "/mall",

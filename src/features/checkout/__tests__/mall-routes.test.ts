@@ -69,6 +69,17 @@ describe("mall checkout", () => {
     expect(order?.platformFeeBps).toBe(300);
   });
 
+  it("refuses a product the seller kept off the mall", async () => {
+    const kept = (await seedProduct(h().db, SHOP_A, { slug: "polos", onHand: 5, price: 10000 }))
+      .variant.id;
+    const cart = await store.newCart();
+    await store.add(cart, kept, 1);
+    const res = await mallCheckout(cart, SHOP_A, MALL);
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("Produk Kaos tidak dijual di mall");
+    expect(await h().db.select().from(orders)).toHaveLength(0);
+  });
+
   it("rejects an ineligible shop and holds no stock", async () => {
     await h()
       .db.update(products)
