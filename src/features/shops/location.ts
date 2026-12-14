@@ -23,6 +23,13 @@ export function createShopLocationService(db: Db, repo: ShopsRepository) {
       return toLocation(row);
     },
 
+    async getAny(shopId: string): Promise<ShopLocation> {
+      // system: an operator reads any shop's location; the query names the shop
+      const row = await withSystem(db, (tx) => repo.findShop(tx, shopId));
+      if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
+      return toLocation(row);
+    },
+
     /** A full replace: null clears a field. */
     async set(shopId: string, input: ShopLocationInput): Promise<ShopLocation> {
       // system: an operator edits any shop's location; the query names the shop

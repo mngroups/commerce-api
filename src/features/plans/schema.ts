@@ -19,6 +19,8 @@ export const shopPlanSchema = z.object({
   mall_fee_bps: z.number().nullable(),
   limits: planLimitsSchema.nullable(),
   usage: z.object({ products: z.number() }),
+  /** Names of the cheapest plans that lift a limit, for "Tersedia di paket …"; null = nothing to unlock. */
+  unlocks: z.object({ more_products: z.string().nullable(), custom_domain: z.string().nullable() }),
   single_shop: z.boolean(),
 });
 

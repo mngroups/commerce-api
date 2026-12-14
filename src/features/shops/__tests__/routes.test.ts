@@ -67,6 +67,27 @@ describe("platform shops", () => {
     expect(res.json().data.total).toBe(2);
     expect(res.json().data.items).toHaveLength(1);
   });
+
+  it("an operator reads one shop; sellers cannot; unknown is 404", async () => {
+    await createShop(SHOP_A, "toko-a");
+    const one = await h().app.inject({
+      url: `/v1/platform/shops/${SHOP_A}`,
+      headers: await h().as(OPERATOR),
+    });
+    expect(one.statusCode).toBe(200);
+    expect(one.json().data).toMatchObject({ id: SHOP_A, slug: "toko-a" });
+    const seller = await h().app.inject({
+      url: `/v1/platform/shops/${SHOP_A}`,
+      headers: await h().as(["shop:all"]),
+    });
+    expect(seller.statusCode).toBe(403);
+    const unknown = await h().app.inject({
+      url: `/v1/platform/shops/${SHOP_B}`,
+      headers: await h().as(OPERATOR),
+    });
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json().message).toBe("Toko tidak ditemukan");
+  });
 });
 
 describe("shop settings", () => {

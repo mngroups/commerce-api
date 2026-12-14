@@ -21,6 +21,17 @@ export const shopLocationRoutes: FastifyPluginAsyncZod<{ service: ShopLocationSe
     }
   );
 
+  app.get(
+    "/v1/platform/shops/:id/location",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.platformShopManage),
+      schema: { params: shopIdParamsSchema, response: { 200: envelopeSchema(shopLocationSchema) } },
+    },
+    async (request, reply) => {
+      reply.ok(await service.getAny(request.params.id));
+    }
+  );
+
   app.put(
     "/v1/platform/shops/:id/location",
     {

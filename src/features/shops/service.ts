@@ -89,6 +89,13 @@ export function createShopsService(
       return { items: rows.map(toSettings), total };
     },
 
+    async getPlatform(id: string): Promise<ShopSettings> {
+      // system: an operator reads any shop; the query names it.
+      const row = await withSystem(db, (tx) => repo.findShop(tx, id));
+      if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
+      return toSettings(row);
+    },
+
     async getSettings(caller: ShopCaller): Promise<ShopSettings> {
       return toSettings(await ownShop(caller));
     },
