@@ -1,0 +1,1 @@
+ALTER TABLE "products" ADD CONSTRAINT "products_platform_category_id_platform_categories_id_fk" FOREIGN KEY ("platform_category_id") REFERENCES "public"."platform_categories"("id") ON DELETE set null ON UPDATE no action;

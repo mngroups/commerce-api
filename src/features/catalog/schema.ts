@@ -19,6 +19,8 @@ export const productCreateSchema = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().max(10_000).default(""),
   category_id: z.uuid().nullable().optional(),
+  /** The mall category; null (or absent) keeps the product off the mall. */
+  platform_category_id: z.uuid().nullable().optional(),
   status: z.enum(["draft", "active"]).default("draft"),
   variants: z.array(variantInputSchema).min(1).max(100),
 });
@@ -28,6 +30,7 @@ export const productPatchSchema = z
     name: z.string().trim().min(1).max(200),
     description: z.string().max(10_000),
     category_id: z.uuid().nullable(),
+    platform_category_id: z.uuid().nullable(),
     status: z.enum(["draft", "active"]),
   })
   .partial();
@@ -72,6 +75,7 @@ export const productDetailSchema = z.object({
   name: z.string(),
   description: z.string(),
   category_id: z.string().nullable(),
+  platform_category_id: z.string().nullable(),
   status: z.enum(["draft", "active", "archived"]),
   variants: z.array(variantSchema),
   media: z.array(
@@ -87,6 +91,7 @@ export const productListItemSchema = z.object({
   name: z.string(),
   status: z.enum(["draft", "active", "archived"]),
   category_id: z.string().nullable(),
+  platform_category_id: z.string().nullable(),
   variant_count: z.number(),
   price_min: z.number(),
   price_max: z.number(),

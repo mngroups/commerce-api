@@ -1,7 +1,11 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "../../../__tests__/db.js";
-import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import {
+  seedPlatformCategory,
+  seedProduct,
+  seedShop,
+  seedSubscription,
+} from "../../../__tests__/fixtures.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { products, shops } from "../../../db/schema/index.js";
 import { withSystem } from "../../../db/with-shop.js";
@@ -20,7 +24,7 @@ async function categorised(status: "active" | "draft" = "active") {
   const { product } = await seedProduct(t.db, SHOP_A);
   await t.db
     .update(products)
-    .set({ platformCategoryId: randomUUID(), status })
+    .set({ platformCategoryId: await seedPlatformCategory(t.db), status })
     .where(eq(products.id, product.id));
 }
 

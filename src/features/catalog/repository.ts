@@ -6,6 +6,7 @@ import {
   channelListings,
   type ProductMediaRow,
   type ProductRow,
+  platformCategories,
   productMedia,
   products,
   type VariantRow,
@@ -191,5 +192,13 @@ export const catalogRepository = {
       (await tx.select({ id: categories.id }).from(categories).where(eq(categories.id, id)))
         .length > 0
     );
+  },
+
+  async platformCategoryActive(tx: Db, id: string): Promise<boolean> {
+    const rows = await tx
+      .select({ id: platformCategories.id })
+      .from(platformCategories)
+      .where(and(eq(platformCategories.id, id), eq(platformCategories.active, true)));
+    return rows.length > 0;
   },
 };

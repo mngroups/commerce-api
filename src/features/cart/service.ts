@@ -20,6 +20,12 @@ const available = (info: VariantInfo | undefined) =>
 export const variantLabel = (info: Pick<VariantInfo, "options" | "sku">) =>
   Object.values(info.options).join(" / ") || info.sku;
 
+/** Throws when an item may not go in this cart; runs inside the add transaction. */
+export type Admit = (
+  tx: Db,
+  item: { shopId: string; variantId: string; productName: string }
+) => Promise<void>;
+
 export function createCartService(db: Db) {
   async function cartOf(tx: Db, token: string | null): Promise<CartRow> {
     const cart = token ? await repo.byTokenHash(tx, hashToken(token)) : null;
@@ -68,9 +74,10 @@ export function createCartService(db: Db) {
   }
 
   /** Puts `qty` of a variant in the cart (replacing what was there); 409 past availability. */
-  async function place(tx: Db, cartId: string, variantId: string, qty: number) {
+  async function place(tx: Db, cartId: string, variantId: string, qty: number, admit?: Admit) {
     const info = (await repo.variantInfo(tx, [variantId])).get(variantId);
     if (!info?.sellable) throw new AppError(404, MESSAGES_CART.productGone);
+    if (admit) await admit(tx, { shopId: info.shopId, variantId, productName: info.productName });
     if (qty > available(info)) throw new AppError(409, MESSAGES_STOCK.short);
     const existing = await repo.itemByVariant(tx, cartId, variantId);
     if (existing) await repo.setItem(tx, existing.id, { qty, seenUnitPrice: info.price });
@@ -98,12 +105,13 @@ export function createCartService(db: Db) {
       return withSystem(db, async (tx) => view(tx, await cartOf(tx, token)));
     },
 
-    add(token: string | null, input: CartAddInput): Promise<Cart> {
+    /** `admit` may refuse the variant's shop (the mall takes only mall-eligible shops). */
+    add(token: string | null, input: CartAddInput, opts: { admit?: Admit } = {}): Promise<Cart> {
       // system: a cart spans shops; each variant read joins its own shop.
       return withSystem(db, async (tx) => {
         const cart = await cartOf(tx, token);
         const existing = await repo.itemByVariant(tx, cart.id, input.variant_id);
-        await place(tx, cart.id, input.variant_id, (existing?.qty ?? 0) + input.qty);
+        await place(tx, cart.id, input.variant_id, (existing?.qty ?? 0) + input.qty, opts.admit);
         await repo.touch(tx, cart.id);
         return view(tx, cart);
       });
