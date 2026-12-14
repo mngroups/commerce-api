@@ -19,7 +19,14 @@ import { salesChannels } from "./channels.js";
 import { createdAt, inList, money, shopId, updatedAt } from "./columns.js";
 import { shopPaymentAccounts } from "./money.js";
 
-export const PAYMENT_METHODS = ["manual_transfer", "marketplace", "xendit"] as const;
+/** `cod` and `seller_credit` are prepared (F7): no checkout path offers them yet. */
+export const PAYMENT_METHODS = [
+  "manual_transfer",
+  "marketplace",
+  "xendit",
+  "cod",
+  "seller_credit",
+] as const;
 export const STATUS_SOURCES = ["seller", "buyer", "system", "channel"] as const;
 export type StatusSource = (typeof STATUS_SOURCES)[number];
 
