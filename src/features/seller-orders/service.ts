@@ -10,6 +10,7 @@ import { feeReversal, postLedger } from "../orders/ledger.js";
 import { ordersRepository } from "../orders/repository.js";
 import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
 import type { PaymentService } from "../payments/ensure.js";
+import { shipmentsRepository } from "../shipments/repository.js";
 import { baseQty, recordMovement, releaseReservation } from "../stock/service.js";
 import { releaseRedemption } from "../vouchers/service.js";
 import { sellerOrdersRepository as repo } from "./repository.js";
@@ -149,6 +150,15 @@ export function createSellerOrdersService(
             trackingNumber: body.tracking_number,
             ...(body.courier ? { courier: body.courier } : {}),
           },
+        });
+        // F6: the shipment is the record; orders.tracking_number stays as a cached copy.
+        await shipmentsRepository.createForOrder(tx, {
+          order,
+          providerKind: "seller_own",
+          provider: body.courier ?? order.courier,
+          service: order.service,
+          trackingNumber: body.tracking_number,
+          cost: order.shippingCost,
         });
         return detail(tx, id);
       });
