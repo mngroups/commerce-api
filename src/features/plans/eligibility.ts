@@ -1,3 +1,4 @@
+import { AppError } from "@mono/server-kit";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { products, shopSubscriptions, shops } from "../../db/schema/index.js";
@@ -38,4 +39,9 @@ export async function isMallEligible(tx: Db, shopId: string): Promise<boolean> {
     )
     .limit(1);
   return Boolean(listed);
+}
+
+/** The mall cart's `admit`: refuses an item from a shop that can't sell on the mall. */
+export async function admitMallShop(tx: Db, shopId: string): Promise<void> {
+  if (!(await isMallEligible(tx, shopId))) throw new AppError(422, MESSAGES_MALL.unavailable);
 }
