@@ -126,7 +126,7 @@ Migrations never run at boot.
 
 ## Scripts
 
-`registry:run`, `dev`, `dev:issuer`, `build`, `start`, `db:generate`, `db:migrate`, `db:studio`, `openapi`, `lint`, `typecheck`, `test:coverage`, `worker` (outbox + expiry loop), `shop:create` (a new shop for an existing org), `seed:demo` (idempotent demo data), `theme:import` (a custom theme for one shop, below).
+`registry:run`, `dev`, `dev:issuer`, `build`, `start`, `db:generate`, `db:migrate`, `db:studio`, `openapi`, `lint`, `typecheck`, `test:coverage`, `worker` (outbox + expiry loop), `shop:create` (a new shop for an existing org), `seed:demo` (idempotent demo data), `seed:showcase` (the demo shop; `--refresh` updates its photos and look), `theme:import` (a custom theme for one shop, below).
 
 ### Custom themes
 
