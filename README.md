@@ -126,4 +126,14 @@ Migrations never run at boot.
 
 ## Scripts
 
-`registry:run`, `dev`, `dev:issuer`, `build`, `start`, `db:generate`, `db:migrate`, `db:studio`, `openapi`, `lint`, `typecheck`, `test:coverage`, `worker` (outbox + expiry loop), `shop:create` (a new shop for an existing org), `seed:demo` (idempotent demo data).
+`registry:run`, `dev`, `dev:issuer`, `build`, `start`, `db:generate`, `db:migrate`, `db:studio`, `openapi`, `lint`, `typecheck`, `test:coverage`, `worker` (outbox + expiry loop), `shop:create` (a new shop for an existing org), `seed:demo` (idempotent demo data), `theme:import` (a custom theme for one shop, below).
+
+### Custom themes
+
+A theme is a JSON manifest: colours and layout names from the lists in `@mono/commerce`, never code. `scripts/fixtures/theme-example.json` is a complete one.
+
+```bash
+pnpm theme:import toko-ani.json --grant toko-ani
+```
+
+It checks the manifest (contrast included), stores it as the next version of that theme id, lets the shop pick it in Tampilan toko, and refreshes the stores that already publish it. No deploy is needed. Versions never change: to roll back, import the older manifest again. Removing a row from `shop_themes` takes the theme off the shop's list; a store already using it keeps its look until the seller saves another one.

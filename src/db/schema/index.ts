@@ -13,4 +13,5 @@ export * from "./shipping.js";
 export * from "./shops.js";
 export * from "./stock.js";
 export * from "./storefront.js";
+export * from "./themes.js";
 export * from "./vouchers.js";
