@@ -3,7 +3,6 @@ import {
   defaultStorefrontConfig,
   STOREFRONT_PRESETS,
   type StorefrontConfig,
-  type StorefrontPreset,
   type StorefrontView,
   sectionCategoryIds,
   sectionProductIds,
@@ -21,10 +20,12 @@ import { activeAccount } from "../payments/accounts.js";
 import { entitlementOf, upgradeName } from "../plans/service.js";
 import { storefrontRepository as repo } from "./repository.js";
 import type { PreviewToken, StorefrontSellerView } from "./schema.js";
+import { allowedPresets, themeFor, themesOf } from "./themes.js";
 
 export const MESSAGES_STOREFRONT = {
   presetLocked: (plan?: string) =>
     `Tema ini tidak termasuk paket Anda${plan ? `. Tersedia di paket ${plan}` : ""}`,
+  themeUnavailable: "Tema ini tidak tersedia untuk toko ini",
   badReference: "Produk atau kategori yang dipilih tidak ditemukan di toko ini",
   nothingToPublish: "Belum ada draf untuk diterbitkan",
   shopNotFound: "Toko tidak ditemukan",
@@ -46,12 +47,6 @@ export function defaultFor(shopName: string): StorefrontConfig {
 export function readable(raw: unknown): StorefrontConfig | null {
   const parsed = storefrontConfigSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
-}
-
-/** `null` limits (no subscription) or `themes: null` unlock every preset; else the first N. */
-export function allowedPresets(limits: PlanLimits | null): readonly StorefrontPreset[] {
-  if (!limits || limits.themes === null) return STOREFRONT_PRESETS;
-  return STOREFRONT_PRESETS.slice(0, limits.themes);
 }
 
 export type StorefrontOptions = {
@@ -83,9 +78,13 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
 
   /** Plan and ownership checks, run on save and again on publish. */
   async function assertAllowed(tx: Db, shopId: string, config: StorefrontConfig) {
-    const allowed = allowedPresets(await limitsOf(tx, shopId));
-    if (!allowed.includes(config.theme.preset)) {
-      const needed = STOREFRONT_PRESETS.indexOf(config.theme.preset) + 1;
+    const { preset } = config.theme;
+    const theme = (await themesOf(tx, shopId, await limitsOf(tx, shopId))).find(
+      (t) => t.id === preset
+    );
+    if (!theme) throw new AppError(403, MESSAGES_STOREFRONT.themeUnavailable);
+    if (theme.locked) {
+      const needed = (STOREFRONT_PRESETS as readonly string[]).indexOf(preset) + 1;
       const next = await upgradeName(tx, (l) => l.themes === null || l.themes >= needed);
       throw new AppError(403, MESSAGES_STOREFRONT.presetLocked(next));
     }
@@ -109,6 +108,7 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
       published_at: row?.publishedAt?.toISOString() ?? null,
       allowed_presets: [...allowedPresets(limits)],
       all_presets: [...STOREFRONT_PRESETS],
+      themes: await themesOf(tx, shopId, limits),
       custom_domain_allowed: limits ? limits.custom_domain : true,
       is_demo: shop.isDemo,
     };
@@ -150,6 +150,7 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
             is_demo: shop.isDemo,
           },
           config,
+          theme: await themeFor(tx, config.theme.preset),
           media: Object.fromEntries(configMediaKeys(config).map((k) => [k, mediaUrl(k)])),
           payment_methods: [
             ...(shop.bankTransfer ? ["manual_transfer"] : []),

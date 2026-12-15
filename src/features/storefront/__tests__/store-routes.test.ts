@@ -131,7 +131,7 @@ describe("GET /store/v1/storefront", () => {
     await seller("POST", "/v1/storefront/config/publish");
     const broken = {
       ...heroConfig("Terbit"),
-      theme: { preset: "retired", brand_color: "#000000", mode: "light" },
+      theme: { preset: "Tema Lama", brand_color: "#000000", mode: "light" },
     };
     await h()
       .db.update(storefrontConfigs)

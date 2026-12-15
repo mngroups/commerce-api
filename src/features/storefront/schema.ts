@@ -1,5 +1,22 @@
-import { STOREFRONT_PRESETS, storefrontConfigSchema } from "@mono/commerce";
+import { STOREFRONT_PRESETS, storefrontConfigSchema, themeManifestSchema } from "@mono/commerce";
 import { z } from "zod";
+
+const themePaletteSchema = themeManifestSchema.shape.tokens.shape.light;
+
+/** A theme as the picker shows it. */
+export const themeOptionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  brand_color: z.string(),
+  /** The light palette, for the sample. */
+  palette: themePaletteSchema,
+  /** In the list, but not in the shop's plan. */
+  locked: z.boolean(),
+  /** Made for this shop. */
+  custom: z.boolean(),
+});
+export type ThemeOption = z.infer<typeof themeOptionSchema>;
 
 export const storefrontSellerViewSchema = z.object({
   draft: storefrontConfigSchema,
@@ -7,6 +24,7 @@ export const storefrontSellerViewSchema = z.object({
   published_at: z.string().nullable(),
   allowed_presets: z.array(z.enum(STOREFRONT_PRESETS)),
   all_presets: z.array(z.enum(STOREFRONT_PRESETS)),
+  themes: z.array(themeOptionSchema),
   custom_domain_allowed: z.boolean(),
   is_demo: z.boolean(),
 });
