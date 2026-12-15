@@ -73,6 +73,16 @@ describe("shop location", () => {
     ).rejects.toThrow();
   });
 
+  it("an operator reads any shop's location", async () => {
+    const get = async (id = SHOP_A, perms = OPERATOR) =>
+      h().app.inject({ url: url(id), headers: await h().as(perms) });
+    expect((await get()).json().data).toEqual(empty);
+    await put(full);
+    expect((await get()).json().data).toEqual(full);
+    expect((await get(SHOP_B)).statusCode).toBe(404);
+    expect((await get(SHOP_A, ["shop.settings:manage"])).statusCode).toBe(403);
+  });
+
   it("a seller cannot set the location", async () => {
     expect((await put(full, SHOP_A, ["shop.settings:manage"])).statusCode).toBe(403);
   });

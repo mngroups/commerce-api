@@ -944,6 +944,156 @@
         }
       }
     },
+    "/v1/platform/shops/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "domain": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active",
+                            "suspended"
+                          ]
+                        },
+                        "order_expiry_hours": {
+                          "type": "number"
+                        },
+                        "bank_transfer": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "bank": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "account_number": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "account_name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            }
+                          },
+                          "required": [
+                            "bank",
+                            "account_number",
+                            "account_name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "flat_shipping_cost": {
+                          "type": "number"
+                        },
+                        "storefront_revalidate_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "has_revalidate_secret": {
+                          "type": "boolean"
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
+                        },
+                        "billing_email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "slug",
+                        "name",
+                        "domain",
+                        "status",
+                        "order_expiry_hours",
+                        "bank_transfer",
+                        "flat_shipping_cost",
+                        "storefront_revalidate_url",
+                        "has_revalidate_secret",
+                        "timezone",
+                        "billing_email",
+                        "created_at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/shop/settings": {
       "get": {
         "responses": {
@@ -1515,6 +1665,138 @@
       }
     },
     "/v1/platform/shops/{id}/location": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "address": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "line1": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 255
+                            },
+                            "district": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "city": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "province": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "postal_code": {
+                              "type": "string",
+                              "pattern": "^\\d{5}$"
+                            },
+                            "note": {
+                              "default": "",
+                              "type": "string",
+                              "maxLength": 255
+                            }
+                          },
+                          "required": [
+                            "line1",
+                            "district",
+                            "city",
+                            "province",
+                            "postal_code",
+                            "note"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "lat": {
+                          "nullable": true,
+                          "type": "number",
+                          "minimum": -90,
+                          "maximum": 90
+                        },
+                        "lng": {
+                          "nullable": true,
+                          "type": "number",
+                          "minimum": -180,
+                          "maximum": 180
+                        },
+                        "region_code": {
+                          "nullable": true,
+                          "type": "string",
+                          "pattern": "^\\d{2}(\\.\\d{2}){0,2}$"
+                        },
+                        "service_radius_m": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100000
+                        }
+                      },
+                      "required": [
+                        "address",
+                        "lat",
+                        "lng",
+                        "region_code",
+                        "service_radius_m"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "requestBody": {
           "required": true,
@@ -2380,6 +2662,24 @@
                           ],
                           "additionalProperties": false
                         },
+                        "unlocks": {
+                          "type": "object",
+                          "properties": {
+                            "more_products": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "custom_domain": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "more_products",
+                            "custom_domain"
+                          ],
+                          "additionalProperties": false
+                        },
                         "single_shop": {
                           "type": "boolean"
                         }
@@ -2391,6 +2691,7 @@
                         "mall_fee_bps",
                         "limits",
                         "usage",
+                        "unlocks",
                         "single_shop"
                       ],
                       "additionalProperties": false

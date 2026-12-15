@@ -2,6 +2,7 @@ import { type AuthUser, envelopeSchema } from "@mono/server-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { actorNameOf, shopCallerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
+import { shopIdParamsSchema } from "../plans/schema.js";
 import {
   channelListSchema,
   createShopBodySchema,
@@ -38,6 +39,17 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
     },
     async (request, reply) => {
       reply.ok(await service.list(request.query));
+    }
+  );
+
+  app.get(
+    "/v1/platform/shops/:id",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.platformShopManage),
+      schema: { params: shopIdParamsSchema, response: { 200: envelopeSchema(shopSettingsSchema) } },
+    },
+    async (request, reply) => {
+      reply.ok(await service.getPlatform(request.params.id));
     }
   );
 

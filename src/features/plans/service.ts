@@ -79,6 +79,21 @@ export async function assertCanUseDomain(
   );
 }
 
+/** The plans that lift the current limits; null where nothing is limited. */
+async function unlocksOf(tx: Db, ent: Entitlement): Promise<ShopPlan["unlocks"]> {
+  const max = ent?.limits.max_products ?? null;
+  return {
+    more_products:
+      max === null
+        ? null
+        : ((await upgradeName(tx, (l) => l.max_products === null || l.max_products > max)) ?? null),
+    custom_domain:
+      !ent || ent.limits.custom_domain
+        ? null
+        : ((await upgradeName(tx, (l) => l.custom_domain)) ?? null),
+  };
+}
+
 async function periodFrom(tx: Db, shopId: string, now: Date) {
   const tz = await repo.shopTimezone(tx, shopId);
   if (!tz) throw new AppError(404, "Toko tidak ditemukan");
@@ -238,6 +253,7 @@ export function createPlansService(db: Db, opts: { singleShopId?: string }) {
           mall_fee_bps: ent?.mallFeeBps ?? null,
           limits: ent?.limits ?? null,
           usage: { products: await repo.countProducts(tx, caller.shopId) },
+          unlocks: await unlocksOf(tx, ent),
           single_shop: Boolean(opts.singleShopId),
         };
       });
