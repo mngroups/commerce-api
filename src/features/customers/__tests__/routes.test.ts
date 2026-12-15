@@ -171,3 +171,77 @@ describe("customers without an email", () => {
     }
   });
 });
+
+describe("searching customers by the phone number on screen", () => {
+  async function customer(values: { name: string; phoneE164?: string; phone?: string }) {
+    const email = `${values.name.toLowerCase()}@x.com`;
+    const [buyer] = await h()
+      .db.insert(buyers)
+      .values({ email, ...values })
+      .returning();
+    await h().db.insert(shopCustomers).values({
+      shopId: SHOP_A,
+      buyerId: buyer!.id,
+      firstOrderAt: new Date(),
+      lastOrderAt: new Date(),
+      orderCount: 1,
+      totalSpent: 50000,
+    });
+  }
+  async function found(term: string): Promise<string[]> {
+    const res = await h().app.inject({
+      url: `/v1/customers?search=${encodeURIComponent(term)}`,
+      headers: await h().as(VIEW),
+    });
+    expect(res.statusCode).toBe(200);
+    const { items, total } = res.json().data;
+    expect(total).toBe(items.length);
+    return items.map((c: { name: string }) => c.name).sort();
+  }
+
+  it.each(["0812", "62812", "+62812", "+62 0812", "812-3456", "34567", "7890"])(
+    "finds a verified number by the part %s",
+    async (term) => {
+      await customer({ name: "Wati", phoneE164: "+6281234567890" });
+      await customer({ name: "Sari", phoneE164: "+6285711112222" });
+      expect(await found(term)).toEqual(["Wati"]);
+    }
+  );
+
+  it.each(["0812-3456-7890", "62 812 3456 7890", "+62 0812 3456 7890", "81234567890"])(
+    "finds an unverified number stored as %s",
+    async (phone) => {
+      await customer({ name: "Budi", phone });
+      for (const term of ["081234567890", "+6281234567890", "0812 34", "62812", "567890"]) {
+        expect(await found(term)).toEqual(["Budi"]);
+      }
+    }
+  );
+
+  it("finds a foreign number, and does not read it as Indonesian", async () => {
+    await customer({ name: "Kenji", phoneE164: "+819012345678" });
+    expect(await found("+8190")).toEqual(["Kenji"]);
+    expect(await found("08190")).toEqual([]);
+  });
+
+  it("finds a guest by the phone on their latest order", async () => {
+    await buy("guest@x.com", [[SHOP_A, a, 50000]]);
+    const headers = await h().as(VIEW);
+    const shown = (await h().app.inject({ url: "/v1/customers", headers })).json().data.items[0];
+    expect(shown.phone).toMatch(/\d{6}/);
+    expect(await found(shown.phone)).toEqual([shown.name]);
+    expect(await found(shown.phone.slice(-5))).toEqual([shown.name]);
+  });
+
+  it("never matches a contact number hidden behind the verified one", async () => {
+    await customer({ name: "Wati", phoneE164: "+6281234567890", phone: "085799998888" });
+    expect(await found("085799998888")).toEqual([]);
+  });
+
+  it("leaves phones out of text and very short searches", async () => {
+    await customer({ name: "Wati", phoneE164: "+6281234567890" });
+    expect(await found("81")).toEqual([]);
+    expect(await found("toko 812")).toEqual([]);
+    expect(await found("---")).toEqual([]);
+  });
+});

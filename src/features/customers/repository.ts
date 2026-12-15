@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, like, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type BuyerRow,
@@ -8,7 +8,7 @@ import {
   shopCustomers,
 } from "../../db/schema/index.js";
 import { escapeLike } from "../../lib/like.js";
-import { normalizePhone } from "../../lib/phone.js";
+import { phoneSearch } from "../../lib/phone.js";
 
 export type CustomerRow = {
   customer: ShopCustomerRow;
@@ -22,6 +22,14 @@ const lastAddress = sql<Record<string, string> | null>`(
   where ${orders.buyerId} = ${shopCustomers.buyerId} and ${orders.shopId} = ${shopCustomers.shopId}
   order by ${orders.createdAt} desc limit 1)`;
 
+/**
+ * The phone the seller sees (`toCustomer` picks the same one), spelled `+62812…`: contact and
+ * address phones are stored as typed. The rewrite mirrors `toInternational` in `lib/phone.ts`.
+ */
+const shownPhone = sql<string | null>`regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+  coalesce(${buyers.phoneE164}, ${buyers.phone}, ${lastAddress} ->> 'phone'),
+  '[^0-9+]', '', 'g'), '^00', '+'), '^[+]?620?', '+62'), '^(0|(?=8))', '+62')`;
+
 /** Queries only; callers pass a withShop transaction, so RLS keeps `shop_customers` to the shop. */
 export const customersRepository = {
   async list(
@@ -31,12 +39,13 @@ export const customersRepository = {
     const conds: SQL[] = [];
     if (p.search) {
       const term = `%${escapeLike(p.search)}%`;
-      const phone = normalizePhone(p.search);
+      const phone = phoneSearch(p.search);
       conds.push(
         or(
           ilike(buyers.name, term),
           ilike(buyers.email, term),
-          ...(phone ? [eq(buyers.phoneE164, phone)] : [])
+          ...(phone ? [like(shownPhone, `%${phone.digits}%`)] : []),
+          ...(phone?.prefix ? [like(shownPhone, `${phone.prefix}%`)] : [])
         ) as SQL
       );
     }
