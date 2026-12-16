@@ -6,13 +6,13 @@ import { withShop } from "../../db/with-shop.js";
 import { newToken } from "../../lib/tokens.js";
 import type { GatewayCredentials, PaymentGateway } from "../../ports/payment.js";
 import { confirmPaid } from "../orders/confirm.js";
-import { feeReversal, postLedger } from "../orders/ledger.js";
 import { ordersRepository } from "../orders/repository.js";
+import { postRefund, returnStock } from "../orders/returns.js";
 import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
 import { channelKind } from "../orders/state-machine.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { shipmentsRepository } from "../shipments/repository.js";
-import { baseQty, recordMovement, releaseReservation } from "../stock/service.js";
+import { releaseReservation } from "../stock/service.js";
 import { releaseRedemption } from "../vouchers/service.js";
 import { sellerOrdersRepository as repo } from "./repository.js";
 import type { CancelBody, OrderDetail, OrderListItem, OrderListQuery, ShipBody } from "./schema.js";
@@ -180,6 +180,40 @@ export function createSellerOrdersService(
       });
     },
 
+    /** "Barang sudah kembali": the returned parcel arrived, so its units are sellable again. */
+    receive(caller: ShopCaller, id: string): Promise<OrderDetail> {
+      return scoped(caller, async (tx) => {
+        const order = await locked(tx, id);
+        await transitionOrder(tx, {
+          order,
+          to: "returned",
+          source: "seller",
+          actor: caller.userName,
+        });
+        await returnStock(tx, order, { actor: caller.userName, note: "Paket kembali" });
+        return detail(tx, id);
+      });
+    },
+
+    /**
+     * The money for a returned order went back to the buyer. Only once the goods are back: a
+     * paid order is refunded through `cancel`, which also returns its stock.
+     */
+    refund(caller: ShopCaller, id: string): Promise<OrderDetail> {
+      return scoped(caller, async (tx) => {
+        const order = await locked(tx, id);
+        if (order.status !== "returned") throw new AppError(422, MESSAGES_ORDERS.badTransition);
+        await transitionOrder(tx, {
+          order,
+          to: "refunded",
+          source: "seller",
+          actor: caller.userName,
+        });
+        await postRefund(tx, order);
+        return detail(tx, id);
+      });
+    },
+
     /**
      * Unpaid: the reservation is released. Paid/processing: the sold units come back with a
      * `return` movement; `refunded` posts the money going back.
@@ -205,38 +239,8 @@ export function createSellerOrdersService(
           await releaseReservation(tx, id, caller.userName);
           await releaseRedemption(tx, id);
         } else {
-          const lines = await ordersRepository.linesOf(tx, [id]);
-          // Variant order, like every other stock path, so concurrent writers can't deadlock.
-          lines.sort((a, b) => a.variantId.localeCompare(b.variantId));
-          for (const line of lines) {
-            if (!(await repo.tracked(tx, line.variantId))) continue;
-            await recordMovement(tx, {
-              shopId: order.shopId,
-              variantId: line.variantId,
-              type: "return",
-              qty: baseQty(line),
-              channelId: order.channelId,
-              refType: "order",
-              refId: id,
-              actor: caller.userName,
-              note: body.reason,
-            });
-          }
-          if (body.refunded) {
-            // A cancel refunds the whole order; the mall fee on it is given back too.
-            const reversal = feeReversal(order, order.total);
-            await postLedger(tx, [
-              {
-                shopId: order.shopId,
-                orderId: id,
-                channelId: order.channelId,
-                type: "refund",
-                amount: -order.total,
-                externalRef: order.number,
-              },
-              ...(reversal ? [reversal] : []),
-            ]);
-          }
+          await returnStock(tx, order, { actor: caller.userName, note: body.reason });
+          if (body.refunded) await postRefund(tx, order);
         }
         return detail(tx, id);
       });

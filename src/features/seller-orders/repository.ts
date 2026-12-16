@@ -7,7 +7,6 @@ import {
   orders,
   type SalesChannelRow,
   salesChannels,
-  variants,
 } from "../../db/schema/index.js";
 import { escapeLike } from "../../lib/like.js";
 
@@ -70,14 +69,6 @@ export const sellerOrdersRepository = {
       .from(ledgerEntries)
       .where(eq(ledgerEntries.orderId, orderId))
       .orderBy(asc(ledgerEntries.occurredAt));
-  },
-
-  async tracked(tx: Db, variantId: string): Promise<boolean> {
-    const [row] = await tx
-      .select({ track: variants.trackStock })
-      .from(variants)
-      .where(eq(variants.id, variantId));
-    return row?.track ?? false;
   },
 
   async setStatusTokenHash(tx: Db, id: string, hash: string) {

@@ -15,6 +15,7 @@ import { variantLabel } from "../cart/service.js";
 import { MESSAGES_STOCK, recordMovement } from "../stock/service.js";
 import { postLedger } from "./ledger.js";
 import { nextOrderNumber } from "./numbering.js";
+import { stockHasLeft } from "./paid.js";
 import { ordersRepository as repo } from "./repository.js";
 import { canTransition, channelKind } from "./state-machine.js";
 
@@ -22,9 +23,6 @@ export const MESSAGES_ORDERS = {
   badTransition: "Status pesanan tidak bisa diubah",
   notFound: "Pesanan tidak ditemukan",
 } as const;
-
-/** Statuses at which the goods are sold (stock leaves, revenue counts). */
-export const SOLD_STATUSES: OrderStatus[] = ["paid", "processing", "shipped", "completed"];
 
 /** What the buyer is told when the order reaches these statuses. */
 function buyerMail(order: OrderRow): { subject: string; text: string } | null {
@@ -135,7 +133,7 @@ export async function createOrderFromChannel(
   if (p.lines.some((l) => !found.has(l.variantId)))
     throw new AppError(404, MESSAGES_STOCK.notFound);
   const subtotal = p.lines.reduce((s, l) => s + l.unitPrice * l.qty, 0);
-  const sold = SOLD_STATUSES.includes(p.status);
+  const sold = stockHasLeft(p.status);
   const order = await repo.insertOrder(tx, {
     shopId: p.shopId,
     channelId: p.channelId,

@@ -149,6 +149,15 @@ export const ordersRepository = {
       .orderBy(asc(orderLines.id));
   },
 
+  /** False for a variant sold without stock counting. */
+  async tracked(tx: Db, variantId: string): Promise<boolean> {
+    const [row] = await tx
+      .select({ track: variants.trackStock })
+      .from(variants)
+      .where(eq(variants.id, variantId));
+    return row?.track ?? false;
+  },
+
   async shopVariants(
     tx: Db,
     shopId: string,
