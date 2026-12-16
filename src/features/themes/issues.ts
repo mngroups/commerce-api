@@ -5,6 +5,9 @@ import type { ThemeIssue } from "./schema.js";
 
 export const builtinMessage = (id: string) => `"${id}" adalah tema bawaan, pakai id lain`;
 
+/** Ids the admin's own addresses use: /platform/tema/impor is the import page. */
+const RESERVED_IDS: readonly string[] = ["impor"];
+
 /** The schema's English contrast message: "<fg> needs a contrast of 4.5:1 on <bg>". */
 const CONTRAST = / on (\w+)$/;
 
@@ -45,5 +48,7 @@ export function readManifest(
   }
   if (isBuiltin(parsed.data.id))
     return { theme: null, issues: [{ path: "id", message: builtinMessage(parsed.data.id) }] };
+  if (RESERVED_IDS.includes(parsed.data.id))
+    return { theme: null, issues: [{ path: "id", message: "Id ini dicadangkan, pakai id lain" }] };
   return { theme: parsed.data, issues: [] };
 }

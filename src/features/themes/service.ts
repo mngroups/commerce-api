@@ -122,7 +122,10 @@ export function createPlatformThemesService(
         theme: { id: theme.id, ...lookOf(theme) },
         issues: [],
         base_version: (await repo.versions(tx, theme.id))[0]?.version ?? 0,
-        live_shops: await repo.liveShops(tx, theme.id),
+        // Buyers cannot open a suspended store, so nothing changes for them there.
+        live_shops: (await repo.liveShops(tx, theme.id))
+          .filter((s) => s.status === "active")
+          .map(({ id, name, slug }) => ({ id, name, slug })),
       }));
     },
 
@@ -165,7 +168,7 @@ export function createPlatformThemesService(
     },
 
     /** The store keeps its look; its seller cannot save another change in this theme. */
-    async revoke(id: string, shopId: string, actor: string): Promise<PlatformThemeDetail> {
+    async revoke(id: string, shopId: string, userId: string): Promise<PlatformThemeDetail> {
       // system: only the platform takes themes back; the row names its shop
       const { detail, revoked } = await withSystem(db, async (tx) => {
         await assertThemeAndShop(tx, id, shopId);
@@ -173,7 +176,7 @@ export function createPlatformThemesService(
         return { detail: await detailOf(tx, id), revoked };
       });
       // The row is gone, so the log is the only record of who did it.
-      if (revoked) opts.log?.info({ themeId: id, shopId, actor }, "theme access revoked");
+      if (revoked) opts.log?.info({ themeId: id, shopId, userId }, "theme access revoked");
       return detail;
     },
   };

@@ -52,10 +52,10 @@ export const themesRepository = {
       .groupBy(published);
   },
 
-  /** Stores whose published look is this theme. */
+  /** Stores whose published look is this theme, suspended ones included. */
   liveShops(tx: Db, themeId: string) {
     return tx
-      .select({ id: shops.id, name: shops.name, slug: shops.slug })
+      .select({ id: shops.id, name: shops.name, slug: shops.slug, status: shops.status })
       .from(storefrontConfigs)
       .innerJoin(shops, eq(shops.id, storefrontConfigs.shopId))
       .where(eq(published, themeId))

@@ -4,7 +4,14 @@ import { eq } from "drizzle-orm";
 import { seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
-import { outbox, shopThemes, storefrontConfigs, themeVersions } from "../../../db/schema/index.js";
+import {
+  outbox,
+  shops,
+  shopThemes,
+  storefrontConfigs,
+  themeVersions,
+} from "../../../db/schema/index.js";
+import { signPreviewToken } from "../../../lib/preview-token.js";
 import { createPlatformThemesService, MESSAGES_THEMES } from "../service.js";
 
 const EXAMPLE: ThemeManifest = JSON.parse(
@@ -109,6 +116,17 @@ describe("checking a manifest", () => {
     });
   });
 
+  it("leaves suspended stores out: no buyer can open them", async () => {
+    await save();
+    await configure(SHOP_A, ID, ID);
+    await h().db.update(shops).set({ status: "suspended" }).where(eq(shops.id, SHOP_A));
+    expect((await check(EXAMPLE)).live_shops).toEqual([]);
+  });
+
+  it("refuses the id that is the admin's import page", async () => {
+    expect((await check({ ...EXAMPLE, id: "impor" })).issues[0].path).toBe("id");
+  });
+
   it("explains every problem in Indonesian, by field", async () => {
     const bad = structuredClone(EXAMPLE) as unknown as Record<string, never> & ThemeManifest;
     bad.tokens.light.text = "#eeeeee";
@@ -195,6 +213,12 @@ describe("previewing on a store", () => {
     expect(await h().db.select().from(themeVersions)).toEqual([]);
   });
 
+  it("never shows the draft when the token's theme no longer parses", async () => {
+    await configure(SHOP_A, "hangat", "elegan");
+    const token = signPreviewToken("p".repeat(32), SHOP_A, new Date(), 900, { schema: 0 });
+    expect(await store(token)).toMatchObject({ preview: true, theme: { id: "elegan" } });
+  });
+
   it("works on a shop that never saved a look", async () => {
     const { token } = (await previewToken({ shop_id: SHOP_A, manifest: EXAMPLE })).json().data;
     expect((await store(token)).theme).toEqual(EXAMPLE);
@@ -263,6 +287,18 @@ describe("access", () => {
       { id: SHOP_B, granted_at: null, live: false, in_draft: true },
     ]);
     expect((await store()).theme).toEqual(EXAMPLE);
+  });
+
+  it("logs who took access away, once", async () => {
+    const log = { info: vi.fn() };
+    const service = createPlatformThemesService(h().db, { log });
+    await save();
+    await grant();
+    await service.revoke(ID, SHOP_A, "user-1");
+    await service.revoke(ID, SHOP_A, "user-2");
+    expect(log.info.mock.calls).toEqual([
+      [{ themeId: ID, shopId: SHOP_A, userId: "user-1" }, "theme access revoked"],
+    ]);
   });
 
   it("answers 404 for an unknown theme or shop", async () => {

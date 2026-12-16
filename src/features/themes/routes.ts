@@ -99,7 +99,7 @@ export const platformThemeRoutes: FastifyPluginAsyncZod<{
     { ...operator, schema: { params: themeShopParamsSchema, response: detail200 } },
     async (request, reply) => {
       const { id, shopId } = request.params;
-      reply.ok(await service.revoke(id, shopId, actorNameOf(request.user as AuthUser)), {
+      reply.ok(await service.revoke(id, shopId, (request.user as AuthUser).id), {
         message: "Akses tema dicabut",
       });
     }

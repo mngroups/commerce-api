@@ -134,14 +134,16 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
           ? verifyPreviewToken(opts.previewSecret, previewToken, now)
           : null;
       const preview = verified?.shopId === shopId;
-      const tried = preview && verified.theme ? usable(verified.theme) : null;
+      const trying = preview && verified.theme !== undefined;
+      // A manifest the schema has outgrown since: the published look, never the seller's draft.
+      const tried = trying ? usable(verified.theme) : null;
       // system: a public Store API read for a shop resolved from its host.
       return withSystem(db, async (tx) => {
         const [shop] = await tx.select().from(shops).where(eq(shops.id, shopId));
         if (!shop) throw new AppError(404, MESSAGES_STOREFRONT.shopNotFound);
         const row = await repo.find(tx, shopId);
         const stored =
-          readable(preview && !tried ? row?.draft : row?.published) ?? defaultFor(shop.name);
+          readable(preview && !trying ? row?.draft : row?.published) ?? defaultFor(shop.name);
         const config = tried ? { ...stored, theme: { ...stored.theme, preset: tried.id } } : stored;
         const gateway = await activeAccount(tx, shopId);
         return {
