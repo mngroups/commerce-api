@@ -39,6 +39,13 @@ export const shopPlanSchema = z.object({
 
 export type ShopPlan = z.infer<typeof shopPlanSchema>;
 
+/** `max: null` = unlimited; `used: null` = not known now (monexa-auth counts the members). */
+export const staffUsageSchema = z.object({
+  max: z.number().nullable(),
+  used: z.number().nullable(),
+});
+export type StaffUsage = z.infer<typeof staffUsageSchema>;
+
 export const planViewSchema = z.object({
   code: z.enum(PLAN_CODES),
   name: z.string(),

@@ -3,6 +3,7 @@ import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import type { PlanCode, PlanLimits, PlanRow, ShopSubscriptionRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
+import type { AuthService } from "../../integrations/auth-service.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { addLocalMonths } from "../../lib/local-time.js";
 import { plansRepository as repo } from "./repository.js";
@@ -10,6 +11,7 @@ import type {
   ChangeSubscriptionBody,
   PlanView,
   ShopPlan,
+  StaffUsage,
   StartSubscriptionBody,
   SubscriptionView,
 } from "./schema.js";
@@ -300,14 +302,21 @@ export function createPlatformPlansService(db: Db, opts: { syncStaff: boolean })
 
 export type PlatformPlansService = ReturnType<typeof createPlatformPlansService>;
 
-export function createPlansService(db: Db, opts: { singleShopId?: string }) {
+export function createPlansService(
+  db: Db,
+  opts: {
+    singleShopId?: string;
+    /** Set where monexa-auth enforces staff limits. */
+    auth?: Pick<AuthService, "getMemberLimit">;
+    log?: { warn(obj: object, msg: string): void };
+  }
+) {
+  const plan = { singleShop: Boolean(opts.singleShopId) };
   return {
     shopPlan(caller: ShopCaller): Promise<ShopPlan> {
       return withShop(db, caller.shopId, async (tx) => {
         const ent = await entitlementOf(tx, caller.shopId);
-        const current = await limitsFor(tx, caller.shopId, {
-          singleShop: Boolean(opts.singleShopId),
-        });
+        const current = await limitsFor(tx, caller.shopId, plan);
         return {
           plan: ent
             ? { code: ent.plan.code, name: ent.plan.name, monthly_price: ent.plan.monthlyPrice }
@@ -319,9 +328,25 @@ export function createPlansService(db: Db, opts: { singleShopId?: string }) {
           limits_plan_name: current?.planName ?? null,
           usage: { products: await repo.countProducts(tx, caller.shopId) },
           unlocks: await unlocksOf(tx, current?.limits ?? null),
-          single_shop: Boolean(opts.singleShopId),
+          single_shop: plan.singleShop,
         };
       });
+    },
+
+    /**
+     * The plan's staff limit and how many are in use. Counting is monexa-auth's: when it does
+     * not answer, the page still gets the maximum. Asked after the transaction has ended.
+     */
+    async staffUsage(caller: ShopCaller): Promise<StaffUsage> {
+      const current = await withShop(db, caller.shopId, (tx) => limitsFor(tx, caller.shopId, plan));
+      const max = current?.limits.max_staff ?? null;
+      if (!opts.auth) return { max, used: null };
+      try {
+        return { max, used: (await opts.auth.getMemberLimit(caller.shopId)).used };
+      } catch (err) {
+        opts.log?.warn({ err, shopId: caller.shopId }, "staff usage unavailable");
+        return { max, used: null };
+      }
     },
   };
 }

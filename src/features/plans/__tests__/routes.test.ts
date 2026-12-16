@@ -3,6 +3,7 @@ import { seedProducts, seedShop, seedSubscription } from "../../../__tests__/fix
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { outbox } from "../../../db/schema/index.js";
+import { type AuthService, AuthServiceError } from "../../../integrations/auth-service.js";
 
 const h = setupApp();
 const VIEW = ["shop.order:view"];
@@ -99,5 +100,50 @@ describe("with staff limits on", () => {
 
   it("does nothing on a single-shop deployment", async () => {
     expect(await start(single)).toEqual([]);
+  });
+});
+
+describe("GET /v1/shop/plan/staff", () => {
+  const getMemberLimit = vi.fn<AuthService["getMemberLimit"]>();
+  const injected = { authService: { getMemberLimit } as unknown as AuthService };
+  const on = setupApp({ AUTH_STAFF_LIMITS: "on" }, injected);
+  const off = setupApp({}, injected);
+  const single = setupApp({ AUTH_STAFF_LIMITS: "on", SINGLE_SHOP_ID: SHOP_A }, injected);
+  beforeEach(() => void getMemberLimit.mockReset());
+
+  const staff = async (app: typeof on, permissions = VIEW) =>
+    app().app.inject({ url: "/v1/shop/plan/staff", headers: await app().as(permissions) });
+  const tumbuh = async (app: typeof on) => {
+    await seedShop(app().db, SHOP_A);
+    await seedSubscription(app().db, SHOP_A, { plan: "tumbuh" });
+  };
+
+  it("shows how many of the plan's staff are in use", async () => {
+    await tumbuh(on);
+    getMemberLimit.mockResolvedValue({ max_members: 1, used: 3 });
+    const res = await staff(on);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ max: 5, used: 3 });
+    expect(getMemberLimit).toHaveBeenCalledWith(SHOP_A);
+  });
+
+  it("still shows the maximum when monexa-auth does not answer", async () => {
+    await tumbuh(on);
+    getMemberLimit.mockRejectedValue(new AuthServiceError("auth service timed out"));
+    const res = await staff(on);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ max: 5, used: null });
+  });
+
+  it("does not ask monexa-auth when limits are off or for a single shop", async () => {
+    await tumbuh(off);
+    expect((await staff(off)).json().data).toEqual({ max: 5, used: null });
+    await tumbuh(single);
+    expect((await staff(single)).json().data).toEqual({ max: null, used: null });
+    expect(getMemberLimit).not.toHaveBeenCalled();
+  });
+
+  it("needs a shop permission", async () => {
+    expect((await staff(on, [])).statusCode).toBe(403);
   });
 });

@@ -205,7 +205,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   await app.register(planRoutes, {
-    service: createPlansService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
+    service: createPlansService(opts.db, {
+      singleShopId: env.SINGLE_SHOP_ID,
+      auth: syncStaff ? authService : undefined,
+      log: app.log,
+    }),
     platform: createPlatformPlansService(opts.db, { syncStaff }),
   });
   const storefront = createStorefrontService(opts.db, {

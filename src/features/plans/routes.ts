@@ -8,6 +8,7 @@ import {
   planListSchema,
   shopIdParamsSchema,
   shopPlanSchema,
+  staffUsageSchema,
   startSubscriptionBodySchema,
   subscriptionViewSchema,
 } from "./schema.js";
@@ -86,6 +87,17 @@ export const planRoutes: FastifyPluginAsyncZod<{
     },
     async (request, reply) => {
       reply.ok(await service.shopPlan(shopCallerOf(request.user)));
+    }
+  );
+
+  app.get(
+    "/v1/shop/plan/staff",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.settingsManage, PERMISSIONS.orderView),
+      schema: { response: { 200: envelopeSchema(staffUsageSchema) } },
+    },
+    async (request, reply) => {
+      reply.ok(await service.staffUsage(shopCallerOf(request.user)));
     }
   );
 };
