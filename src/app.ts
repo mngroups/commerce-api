@@ -55,6 +55,8 @@ import { stockRoutes } from "./features/stock/routes.js";
 import { createStockService } from "./features/stock/service.js";
 import { storefrontRoutes } from "./features/storefront/routes.js";
 import { createStorefrontService } from "./features/storefront/service.js";
+import { platformThemeRoutes } from "./features/themes/routes.js";
+import { createPlatformThemesService } from "./features/themes/service.js";
 import { voucherRoutes } from "./features/vouchers/routes.js";
 import { createVouchersService } from "./features/vouchers/service.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
@@ -202,6 +204,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     mediaBaseUrl: env.MEDIA_BASE_URL,
   });
   await app.register(storefrontRoutes, { service: storefront });
+  await app.register(platformThemeRoutes, {
+    service: createPlatformThemesService(opts.db, {
+      previewSecret: env.STOREFRONT_PREVIEW_SECRET,
+      log: app.log,
+    }),
+  });
   await app.register(catalogRoutes, {
     service: createCatalogService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
   });

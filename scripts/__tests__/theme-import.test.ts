@@ -12,7 +12,7 @@ import { setupApp } from "../../src/__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../src/__tests__/helpers.js";
 import { outbox, shopThemes, storefrontConfigs, themeVersions } from "../../src/db/schema/index.js";
 import { createStorefrontService } from "../../src/features/storefront/service.js";
-import { importTheme } from "../theme-import-lib.js";
+import { importTheme } from "../../src/features/themes/import.js";
 
 const EXAMPLE: ThemeManifest = JSON.parse(
   readFileSync(new URL("../fixtures/theme-example.json", import.meta.url), "utf8")

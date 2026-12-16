@@ -27,7 +27,7 @@ const option = (m: ThemeManifest, locked: boolean, custom: boolean): ThemeOption
 });
 
 /** A stored manifest that still fits the schema; a newer schema may have outgrown an old row. */
-function usable(raw: unknown): ThemeManifest | null {
+export function usable(raw: unknown): ThemeManifest | null {
   const parsed = themeManifestSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
 }

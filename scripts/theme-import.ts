@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { createDb } from "../src/db/client.js";
 import { loadEnv } from "../src/env.js";
-import { importTheme } from "./theme-import-lib.js";
+import { importTheme } from "../src/features/themes/import.js";
 
 const { values, positionals } = parseArgs({
   options: { grant: { type: "string" } },
