@@ -57,9 +57,17 @@ function setup(env: Record<string, string> = {}) {
     h()
       .db.update(shipments)
       .set({ updatedAt: new Date(Date.now() - 180_000) });
+  /** As if the courier was asked for a quarter of an hour ago. */
+  const old = () =>
+    h()
+      .db.update(shipments)
+      .set({
+        createdAt: new Date(Date.now() - 900_000),
+        updatedAt: new Date(Date.now() - 180_000),
+      });
   const onHand = async () =>
     (await h().db.select().from(variants).where(eq(variants.id, variantId)))[0]!.onHand;
-  return { h, couriers, call, placed, book, detail, bookings, rows, age, onHand };
+  return { h, couriers, call, placed, book, detail, bookings, rows, age, old, onHand };
 }
 
 describe("booking a courier", () => {
@@ -156,6 +164,65 @@ describe("booking a courier", () => {
       shipment: { tracking_number: "WYB-1" },
     });
     expect(fake.parcels.size).toBe(1);
+  });
+
+  it("lets the seller give up on a booking Biteship never answers", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    fake.failNext("garbage");
+    await s.book(id);
+    await s.age();
+    const early = await s.call("DELETE", id, "/courier");
+    expect(early.statusCode).toBe(409);
+    expect(early.json().message).toBe(MESSAGES_SHIPPING.tooSoon);
+
+    await s.old();
+    fake.failNext("garbage");
+    await s.call("POST", id, "/courier/check");
+    // That try may still be under way.
+    expect((await s.call("DELETE", id, "/courier")).statusCode).toBe(409);
+    await s.old();
+    const res = await s.call("DELETE", id, "/courier");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({
+      status: "paid",
+      can_book: true,
+      courier: { status: "failed", failure: "unanswered" },
+    });
+    expect((await s.book(id)).json().data.courier.status).toBe("pending");
+  });
+
+  it("does not cancel an order over an unanswered booking, however old", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    fake.failNext("timeout");
+    await s.book(id);
+    await s.old();
+    expect((await s.call("POST", id, "/cancel", { reason: "x" })).statusCode).toBe(409);
+    expect((await s.detail(id)).status).toBe("paid");
+  });
+
+  it("keeps the id a duplicate names, so it is never booked again and can be cancelled", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    fake.failNext("timeout");
+    await s.book(id);
+    await s.age();
+    // The duplicate is named, but reading it fails.
+    fake.whileAnswering(async () => {
+      if (fake.requests.at(-1)?.method === "GET") fake.failNext("server");
+    });
+    await s.call("POST", id, "/courier/check");
+    fake.whileAnswering(null);
+    const [parcel] = [...fake.parcels.values()];
+    expect((await s.rows())[0]).toMatchObject({ status: "booking", externalId: parcel?.id });
+    expect(s.bookings()).toHaveLength(2);
+
+    const res = await s.call("DELETE", id, "/courier");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.courier).toMatchObject({ status: "failed", failure: "cancelled" });
+    expect(parcel?.status).toBe("cancelled");
+    expect(s.bookings()).toHaveLength(2);
   });
 
   it("books after all when the first try never reached Biteship", async () => {

@@ -33,6 +33,8 @@ import { pickupContact } from "./seller-service.js";
  * Asking again sooner could book two couriers.
  */
 const IN_FLIGHT_MS = 30_000;
+/** How long an unanswered booking is looked for before the seller may give up on it. */
+const GIVE_UP_MS = 10 * 60_000;
 
 type By = { source: "seller" | "system"; actor: string };
 const SYSTEM: By = { source: "system", actor: "biteship" };
@@ -125,9 +127,16 @@ export function createBookingService(
     switch (result.reason) {
       case "duplicate": {
         // Booked by an earlier try. Without an id, the webhook names it later.
-        if (!result.orderId) return;
+        const { orderId } = result;
+        if (!orderId) return;
+        // Kept even when reading it fails: from here on it can be followed and cancelled by id.
+        await withShop(db, shopId, async (tx) => {
+          const now = await shipmentsRepository.lockById(tx, shipment.id);
+          if (now?.shipment.status === "booking" && !now.shipment.externalId)
+            await shipmentsRepository.update(tx, shipment.id, { externalId: orderId });
+        });
         const fetchedAt = new Date();
-        const answer = await deps.aggregator.get(key, result.orderId);
+        const answer = await deps.aggregator.get(key, orderId);
         return apply(shopId, shipment.id, answer, fetchedAt, by);
       }
       case "unknown":
@@ -176,7 +185,8 @@ export function createBookingService(
         (await shippingAccountById(tx, found.shipment.shippingAccountId));
       if (!found || !account) return null;
       const { shipment, order } = found;
-      if (shipment.status !== "booking") return { shipment, account, repeat: null };
+      if (shipment.status !== "booking" || shipment.externalId)
+        return { shipment, account, repeat: null };
       if (Date.now() - shipment.updatedAt.getTime() < IN_FLIGHT_MS) return null;
       // Claims this try: `updated_at` keeps the next one waiting.
       await shipmentsRepository.update(tx, shipment.id, { updatedAt: new Date() });
@@ -191,6 +201,24 @@ export function createBookingService(
     const fetchedAt = new Date();
     const answer = await deps.aggregator.get(key, shipment.externalId);
     await apply(shopId, shipment.id, answer, fetchedAt);
+  }
+
+  /**
+   * Gives up on a booking Biteship never answered, or the order would stay locked for good.
+   * It may exist there after all, so only the seller decides this, after looking in Biteship.
+   */
+  async function release(caller: ShopCaller, shipmentId: string): Promise<void> {
+    await withShop(db, caller.shopId, async (tx) => {
+      const now = (await shipmentsRepository.lockById(tx, shipmentId))?.shipment;
+      // Answered a moment ago: the seller looks at the new status first.
+      if (now?.status !== "booking" || now.externalId)
+        throw new AppError(409, MESSAGES_SHIPPING.checking);
+      const age = (at: Date) => Date.now() - at.getTime();
+      if (age(now.createdAt) < GIVE_UP_MS || age(now.updatedAt) < IN_FLIGHT_MS)
+        throw new AppError(409, MESSAGES_SHIPPING.tooSoon);
+      await shipmentsRepository.update(tx, now.id, { status: "failed", failure: "unanswered" });
+    });
+    deps.log?.warn({ shipmentId, actor: caller.userName }, "unanswered courier booking given up");
   }
 
   async function cancelShipment(shipment: ShipmentRow, caller: ShopCaller): Promise<void> {
@@ -278,6 +306,7 @@ export function createBookingService(
       });
       if (live?.providerKind !== "aggregator") throw new AppError(409, MESSAGES_SHIPPING.noCourier);
       if (!coming(live)) throw new AppError(409, MESSAGES_SHIPPING.tooLate);
+      if (live.status === "booking" && !live.externalId) return release(caller, live.id);
       await cancelShipment(live, caller);
     },
 
