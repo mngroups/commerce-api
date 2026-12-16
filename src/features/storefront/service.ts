@@ -3,7 +3,6 @@ import {
   defaultStorefrontConfig,
   STOREFRONT_PRESETS,
   type StorefrontConfig,
-  type StorefrontSection,
   type StorefrontView,
   sectionCategoryIds,
   sectionProductIds,
@@ -36,12 +35,9 @@ export const MESSAGES_STOREFRONT = {
 /** The hero title holds 80 characters; shop names hold 120. */
 const HERO_TITLE_MAX = 80;
 
-/** The default config for a shop name of any allowed length, on the theme's own layouts. */
-export function defaultFor(shopName: string): StorefrontConfig {
-  const c = defaultStorefrontConfig(shopName.trim().slice(0, HERO_TITLE_MAX).trim() || "Toko");
-  const sections = c.home.sections.map((s) => ({ ...s, model: "theme" }) as StorefrontSection);
-  return { ...c, home: { sections } };
-}
+/** The default config for a shop name of any allowed length. */
+export const defaultFor = (shopName: string): StorefrontConfig =>
+  defaultStorefrontConfig(shopName.trim().slice(0, HERO_TITLE_MAX).trim() || "Toko");
 
 /**
  * A stored config as it may be served: one that no longer fits the schema (a tightened

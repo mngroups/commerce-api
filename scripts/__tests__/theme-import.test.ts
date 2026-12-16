@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import {
   BUILTIN_THEMES,
   defaultStorefrontConfig,
+  SECTION_MODELS,
   THEME_LAYOUTS,
   type ThemeManifest,
 } from "@mono/commerce";
@@ -144,10 +145,9 @@ describe("importTheme", () => {
 describe("a shop that never saved its look", () => {
   it("starts on the theme's own layouts, without a hero photo", async () => {
     const { config } = await service().storeView(SHOP_A);
-    expect(config.home.sections.map((s) => [s.type, s.model])).toEqual([
-      ["hero", "theme"],
-      ["new_arrivals", "theme"],
-    ]);
+    expect(config.home.sections).toHaveLength(Object.keys(SECTION_MODELS).length);
+    for (const s of config.home.sections)
+      expect(s.model).toBe(s.type === "contact" ? "whatsapp_card" : "theme");
     expect(config.home.sections[0]!.content).not.toHaveProperty("image_key");
     expect(await h().db.select().from(storefrontConfigs)).toEqual([]);
   });

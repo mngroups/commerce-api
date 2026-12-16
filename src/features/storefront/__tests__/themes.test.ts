@@ -93,7 +93,7 @@ describe("the theme a storefront renders", () => {
     const about = { title: "Tentang", text: "Kami", image_key: IMG(2) };
     c.home.sections.push(
       { id: "promo", type: "promo_banner", model: "theme", visible: true, content: promo },
-      { id: "about", type: "about", model: "theme", visible: true, content: about }
+      { id: "about-2", type: "about", model: "theme", visible: true, content: about }
     );
     expect((await save(c)).statusCode).toBe(200);
     await call("POST", "/v1/storefront/config/publish");
