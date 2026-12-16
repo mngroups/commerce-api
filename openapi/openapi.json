@@ -2083,6 +2083,12 @@
                                   "custom_domain": {
                                     "type": "boolean"
                                   },
+                                  "vouchers": {
+                                    "type": "boolean"
+                                  },
+                                  "customer_export": {
+                                    "type": "boolean"
+                                  },
                                   "themes": {
                                     "nullable": true,
                                     "type": "number"
@@ -2096,6 +2102,8 @@
                                   "max_products",
                                   "max_staff",
                                   "custom_domain",
+                                  "vouchers",
+                                  "customer_export",
                                   "themes",
                                   "marketplace_channels"
                                 ],
@@ -2632,6 +2640,12 @@
                             "custom_domain": {
                               "type": "boolean"
                             },
+                            "vouchers": {
+                              "type": "boolean"
+                            },
+                            "customer_export": {
+                              "type": "boolean"
+                            },
                             "themes": {
                               "nullable": true,
                               "type": "number"
@@ -2645,10 +2659,16 @@
                             "max_products",
                             "max_staff",
                             "custom_domain",
+                            "vouchers",
+                            "customer_export",
                             "themes",
                             "marketplace_channels"
                           ],
                           "additionalProperties": false
+                        },
+                        "limits_plan_name": {
+                          "nullable": true,
+                          "type": "string"
                         },
                         "usage": {
                           "type": "object",
@@ -2672,11 +2692,26 @@
                             "custom_domain": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "more_staff": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "vouchers": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "customer_export": {
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "more_products",
-                            "custom_domain"
+                            "custom_domain",
+                            "more_staff",
+                            "vouchers",
+                            "customer_export"
                           ],
                           "additionalProperties": false
                         },
@@ -2690,6 +2725,7 @@
                         "current_period_end",
                         "mall_fee_bps",
                         "limits",
+                        "limits_plan_name",
                         "usage",
                         "unlocks",
                         "single_shop"

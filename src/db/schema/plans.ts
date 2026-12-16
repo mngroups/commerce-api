@@ -22,11 +22,13 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 /** At most one subscription per shop is in one of these. */
 export const CURRENT_SUBSCRIPTION_STATUSES = ["trial", "active", "past_due"] as const;
 
-/** `null` = unlimited. `themes` and `marketplace_channels` are enforced by later projects. */
+/** `null` = unlimited. `marketplace_channels` is enforced once that feature exists. */
 export type PlanLimits = {
   max_products: number | null;
   max_staff: number | null;
   custom_domain: boolean;
+  vouchers: boolean;
+  customer_export: boolean;
   themes: number | null;
   marketplace_channels: number | null;
 };

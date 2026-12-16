@@ -17,7 +17,7 @@ import { withShop, withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { signPreviewToken, verifyPreviewToken } from "../../lib/preview-token.js";
 import { activeAccount } from "../payments/accounts.js";
-import { entitlementOf, upgradeName } from "../plans/service.js";
+import { limitsFor, upgradeName } from "../plans/service.js";
 import { storefrontRepository as repo } from "./repository.js";
 import type { PreviewToken, StorefrontSellerView } from "./schema.js";
 import { allowedPresets, themeFor, themesOf, usable } from "./themes.js";
@@ -72,7 +72,7 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
   }
 
   async function limitsOf(tx: Db, shopId: string): Promise<PlanLimits | null> {
-    return singleShop ? null : ((await entitlementOf(tx, shopId))?.limits ?? null);
+    return (await limitsFor(tx, shopId, { singleShop }))?.limits ?? null;
   }
 
   /** Plan and ownership checks, run on save and again on publish. */

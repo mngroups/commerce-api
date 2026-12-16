@@ -29,11 +29,14 @@ describe("GET /v1/shop/plan", () => {
     expect(typeof res.json().data.current_period_end).toBe("string");
   });
 
-  it("names the plans that unlock more products and a custom domain", async () => {
+  it("names the plan that unlocks each limited feature", async () => {
     await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
     expect((await getPlan()).json().data.unlocks).toEqual({
       more_products: "Omza Tumbuh",
       custom_domain: "Omza Tumbuh",
+      more_staff: "Omza Tumbuh",
+      vouchers: "Omza Tumbuh",
+      customer_export: "Omza Tumbuh",
     });
   });
 
@@ -42,19 +45,23 @@ describe("GET /v1/shop/plan", () => {
     expect((await getPlan()).json().data.unlocks).toEqual({
       more_products: null,
       custom_domain: null,
+      more_staff: null,
+      vouchers: null,
+      customer_export: null,
     });
   });
 
-  it("answers nulls without a subscription", async () => {
+  it("shows the cheapest plan's limits without a subscription", async () => {
     const res = await getPlan();
     expect(res.json().data).toMatchObject({
       plan: null,
       status: null,
       current_period_end: null,
       mall_fee_bps: null,
-      limits: null,
+      limits: { max_products: 100, vouchers: false },
+      limits_plan_name: "Omza Mulai",
       usage: { products: 0 },
-      unlocks: { more_products: null, custom_domain: null },
+      unlocks: { more_products: "Omza Tumbuh", vouchers: "Omza Tumbuh" },
     });
   });
 

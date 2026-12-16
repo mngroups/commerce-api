@@ -1,7 +1,13 @@
 import { readdirSync, readFileSync } from "node:fs";
 import type { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
-import { plans, salesChannels, shopSubscriptions, shops } from "../db/schema/index.js";
+import {
+  type PlanLimits,
+  plans,
+  salesChannels,
+  shopSubscriptions,
+  shops,
+} from "../db/schema/index.js";
 import { withShop } from "../db/with-shop.js";
 import { createTestDb } from "./db.js";
 import { seedOrder, seedShop } from "./fixtures.js";
@@ -46,6 +52,8 @@ describe("plans and subscriptions schema", () => {
       max_products: 100,
       max_staff: 1,
       custom_domain: false,
+      vouchers: false,
+      customer_export: false,
       themes: 1,
       marketplace_channels: 0,
     });
@@ -53,6 +61,8 @@ describe("plans and subscriptions schema", () => {
       max_products: 1000,
       max_staff: 5,
       custom_domain: true,
+      vouchers: true,
+      customer_export: true,
       themes: null,
       marketplace_channels: 0,
     });
@@ -60,9 +70,25 @@ describe("plans and subscriptions schema", () => {
       max_products: null,
       max_staff: 15,
       custom_domain: true,
+      vouchers: true,
+      customer_export: true,
       themes: null,
       marketplace_channels: null,
     });
+  });
+
+  it("adds the voucher and export limits without overwriting values already set", async () => {
+    const [mulai] = await t.db.select().from(plans).where(eq(plans.code, "mulai"));
+    const { customer_export: _, ...limits } = mulai!.limits;
+    await t.db
+      .update(plans)
+      .set({ limits: { ...limits, vouchers: true } as PlanLimits })
+      .where(eq(plans.code, "mulai"));
+    const dir = new URL("../db/migrations", import.meta.url).pathname;
+    const file = readdirSync(dir).find((f) => f.endsWith("_plan_feature_limits.sql"));
+    await t.client.exec(readFileSync(`${dir}/${file}`, "utf8"));
+    const [after] = await t.db.select().from(plans).where(eq(plans.code, "mulai"));
+    expect(after?.limits).toEqual({ ...limits, vouchers: true, customer_export: false });
   });
 
   it("allows only one current subscription per shop", async () => {

@@ -56,8 +56,8 @@ describe("themes a seller can pick", () => {
     });
   });
 
-  it("unlocks every theme on an unlimited plan and without a subscription", async () => {
-    expect((await options()).some((t) => t.locked)).toBe(false);
+  it("unlocks every theme on an unlimited plan, and only the first without a subscription", async () => {
+    expect((await options()).filter((t) => !t.locked).map((t) => t.id)).toEqual(["segar"]);
     await seedSubscription(h().db, SHOP_A, { plan: "tumbuh" });
     expect((await options()).some((t) => t.locked)).toBe(false);
   });
@@ -72,6 +72,7 @@ describe("themes a seller can pick", () => {
 
 describe("the theme a storefront renders", () => {
   it("comes with the config, the draft's in a preview", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "multichannel" });
     expect((await store()).theme).toEqual(BUILTIN_THEMES.segar);
     await save(config("elegan"));
     const { token } = (await call("POST", "/v1/storefront/preview-token")).json().data;

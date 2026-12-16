@@ -10,7 +10,7 @@ import type { PlanLimits } from "../../db/schema/index.js";
 import { storefrontRepository as repo } from "./repository.js";
 import type { ThemeOption } from "./schema.js";
 
-/** `null` limits (no subscription) or `themes: null` unlock every preset; else the first N. */
+/** `null` limits (a single shop) or `themes: null` unlock every preset; else the first N. */
 export function allowedPresets(limits: PlanLimits | null): readonly StorefrontPreset[] {
   if (!limits || limits.themes === null) return STOREFRONT_PRESETS;
   return STOREFRONT_PRESETS.slice(0, limits.themes);

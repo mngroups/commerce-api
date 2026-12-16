@@ -211,6 +211,13 @@
       "when": 1797403731712,
       "tag": "0029_flowery_puck",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797405703065,
+      "tag": "0030_plan_feature_limits",
+      "breakpoints": true
     }
   ]
 }
