@@ -183,3 +183,17 @@ describe("loadEnv (WhatsApp sender)", () => {
     expect(() => loadEnv(prod)).not.toThrow();
   });
 });
+
+describe("loadEnv (couriers)", () => {
+  it("keeps sandbox couriers out of checkout unless asked, and never allows them in production", () => {
+    expect(loadEnv(minimal).SHIPPING_SANDBOX_CHECKOUT).toBe(false);
+    expect(
+      loadEnv({ ...minimal, SHIPPING_SANDBOX_CHECKOUT: "true" }).SHIPPING_SANDBOX_CHECKOUT
+    ).toBe(true);
+    const prod = { ...minimal, NODE_ENV: "production", SMTP_URL: "smtp://u:p@mail:587" };
+    expect(() => loadEnv({ ...prod, SHIPPING_SANDBOX_CHECKOUT: "true" })).toThrow(
+      /SHIPPING_SANDBOX_CHECKOUT/
+    );
+    expect(() => loadEnv({ ...prod, SHIPPING_SANDBOX_CHECKOUT: "false" })).not.toThrow();
+  });
+});

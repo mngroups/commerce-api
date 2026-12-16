@@ -99,6 +99,21 @@ export const ordersRepository = {
     return tx.update(orders).set(v).where(eq(orders.id, id)).returning();
   },
 
+  /** Which courier carries the order, and where to follow it. */
+  async setCourier(
+    tx: Db,
+    id: string,
+    v: Partial<
+      Pick<
+        OrderRow,
+        "courier" | "service" | "courierCode" | "serviceCode" | "trackingNumber" | "trackingUrl"
+      >
+    >
+  ): Promise<OrderRow> {
+    const [row] = await tx.update(orders).set(v).where(eq(orders.id, id)).returning();
+    return row as OrderRow;
+  },
+
   async byExternal(tx: Db, channelId: string, externalOrderId: string): Promise<OrderRow | null> {
     const [row] = await tx
       .select()
@@ -147,6 +162,15 @@ export const ordersRepository = {
       .from(orderLines)
       .where(inArray(orderLines.orderId, orderIds))
       .orderBy(asc(orderLines.id));
+  },
+
+  /** False for a variant sold without stock counting. */
+  async tracked(tx: Db, variantId: string): Promise<boolean> {
+    const [row] = await tx
+      .select({ track: variants.trackStock })
+      .from(variants)
+      .where(eq(variants.id, variantId));
+    return row?.track ?? false;
   },
 
   async shopVariants(

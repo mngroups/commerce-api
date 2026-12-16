@@ -126,6 +126,14 @@ export const envSchema = z
     PLATFORM_XENDIT_CALLBACK_TOKEN: z.string().min(1).optional(),
     // Xendit API origin; set to a local fake for e2e (`pnpm dev:fake-xendit`).
     XENDIT_BASE_URL: z.url().optional(),
+    // Biteship API origin; set to a local fake for e2e (`pnpm dev:fake-biteship`).
+    BITESHIP_BASE_URL: z.url().optional(),
+    // Lets shops with a Biteship test key show couriers at checkout. Never in production: a
+    // buyer would pay for a courier that does not come.
+    SHIPPING_SANDBOX_CHECKOUT: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
   })
   .superRefine((env, ctx) => {
     if (Boolean(env.PLATFORM_XENDIT_SECRET_KEY) !== Boolean(env.PLATFORM_XENDIT_CALLBACK_TOKEN)) {
@@ -152,6 +160,13 @@ export const envSchema = z
         code: "custom",
         path: ["WHATSAPP_SENDER"],
         message: "WHATSAPP_SENDER=console would log sign-in codes in production",
+      });
+    }
+    if (env.NODE_ENV === "production" && env.SHIPPING_SANDBOX_CHECKOUT) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["SHIPPING_SANDBOX_CHECKOUT"],
+        message: "SHIPPING_SANDBOX_CHECKOUT would sell couriers that never come in production",
       });
     }
     if (Boolean(env.S3_ACCESS_KEY_ID) !== Boolean(env.S3_SECRET_ACCESS_KEY)) {

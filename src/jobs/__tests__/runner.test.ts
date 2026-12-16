@@ -5,14 +5,14 @@ import { SHOP_A } from "../../__tests__/helpers.js";
 import { platformInvoices, shopSubscriptions, shops } from "../../db/schema/index.js";
 import { billingRepository } from "../../features/billing/repository.js";
 import { createConsoleSender } from "../../ports/notifications.js";
-import { createJobs, shouldRunBilling } from "../runner.js";
+import { createJobs, shouldRun } from "../runner.js";
 
-describe("shouldRunBilling", () => {
+describe("shouldRun", () => {
   const HOUR = 3600_000;
   it("runs the first time, then at most once per interval", () => {
-    expect(shouldRunBilling(null, 1_000, HOUR)).toBe(true);
-    expect(shouldRunBilling(1_000, 1_000 + HOUR - 1, HOUR)).toBe(false);
-    expect(shouldRunBilling(1_000, 1_000 + HOUR, HOUR)).toBe(true);
+    expect(shouldRun(null, 1_000, HOUR)).toBe(true);
+    expect(shouldRun(1_000, 1_000 + HOUR - 1, HOUR)).toBe(false);
+    expect(shouldRun(1_000, 1_000 + HOUR, HOUR)).toBe(true);
   });
 });
 
@@ -47,7 +47,12 @@ describe("the billing job", () => {
   it("logs a shop whose draft failed and still applies the overdue rules", async () => {
     vi.spyOn(billingRepository, "mallFeeNet").mockRejectedValueOnce(new Error("boom"));
     const log = { warn: vi.fn(), error: vi.fn() };
-    const jobs = createJobs({ db: t.db, notifier: createConsoleSender(), log });
+    const jobs = createJobs({
+      db: t.db,
+      notifier: createConsoleSender(),
+      log,
+      couriers: { sync: async () => undefined },
+    });
     await jobs.billing();
     expect(log.warn).toHaveBeenCalledWith(
       expect.objectContaining({ shopId: SHOP_A }),
@@ -59,7 +64,12 @@ describe("the billing job", () => {
   it("applies the overdue rules even when drafting fails outright", async () => {
     vi.spyOn(billingRepository, "billable").mockRejectedValueOnce(new Error("down"));
     const log = { warn: vi.fn(), error: vi.fn() };
-    const jobs = createJobs({ db: t.db, notifier: createConsoleSender(), log });
+    const jobs = createJobs({
+      db: t.db,
+      notifier: createConsoleSender(),
+      log,
+      couriers: { sync: async () => undefined },
+    });
     await jobs.billing();
     expect(log.error).toHaveBeenCalledWith(expect.anything(), "billing drafts failed");
     expect(await subStatus()).toBe("past_due");

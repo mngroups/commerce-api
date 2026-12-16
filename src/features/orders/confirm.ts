@@ -6,8 +6,9 @@ import { stockRepository } from "../stock/repository.js";
 import { baseQty, convertReservation, MESSAGES_STOCK, reserve } from "../stock/service.js";
 import { reclaimRedemption } from "../vouchers/service.js";
 import { paymentEntries, postLedger } from "./ledger.js";
+import { moneyReceived } from "./paid.js";
 import { ordersRepository as repo } from "./repository.js";
-import { SOLD_STATUSES, transitionOrder } from "./service.js";
+import { transitionOrder } from "./service.js";
 
 export const MESSAGES_CONFIRM = {
   stockGone: "Stok habis: kembalikan dana",
@@ -57,7 +58,7 @@ export async function confirmPaid(
 ): Promise<OrderRow> {
   const order = await repo.lock(tx, orderId);
   if (!order) throw new AppError(404, "Pesanan tidak ditemukan");
-  if (SOLD_STATUSES.includes(order.status)) return order;
+  if (moneyReceived(order)) return order;
   if (
     order.status === "expired" &&
     p.now.getTime() - (order.paymentExpiresAt?.getTime() ?? 0) > LATE_CONFIRM_MS

@@ -1,4 +1,10 @@
-import { shipmentOrders, shipments } from "../db/schema/index.js";
+import {
+  carts,
+  shipmentOrders,
+  shipments,
+  shippingQuotes,
+  shopShippingAccounts,
+} from "../db/schema/index.js";
 import { withShop } from "../db/with-shop.js";
 import { createTestDb } from "./db.js";
 import { seedOrder, seedShop } from "./fixtures.js";
@@ -58,5 +64,53 @@ describe("shipments schema", () => {
     expect(seen).toHaveLength(0);
     const own = await withShop(t.db, SHOP_A, (tx) => tx.select().from(shipmentOrders));
     expect(own).toHaveLength(1);
+  });
+});
+
+describe("shipping accounts and quotes", () => {
+  const account = (shopId: string, extra: object = {}) => ({
+    shopId,
+    credentialsEnc: "v1:x",
+    webhookSecretEnc: "v1:y",
+    mode: "live" as const,
+    couriers: ["jne"],
+    pickup: { name: "Toko", phone: "0811", address: "Jl. A", postal_code: "90231" },
+    ...extra,
+  });
+
+  it("allows one active account per shop", async () => {
+    await t.db.insert(shopShippingAccounts).values(account(SHOP_A, { status: "disconnected" }));
+    await t.db.insert(shopShippingAccounts).values(account(SHOP_A));
+    await t.db.insert(shopShippingAccounts).values(account(SHOP_B));
+    await expect(t.db.insert(shopShippingAccounts).values(account(SHOP_A))).rejects.toThrow();
+  });
+
+  it("hides both from another shop under RLS, and quotes go with their cart", async () => {
+    await t.db.insert(shopShippingAccounts).values(account(SHOP_A));
+    const [cart] = await t.db
+      .insert(carts)
+      .values({ tokenHash: "c".repeat(64) })
+      .returning();
+    await t.db.insert(shippingQuotes).values({
+      shopId: SHOP_A,
+      cartId: cart!.id,
+      fingerprint: "f".repeat(64),
+      courierCode: "jne",
+      courierName: "JNE",
+      serviceCode: "reg",
+      serviceName: "Reguler",
+      cost: 18500,
+      etdDays: "1-2",
+      expiresAt: new Date(),
+    });
+    const seen = (shop: string) =>
+      withShop(t.db, shop, async (tx) => [
+        (await tx.select().from(shopShippingAccounts)).length,
+        (await tx.select().from(shippingQuotes)).length,
+      ]);
+    expect(await seen(SHOP_A)).toEqual([1, 1]);
+    expect(await seen(SHOP_B)).toEqual([0, 0]);
+    await t.db.delete(carts);
+    expect(await t.db.select().from(shippingQuotes)).toEqual([]);
   });
 });

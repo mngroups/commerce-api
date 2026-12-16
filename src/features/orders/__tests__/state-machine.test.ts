@@ -1,6 +1,32 @@
 import { canTransition, channelKind, TRANSITIONS } from "../state-machine.js";
 
+/** The marketplace graph before courier returns existed: it must never change by accident. */
+const EXTERNAL_BEFORE = {
+  pending_payment: [
+    { to: "paid", sources: ["channel"] },
+    { to: "cancelled", sources: ["channel"] },
+    { to: "expired", sources: ["channel"] },
+  ],
+  expired: [{ to: "paid", sources: ["channel"] }],
+  paid: [
+    { to: "processing", sources: ["channel"] },
+    { to: "shipped", sources: ["channel", "seller"] },
+    { to: "cancelled", sources: ["channel"] },
+    { to: "refunded", sources: ["channel"] },
+  ],
+  processing: [
+    { to: "shipped", sources: ["channel", "seller"] },
+    { to: "cancelled", sources: ["channel"] },
+    { to: "refunded", sources: ["channel"] },
+  ],
+  shipped: [{ to: "completed", sources: ["channel"] }],
+};
+
 describe("order state machine", () => {
+  it("leaves the marketplace graph as it was", () => {
+    expect(TRANSITIONS.external).toEqual(EXTERNAL_BEFORE);
+  });
+
   it("maps channel types to kinds", () => {
     expect(channelKind("own_store")).toBe("direct");
     expect(channelKind("mall")).toBe("direct");
@@ -25,6 +51,11 @@ describe("order state machine", () => {
     ["direct", "shipped", "cancelled", "seller"],
     ["external", "pending_payment", "paid", "seller"],
     ["external", "paid", "cancelled", "seller"],
+    ["direct", "shipped", "returning", "seller"],
+    ["direct", "returning", "returned", "system"],
+    ["direct", "returned", "refunded", "system"],
+    ["direct", "returning", "completed", "seller"],
+    ["external", "shipped", "returning", "system"],
   ] as const)("%s %s → %s by %s is refused", (kind, from, to, source) => {
     expect(canTransition(kind, from, to, source)).toBe(false);
   });
@@ -32,6 +63,11 @@ describe("order state machine", () => {
   it.each([
     ["direct", "expired", "paid", "seller"],
     ["direct", "shipped", "completed", "system"],
+    ["direct", "paid", "processing", "system"],
+    ["direct", "processing", "shipped", "system"],
+    ["direct", "shipped", "returning", "system"],
+    ["direct", "returning", "returned", "seller"],
+    ["direct", "returned", "refunded", "seller"],
     ["external", "pending_payment", "paid", "channel"],
     ["external", "paid", "shipped", "seller"],
     ["external", "processing", "shipped", "seller"],

@@ -22,6 +22,8 @@ import {
 } from "fastify-type-provider-zod";
 import { createManualTransferProvider } from "./adapters/payment/manual-transfer.js";
 import { createXendit } from "./adapters/payment/xendit.js";
+import { createBiteship } from "./adapters/shipping/biteship.js";
+import { createFlatRateProvider } from "./adapters/shipping/flat-rate.js";
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
@@ -46,6 +48,11 @@ import { platformCategoryRoutes } from "./features/platform-categories/routes.js
 import { createPlatformCategoriesService } from "./features/platform-categories/service.js";
 import { sellerOrderRoutes } from "./features/seller-orders/routes.js";
 import { createSellerOrdersService } from "./features/seller-orders/service.js";
+import { createBookingService } from "./features/shipping/booking.js";
+import { orderCourierRoutes } from "./features/shipping/order-routes.js";
+import { createShippingQuotes } from "./features/shipping/quotes.js";
+import { shippingAccountRoutes } from "./features/shipping/seller-routes.js";
+import { createShippingAccountService } from "./features/shipping/seller-service.js";
 import { createShopLocationService } from "./features/shops/location.js";
 import { shopLocationRoutes } from "./features/shops/location-routes.js";
 import { createShopsRepository } from "./features/shops/repository.js";
@@ -253,10 +260,21 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     service: createPaymentAccountService(opts.db, { gateways, box }),
     publicApiUrl: env.PUBLIC_API_URL,
   });
-
-  await app.register(sellerOrderRoutes, {
-    service: createSellerOrdersService(opts.db, { payments, log: app.log }),
+  const aggregator = createBiteship({ fetch: opts.fetch, baseUrl: env.BITESHIP_BASE_URL });
+  await app.register(shippingAccountRoutes, {
+    service: createShippingAccountService(opts.db, { aggregator, box }),
+    publicApiUrl: env.PUBLIC_API_URL,
   });
+
+  const booking = createBookingService(opts.db, {
+    aggregator,
+    box,
+    sandboxCheckout: env.SHIPPING_SANDBOX_CHECKOUT,
+    log: app.log,
+  });
+  const sellerOrders = createSellerOrdersService(opts.db, { payments, booking, log: app.log });
+  await app.register(sellerOrderRoutes, { service: sellerOrders });
+  await app.register(orderCourierRoutes, { booking, orders: sellerOrders });
   await app.register(customerRoutes, {
     service: createCustomersService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
   });
@@ -273,7 +291,15 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     gateways,
     box,
     payments,
+    shipping: createShippingQuotes(opts.db, {
+      aggregator,
+      flat: createFlatRateProvider(),
+      box,
+      sandboxCheckout: env.SHIPPING_SANDBOX_CHECKOUT,
+      log: app.log,
+    }),
     storefront,
+    booking,
   });
 
   await app.register(cronRoutes, {
@@ -283,6 +309,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       notifier: opts.notifier ?? notifierFromEnv(env),
       fetch: opts.fetch,
       log: app.log,
+      couriers: booking,
       storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
       auth: syncStaff ? authService : undefined,
     }),

@@ -16,7 +16,6 @@ import { formatLocal } from "../../lib/local-time.js";
 import type { SecretBox } from "../../lib/secret-box.js";
 import { hashToken, newToken } from "../../lib/tokens.js";
 import type { GatewayRegistry } from "../../ports/payment.js";
-import type { ShippingProvider } from "../../ports/shipping.js";
 import { buyersRepository } from "../buyers/repository.js";
 import { cartRepository, type VariantInfo } from "../cart/repository.js";
 import { type CartService, MESSAGES_CART, variantLabel } from "../cart/service.js";
@@ -27,6 +26,7 @@ import { resolveGateway } from "../payments/accounts.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { isMallEligible, isVariantOnMall, MESSAGES_MALL } from "../plans/eligibility.js";
 import { entitlementOf } from "../plans/service.js";
+import type { ChosenQuote, QuoteItem, ShippingQuotes } from "../shipping/quotes.js";
 import { reserve } from "../stock/service.js";
 import { calcDiscount } from "../vouchers/calc.js";
 import { vouchersRepository } from "../vouchers/repository.js";
@@ -53,7 +53,7 @@ type ShopPlan = {
   subtotal: number;
   voucherCode: string | null;
   discount: number;
-  quote: ShippingQuote;
+  quote: ChosenQuote;
   total: number;
 };
 
@@ -65,7 +65,7 @@ export function createCheckoutService(
     gateways: GatewayRegistry;
     box: SecretBox | null;
     payments: PaymentService;
-    shipping: ShippingProvider;
+    shipping: ShippingQuotes;
     carts: CartService;
     /** Where a failed post-commit gateway call is reported (the order still stands). */
     log?: { warn(obj: object, msg: string): void };
@@ -77,22 +77,20 @@ export function createCheckoutService(
     return shop;
   }
 
-  async function quoteFor(
-    shop: ShopRow,
-    address: Address,
-    items: { info: VariantInfo; item: CartItemRow }[]
-  ) {
-    return deps.shipping.quote({
-      shop,
-      destination: address,
-      items: items.map(({ info, item }) => ({ weightGrams: info.weightGrams, qty: item.qty })),
-    });
-  }
+  const quoteItems = (items: { info: VariantInfo; item: CartItemRow }[]): QuoteItem[] =>
+    items.map(({ info, item }) => ({
+      variantId: info.variantId,
+      name: info.productName,
+      price: info.price,
+      qty: item.qty,
+      weightGrams: info.weightGrams,
+    }));
 
   /** Everything checked and priced per shop; no writes yet. */
   async function plan(
     tx: Db,
     input: CheckoutInput,
+    cartId: string,
     items: CartItemRow[],
     now: Date
   ): Promise<ShopPlan[]> {
@@ -121,10 +119,17 @@ export function createCheckoutService(
         discount = result.amount;
       }
       const chosen = input.shipping[shopId]?.option_id;
-      const quote = (await quoteFor(shop, input.address, shopItems)).find(
-        (q) => q.option_id === chosen
-      );
-      if (!quote) throw new AppError(422, MESSAGES_CHECKOUT.badShipping);
+      if (!chosen) throw new AppError(422, MESSAGES_CHECKOUT.badShipping);
+      const quote = await deps.shipping.chosen(tx, {
+        shop,
+        cartId,
+        destination: input.address,
+        items: quoteItems(shopItems),
+        optionId: chosen,
+        now,
+      });
+      // Expired, or priced for another cart or address: the buyer must see the new prices.
+      if (!quote) throw new PriceChanged();
       plans.push({
         shop,
         items: shopItems,
@@ -151,7 +156,7 @@ export function createCheckoutService(
     // One shop per checkout: other shops' items stay in the cart.
     const items = all.filter((i) => i.shopId === input.shop_id);
     if (items.length === 0) throw new AppError(422, MESSAGES_CHECKOUT.emptyCart);
-    const plans = await plan(tx, input, items, ctx.now);
+    const plans = await plan(tx, input, cart.id, items, ctx.now);
     if (plans.some((p) => p.shop.isDemo)) throw new AppError(409, MESSAGES_CHECKOUT.demoShop);
     if (ctx.channel === "mall") {
       for (const p of plans) {
@@ -222,6 +227,8 @@ export function createCheckoutService(
         address: { ...input.address },
         courier: p.quote.courier,
         service: p.quote.service,
+        courierCode: p.quote.courierCode,
+        serviceCode: p.quote.serviceCode,
       });
       const lines = await orders.insertLines(
         tx,
@@ -335,9 +342,13 @@ export function createCheckoutService(
       }
     },
 
-    quote(p: { shop_id: string; cart_token: string; address: Address }): Promise<ShippingQuote[]> {
+    async quote(p: {
+      shop_id: string;
+      cart_token: string;
+      address: Address;
+    }): Promise<ShippingQuote[]> {
       // system: one checkout spans shops; every lookup names its shop explicitly.
-      return withSystem(db, async (tx) => {
+      const asked = await withSystem(db, async (tx) => {
         const shop = await shopOrFail(tx, p.shop_id);
         const cart = await cartRepository.byTokenHash(tx, hashToken(p.cart_token));
         if (!cart) throw new AppError(404, MESSAGES_CART.notFound);
@@ -346,12 +357,14 @@ export function createCheckoutService(
           tx,
           items.map((i) => i.variantId)
         );
-        return quoteFor(
-          shop,
-          p.address,
-          items.map((item) => ({ item, info: info.get(item.variantId) as VariantInfo }))
-        );
+        const priced = items.map((item) => ({
+          item,
+          info: info.get(item.variantId) as VariantInfo,
+        }));
+        return { shop, cartId: cart.id, items: quoteItems(priced) };
       });
+      // After the transaction: this may ask the shop's courier account.
+      return deps.shipping.quote({ ...asked, destination: p.address, now: new Date() });
     },
 
     /**

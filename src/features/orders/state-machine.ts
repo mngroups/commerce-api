@@ -10,8 +10,10 @@ export const channelKind = (type: ChannelType): ChannelKind =>
 type Edge = { to: OrderStatus; sources: StatusSource[] };
 const edges = (to: OrderStatus[], sources: StatusSource[]): Edge[] =>
   to.map((t) => ({ to: t, sources }));
+const without = (list: Edge[] = [], to: OrderStatus): Edge[] => list.filter((e) => e.to !== to);
 
-const DIRECT: Partial<Record<OrderStatus, Edge[]>> = {
+/** The steps every channel shares. */
+const BASE: Partial<Record<OrderStatus, Edge[]>> = {
   pending_payment: [
     { to: "paid", sources: ["seller", "system"] },
     { to: "cancelled", sources: ["seller", "buyer"] },
@@ -24,9 +26,25 @@ const DIRECT: Partial<Record<OrderStatus, Edge[]>> = {
   shipped: [{ to: "completed", sources: ["seller", "system"] }],
 };
 
-/** The same graph, driven by the channel; the seller only enters tracking (→ shipped). */
+/**
+ * Our own checkouts, plus the steps our couriers report. The system may only move an order as
+ * far as the courier saw the parcel; the seller says when the goods are really back.
+ */
+const DIRECT: Partial<Record<OrderStatus, Edge[]>> = {
+  ...BASE,
+  paid: [{ to: "processing", sources: ["seller", "system"] }, ...without(BASE.paid, "processing")],
+  processing: [
+    { to: "shipped", sources: ["seller", "system"] },
+    ...without(BASE.processing, "shipped"),
+  ],
+  shipped: [...(BASE.shipped ?? []), { to: "returning", sources: ["system"] }],
+  returning: [{ to: "returned", sources: ["seller"] }],
+  returned: [{ to: "refunded", sources: ["seller"] }],
+};
+
+/** The shared graph, driven by the channel; the seller only enters tracking (→ shipped). */
 const EXTERNAL: Partial<Record<OrderStatus, Edge[]>> = Object.fromEntries(
-  Object.entries(DIRECT).map(([from, list]) => [
+  Object.entries(BASE).map(([from, list]) => [
     from,
     list.map((e) => ({
       to: e.to,

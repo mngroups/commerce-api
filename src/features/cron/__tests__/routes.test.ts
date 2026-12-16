@@ -13,7 +13,12 @@ async function app() {
   await a.register(errorHandler);
   await a.register(cronRoutes, {
     secret: SECRET,
-    jobs: { sweep: async () => 2, outbox: async () => 3, billing: async () => 4 },
+    jobs: {
+      sweep: async () => 2,
+      outbox: async () => 3,
+      billing: async () => 4,
+      shipments: async () => 5,
+    },
   });
   return a;
 }
@@ -23,6 +28,7 @@ describe("cron routes", () => {
     ["/internal/cron/sweep", 2],
     ["/internal/cron/outbox", 3],
     ["/internal/cron/billing", 4],
+    ["/internal/cron/shipments", 5],
   ])("%s needs the cron bearer", async (url, processed) => {
     const a = await app();
     expect((await a.inject({ url })).statusCode).toBe(401);

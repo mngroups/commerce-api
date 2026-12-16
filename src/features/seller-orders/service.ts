@@ -6,13 +6,14 @@ import { withShop } from "../../db/with-shop.js";
 import { newToken } from "../../lib/tokens.js";
 import type { GatewayCredentials, PaymentGateway } from "../../ports/payment.js";
 import { confirmPaid } from "../orders/confirm.js";
-import { feeReversal, postLedger } from "../orders/ledger.js";
 import { ordersRepository } from "../orders/repository.js";
+import { postRefund, returnStock } from "../orders/returns.js";
 import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
 import { channelKind } from "../orders/state-machine.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { shipmentsRepository } from "../shipments/repository.js";
-import { baseQty, recordMovement, releaseReservation } from "../stock/service.js";
+import type { BookingService } from "../shipping/booking.js";
+import { releaseReservation } from "../stock/service.js";
 import { releaseRedemption } from "../vouchers/service.js";
 import { sellerOrdersRepository as repo } from "./repository.js";
 import type { CancelBody, OrderDetail, OrderListItem, OrderListQuery, ShipBody } from "./schema.js";
@@ -38,7 +39,11 @@ type PendingExpiry = { gateway: PaymentGateway; credentials: GatewayCredentials;
 
 export function createSellerOrdersService(
   db: Db,
-  deps: { payments: PaymentService; log?: { warn(obj: object, msg: string): void } }
+  deps: {
+    payments: PaymentService;
+    booking: BookingService;
+    log?: { warn(obj: object, msg: string): void };
+  }
 ) {
   const scoped = <T>(caller: ShopCaller, fn: (tx: Db) => Promise<T>) =>
     withShop(db, caller.shopId, fn);
@@ -53,10 +58,11 @@ export function createSellerOrdersService(
     const found = await repo.find(tx, id);
     if (!found) throw new AppError(404, MESSAGES_ORDERS.notFound);
     const { order, channel } = found;
-    const [lines, history, ledger] = await Promise.all([
+    const [lines, history, ledger, courier] = await Promise.all([
       ordersRepository.linesOf(tx, [id]),
       repo.history(tx, id),
       repo.ledger(tx, id),
+      deps.booking.view(tx, order, channel),
     ]);
     return {
       ...toItem(order, channel),
@@ -82,6 +88,7 @@ export function createSellerOrdersService(
         service: order.service,
         tracking_number: order.trackingNumber,
       },
+      ...courier,
       lines: lines.map((l) => ({
         variant_id: l.variantId,
         product_name: l.productName,
@@ -142,6 +149,7 @@ export function createSellerOrdersService(
     ship(caller: ShopCaller, id: string, body: ShipBody): Promise<OrderDetail> {
       return scoped(caller, async (tx) => {
         const order = await locked(tx, id);
+        await deps.booking.assertNoneComing(tx, id);
         await transitionOrder(tx, {
           order,
           to: "shipped",
@@ -180,14 +188,51 @@ export function createSellerOrdersService(
       });
     },
 
+    /** "Barang sudah kembali": the returned parcel arrived, so its units are sellable again. */
+    receive(caller: ShopCaller, id: string): Promise<OrderDetail> {
+      return scoped(caller, async (tx) => {
+        const order = await locked(tx, id);
+        await transitionOrder(tx, {
+          order,
+          to: "returned",
+          source: "seller",
+          actor: caller.userName,
+        });
+        await returnStock(tx, order, { actor: caller.userName, note: "Paket kembali" });
+        return detail(tx, id);
+      });
+    },
+
+    /**
+     * The money for a returned order went back to the buyer. Only once the goods are back: a
+     * paid order is refunded through `cancel`, which also returns its stock.
+     */
+    refund(caller: ShopCaller, id: string): Promise<OrderDetail> {
+      return scoped(caller, async (tx) => {
+        const order = await locked(tx, id);
+        if (order.status !== "returned") throw new AppError(422, MESSAGES_ORDERS.badTransition);
+        await transitionOrder(tx, {
+          order,
+          to: "refunded",
+          source: "seller",
+          actor: caller.userName,
+        });
+        await postRefund(tx, order);
+        return detail(tx, id);
+      });
+    },
+
     /**
      * Unpaid: the reservation is released. Paid/processing: the sold units come back with a
-     * `return` movement; `refunded` posts the money going back.
+     * `return` movement; `refunded` posts the money going back. A booked courier is cancelled
+     * first; when that fails, the order stays.
      */
     async cancel(caller: ShopCaller, id: string, body: CancelBody): Promise<OrderDetail> {
       let expiry: PendingExpiry | null = null;
+      await deps.booking.cancelIfComing(caller, id);
       const result = await scoped(caller, async (tx) => {
         const order = await locked(tx, id);
+        await deps.booking.assertNoneComing(tx, id);
         if (order.status === "pending_payment" && order.paymentAccountId && order.paymentRef) {
           // Read under the lock; the gateway call waits until the cancel has committed.
           const g = await deps.payments.gatewayOf(tx, order).catch(() => null);
@@ -205,38 +250,8 @@ export function createSellerOrdersService(
           await releaseReservation(tx, id, caller.userName);
           await releaseRedemption(tx, id);
         } else {
-          const lines = await ordersRepository.linesOf(tx, [id]);
-          // Variant order, like every other stock path, so concurrent writers can't deadlock.
-          lines.sort((a, b) => a.variantId.localeCompare(b.variantId));
-          for (const line of lines) {
-            if (!(await repo.tracked(tx, line.variantId))) continue;
-            await recordMovement(tx, {
-              shopId: order.shopId,
-              variantId: line.variantId,
-              type: "return",
-              qty: baseQty(line),
-              channelId: order.channelId,
-              refType: "order",
-              refId: id,
-              actor: caller.userName,
-              note: body.reason,
-            });
-          }
-          if (body.refunded) {
-            // A cancel refunds the whole order; the mall fee on it is given back too.
-            const reversal = feeReversal(order, order.total);
-            await postLedger(tx, [
-              {
-                shopId: order.shopId,
-                orderId: id,
-                channelId: order.channelId,
-                type: "refund",
-                amount: -order.total,
-                externalRef: order.number,
-              },
-              ...(reversal ? [reversal] : []),
-            ]);
-          }
+          await returnStock(tx, order, { actor: caller.userName, note: body.reason });
+          if (body.refunded) await postRefund(tx, order);
         }
         return detail(tx, id);
       });

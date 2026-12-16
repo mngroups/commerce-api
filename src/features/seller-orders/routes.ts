@@ -85,6 +85,26 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
   );
 
   app.post(
+    "/v1/orders/:id/received",
+    { preHandler: manage, schema: { params: orderIdParamsSchema, response: detail } },
+    async (request, reply) => {
+      reply.ok(await service.receive(shopCallerOf(request.user), request.params.id), {
+        message: "Barang diterima kembali",
+      });
+    }
+  );
+
+  app.post(
+    "/v1/orders/:id/refund",
+    { preHandler: manage, schema: { params: orderIdParamsSchema, response: detail } },
+    async (request, reply) => {
+      reply.ok(await service.refund(shopCallerOf(request.user), request.params.id), {
+        message: "Dana dikembalikan",
+      });
+    }
+  );
+
+  app.post(
     "/v1/orders/:id/cancel",
     {
       preHandler: manage,
