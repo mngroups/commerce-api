@@ -20,7 +20,7 @@ import { activeAccount } from "../payments/accounts.js";
 import { entitlementOf, upgradeName } from "../plans/service.js";
 import { storefrontRepository as repo } from "./repository.js";
 import type { PreviewToken, StorefrontSellerView } from "./schema.js";
-import { allowedPresets, themeFor, themesOf } from "./themes.js";
+import { allowedPresets, themeFor, themesOf, usable } from "./themes.js";
 
 export const MESSAGES_STOREFRONT = {
   presetLocked: (plan?: string) =>
@@ -125,20 +125,26 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
 
     /**
      * What a storefront renders for an already-resolved shop: the published config (or the
-     * default), or the draft when `previewToken` verifies for this very shop.
+     * default), or the draft when `previewToken` verifies for this very shop. A token that
+     * carries a theme shows the published config in that theme instead.
      */
     storeView(shopId: string, previewToken?: string, now = new Date()): Promise<StorefrontView> {
-      const preview = Boolean(
-        previewToken &&
-          opts.previewSecret &&
-          verifyPreviewToken(opts.previewSecret, previewToken, now)?.shopId === shopId
-      );
+      const verified =
+        previewToken && opts.previewSecret
+          ? verifyPreviewToken(opts.previewSecret, previewToken, now)
+          : null;
+      const preview = verified?.shopId === shopId;
+      const trying = preview && verified.theme !== undefined;
+      // A manifest the schema has outgrown since: the published look, never the seller's draft.
+      const tried = trying ? usable(verified.theme) : null;
       // system: a public Store API read for a shop resolved from its host.
       return withSystem(db, async (tx) => {
         const [shop] = await tx.select().from(shops).where(eq(shops.id, shopId));
         if (!shop) throw new AppError(404, MESSAGES_STOREFRONT.shopNotFound);
         const row = await repo.find(tx, shopId);
-        const config = readable(preview ? row?.draft : row?.published) ?? defaultFor(shop.name);
+        const stored =
+          readable(preview && !trying ? row?.draft : row?.published) ?? defaultFor(shop.name);
+        const config = tried ? { ...stored, theme: { ...stored.theme, preset: tried.id } } : stored;
         const gateway = await activeAccount(tx, shopId);
         return {
           shop: {
@@ -149,7 +155,7 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
             is_demo: shop.isDemo,
           },
           config,
-          theme: await themeFor(tx, config.theme.preset),
+          theme: tried ?? (await themeFor(tx, config.theme.preset)),
           media: Object.fromEntries(configMediaKeys(config).map((k) => [k, mediaUrl(k)])),
           payment_methods: [
             ...(shop.bankTransfer ? ["manual_transfer"] : []),
