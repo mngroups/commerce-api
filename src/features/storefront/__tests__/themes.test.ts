@@ -38,11 +38,11 @@ describe("themes a seller can pick", () => {
   it("lists every theme with what a picker shows, locked beyond the plan", async () => {
     await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
     const themes = await options();
-    expect(themes.map((t) => [t.id, t.locked])).toEqual([
-      ["segar", false],
-      ["elegan", true],
-      ["hangat", true],
-      ["minimal", true],
+    expect(themes.map((t) => [t.id, t.locked, t.unlocked_by])).toEqual([
+      ["segar", false, null],
+      ["elegan", true, "Omza Tumbuh"],
+      ["hangat", true, "Omza Tumbuh"],
+      ["minimal", true, "Omza Tumbuh"],
     ]);
     const { name, description, brand_color, tokens } = BUILTIN_THEMES.segar;
     expect(themes[0]).toEqual({
@@ -52,12 +52,14 @@ describe("themes a seller can pick", () => {
       brand_color,
       palette: tokens.light,
       locked: false,
+      outside_plan: false,
+      unlocked_by: null,
       custom: false,
     });
   });
 
-  it("unlocks every theme on an unlimited plan and without a subscription", async () => {
-    expect((await options()).some((t) => t.locked)).toBe(false);
+  it("unlocks every theme on an unlimited plan, and only the first without a subscription", async () => {
+    expect((await options()).filter((t) => !t.locked).map((t) => t.id)).toEqual(["segar"]);
     await seedSubscription(h().db, SHOP_A, { plan: "tumbuh" });
     expect((await options()).some((t) => t.locked)).toBe(false);
   });
@@ -72,6 +74,7 @@ describe("themes a seller can pick", () => {
 
 describe("the theme a storefront renders", () => {
   it("comes with the config, the draft's in a preview", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "multichannel" });
     expect((await store()).theme).toEqual(BUILTIN_THEMES.segar);
     await save(config("elegan"));
     const { token } = (await call("POST", "/v1/storefront/preview-token")).json().data;

@@ -42,7 +42,7 @@ const toChannel = (row: SalesChannelRow): Channel => ({
 export function createShopsService(
   db: Db,
   repo: ShopsRepository,
-  opts: { singleShopId?: string; allowPrivateRevalidate?: boolean }
+  opts: { singleShopId?: string; allowPrivateRevalidate?: boolean; syncStaff?: boolean }
 ) {
   async function ownShop(caller: ShopCaller): Promise<ShopRow> {
     // system: `shops` is the tenant table itself; filtered by the caller's own id.
@@ -75,6 +75,7 @@ export function createShopsService(
           override: null,
           actor,
           now: new Date(),
+          syncStaff: Boolean(opts.syncStaff),
         });
         return shop;
       });

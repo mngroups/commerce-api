@@ -7,6 +7,7 @@ import { createBiteship } from "../adapters/shipping/biteship.js";
 import { createDb } from "../db/client.js";
 import { loadEnv } from "../env.js";
 import { createBookingService } from "../features/shipping/booking.js";
+import { authServiceFromEnv, syncsStaffLimits } from "../integrations/auth-service.js";
 import { createSecretBox } from "../lib/secret-box.js";
 import { createJobs, notifierFromEnv, shouldRun } from "./runner.js";
 
@@ -29,6 +30,7 @@ const jobs = createJobs({
   log,
   couriers,
   storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
+  auth: syncsStaffLimits(env) ? authServiceFromEnv(env) : undefined,
 });
 const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => stop.abort());

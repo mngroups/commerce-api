@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { seedPlatformCategory, seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
@@ -89,6 +89,25 @@ describe("catalog products", () => {
     expect(search.json().data.total).toBe(1);
     expect((await call("DELETE", `/v1/catalog/products/${id}`)).statusCode).toBe(200);
     expect((await call("GET", "/v1/catalog/products?status=active")).json().data.total).toBe(0);
+  });
+
+  it("counts a product taken out of the archive toward the plan's limit", async () => {
+    const id = (await create({ name: "Kaos", variants: [variant("A")] })).json().data.id;
+    await call("DELETE", `/v1/catalog/products/${id}`);
+    await h().db.execute(sql`update plans set limits = jsonb_set(limits, '{max_products}', '1')`);
+    const second = (await create({ name: "Topi", variants: [variant("B")] })).json().data.id;
+
+    const restore = await call("PATCH", `/v1/catalog/products/${id}`, { status: "active" });
+    expect(restore.statusCode).toBe(403);
+    // Still editable while archived, and a counted product changes status freely.
+    const url = `/v1/catalog/products/${id}`;
+    expect((await call("PATCH", url, { name: "Kaos Lama" })).statusCode).toBe(200);
+    expect(
+      (await call("PATCH", `/v1/catalog/products/${second}`, { status: "active" })).statusCode
+    ).toBe(200);
+
+    await call("DELETE", `/v1/catalog/products/${second}`);
+    expect((await call("PATCH", url, { status: "active" })).statusCode).toBe(200);
   });
 
   it("lists each product's first photo as its cover, or null", async () => {

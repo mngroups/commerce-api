@@ -36,6 +36,11 @@ export const envSchema = z
     // One deployment = one client: that org's slug, sent as org_hint (sso only).
     AUTH_ORG_HINT: z.string().min(1).optional(),
     AUTH_POST_LOGOUT_REDIRECT_URI: z.url().optional(),
+    // monexa-auth's service API; unset → the issuer's origin.
+    AUTH_ADMIN_BASE_URL: z.url().optional(),
+    // `on`: send each shop's staff limit to monexa-auth, which enforces it. The client needs
+    // the `members:limit` scope there first.
+    AUTH_STAFF_LIMITS: z.enum(["on", "off"]).default("off"),
 
     CORS_ORIGINS: list(),
     // Behind a proxy that sets X-Forwarded-For (load balancer, Vercel), so `request.ip`

@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { storeClient } from "../../../__tests__/store.js";
@@ -101,6 +101,7 @@ describe("customers", () => {
   });
 
   it("exports CSV with a BOM and defused formulas", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "tumbuh" });
     await buy("budi@x.com", [[SHOP_A, a, 50000]]);
     await h()
       .db.update(buyers)
@@ -121,6 +122,22 @@ describe("customers", () => {
     expect(lines[1]).toMatch(
       /^'=SUM\(1\),budi@x\.com,'\+62812,1,50000,\d{4}-\d\d-\d\dT[^,]+,Tidak$/
     );
+  });
+
+  it("refuses the export on a plan without it, but still lists customers", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
+    const res = await h().app.inject({
+      url: "/v1/customers/export",
+      headers: await h().as(["shop.customer:export"]),
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.headers["content-type"]).toContain("application/json");
+    expect(res.headers["content-disposition"]).toBeUndefined();
+    expect(res.json().message).toBe(
+      "Ekspor pelanggan tidak termasuk paket ini. Tersedia di paket Omza Tumbuh"
+    );
+    const list = await h().app.inject({ url: "/v1/customers", headers: await h().as(VIEW) });
+    expect(list.statusCode).toBe(200);
   });
 
   it("needs the export permission", async () => {
@@ -243,5 +260,18 @@ describe("searching customers by the phone number on screen", () => {
     expect(await found("81")).toEqual([]);
     expect(await found("toko 812")).toEqual([]);
     expect(await found("---")).toEqual([]);
+  });
+});
+
+describe("the export on a single-shop deployment", () => {
+  const single = setupApp({ SINGLE_SHOP_ID: SHOP_A });
+
+  it("is never limited", async () => {
+    await seedShop(single().db, SHOP_A);
+    const res = await single().app.inject({
+      url: "/v1/customers/export",
+      headers: await single().as(["shop.customer:export"]),
+    });
+    expect(res.statusCode).toBe(200);
   });
 });

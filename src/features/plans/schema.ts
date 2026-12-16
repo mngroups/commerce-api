@@ -5,11 +5,17 @@ export const planLimitsSchema = z.object({
   max_products: z.number().nullable(),
   max_staff: z.number().nullable(),
   custom_domain: z.boolean(),
+  vouchers: z.boolean(),
+  customer_export: z.boolean(),
+  custom_logo: z.boolean(),
   themes: z.number().nullable(),
   marketplace_channels: z.number().nullable(),
 });
 
-/** The seller's own plan (`GET /v1/shop/plan`); nulls when the shop has no subscription. */
+/**
+ * The seller's own plan (`GET /v1/shop/plan`). Without a subscription the plan is null and the
+ * limits are the cheapest plan's (`limits_plan_name`); `limits` is null only when nothing limits.
+ */
 export const shopPlanSchema = z.object({
   plan: z
     .object({ code: z.enum(PLAN_CODES), name: z.string(), monthly_price: z.number() })
@@ -18,13 +24,33 @@ export const shopPlanSchema = z.object({
   current_period_end: z.string().nullable(),
   mall_fee_bps: z.number().nullable(),
   limits: planLimitsSchema.nullable(),
+  /** The plan the limits come from. */
+  limits_plan_name: z.string().nullable(),
   usage: z.object({ products: z.number() }),
   /** Names of the cheapest plans that lift a limit, for "Tersedia di paket …"; null = nothing to unlock. */
-  unlocks: z.object({ more_products: z.string().nullable(), custom_domain: z.string().nullable() }),
+  unlocks: z.object({
+    more_products: z.string().nullable(),
+    custom_domain: z.string().nullable(),
+    more_staff: z.string().nullable(),
+    vouchers: z.string().nullable(),
+    customer_export: z.string().nullable(),
+    custom_logo: z.string().nullable(),
+  }),
   single_shop: z.boolean(),
 });
 
 export type ShopPlan = z.infer<typeof shopPlanSchema>;
+
+/** `max: null` = unlimited; `used: null` = not known now (monexa-auth counts the members). */
+export const staffUsageSchema = z.object({
+  max: z.number().nullable(),
+  used: z.number().nullable(),
+});
+export type StaffUsage = z.infer<typeof staffUsageSchema>;
+
+/** How the panel looks for everyone in the shop; the logo itself is kept by monexa-auth. */
+export const shopBrandSchema = z.object({ custom_logo: z.boolean() });
+export type ShopBrand = z.infer<typeof shopBrandSchema>;
 
 export const planViewSchema = z.object({
   code: z.enum(PLAN_CODES),

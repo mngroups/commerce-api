@@ -1,5 +1,5 @@
 {
-  "id": "3b52010c-84e9-4301-88f4-87ac044e3026",
+  "id": "01ec4bc6-1da0-451c-8382-dd5de23f95cd",
   "prevId": "938e5c45-0432-45ee-b1a5-52ce114277cc",
   "version": "7",
   "dialect": "postgresql",
@@ -2987,24 +2987,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "tracking_url": {
-          "name": "tracking_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "courier_code": {
-          "name": "courier_code",
-          "type": "varchar(40)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "service_code": {
-          "name": "service_code",
-          "type": "varchar(40)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3708,43 +3690,6 @@
           "notNull": true,
           "default": 0
         },
-        "cod_fee": {
-          "name": "cod_fee",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "shipping_account_id": {
-          "name": "shipping_account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "external_id": {
-          "name": "external_id",
-          "type": "varchar(80)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tracking_url": {
-          "name": "tracking_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failure": {
-          "name": "failure",
-          "type": "varchar(40)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "synced_at": {
-          "name": "synced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "courier_ref": {
           "name": "courier_ref",
           "type": "uuid",
@@ -3773,27 +3718,6 @@
         }
       },
       "indexes": {
-        "shipments_external_idx": {
-          "name": "shipments_external_idx",
-          "columns": [
-            {
-              "expression": "shipping_account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "external_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "shipments_operator_idx": {
           "name": "shipments_operator_idx",
           "columns": [
@@ -3829,19 +3753,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "shipments_shipping_account_id_shop_shipping_accounts_id_fk": {
-          "name": "shipments_shipping_account_id_shop_shipping_accounts_id_fk",
-          "tableFrom": "shipments",
-          "tableTo": "shop_shipping_accounts",
-          "columnsFrom": [
-            "shipping_account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3854,7 +3765,7 @@
         },
         "shipments_status_check": {
           "name": "shipments_status_check",
-          "value": "status in ('booking', 'pending', 'picked_up', 'in_transit', 'delivered', 'returning', 'failed', 'returned')"
+          "value": "status in ('pending', 'picked_up', 'in_transit', 'delivered', 'failed', 'returned')"
         },
         "shipments_provider_check": {
           "name": "shipments_provider_check",
@@ -3862,286 +3773,7 @@
         },
         "shipments_money_check": {
           "name": "shipments_money_check",
-          "value": "\"shipments\".\"cost\" >= 0 and \"shipments\".\"cod_amount\" >= 0 and \"shipments\".\"cod_fee\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.shipping_quotes": {
-      "name": "shipping_quotes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "shop_id": {
-          "name": "shop_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cart_id": {
-          "name": "cart_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fingerprint": {
-          "name": "fingerprint",
-          "type": "char(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "courier_code": {
-          "name": "courier_code",
-          "type": "varchar(40)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "courier_name": {
-          "name": "courier_name",
-          "type": "varchar(60)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "service_code": {
-          "name": "service_code",
-          "type": "varchar(40)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "service_name": {
-          "name": "service_name",
-          "type": "varchar(60)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cost": {
-          "name": "cost",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "etd_days": {
-          "name": "etd_days",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cod_available": {
-          "name": "cod_available",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "cod_fee": {
-          "name": "cod_fee",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "shipping_quotes_lookup_idx": {
-          "name": "shipping_quotes_lookup_idx",
-          "columns": [
-            {
-              "expression": "shop_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "cart_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "fingerprint",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "shipping_quotes_expires_idx": {
-          "name": "shipping_quotes_expires_idx",
-          "columns": [
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "shipping_quotes_cart_id_carts_id_fk": {
-          "name": "shipping_quotes_cart_id_carts_id_fk",
-          "tableFrom": "shipping_quotes",
-          "tableTo": "carts",
-          "columnsFrom": [
-            "cart_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "shipping_quotes_money_check": {
-          "name": "shipping_quotes_money_check",
-          "value": "\"shipping_quotes\".\"cost\" >= 0 and \"shipping_quotes\".\"cod_fee\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.shop_shipping_accounts": {
-      "name": "shop_shipping_accounts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "shop_id": {
-          "name": "shop_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "varchar(40)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'biteship'"
-        },
-        "credentials_enc": {
-          "name": "credentials_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "webhook_secret_enc": {
-          "name": "webhook_secret_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "mode": {
-          "name": "mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "couriers": {
-          "name": "couriers",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pickup": {
-          "name": "pickup",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'active'"
-        },
-        "last_webhook_at": {
-          "name": "last_webhook_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "shop_shipping_accounts_one_active": {
-          "name": "shop_shipping_accounts_one_active",
-          "columns": [
-            {
-              "expression": "shop_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"shop_shipping_accounts\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "shop_shipping_accounts_mode_check": {
-          "name": "shop_shipping_accounts_mode_check",
-          "value": "mode in ('sandbox', 'live')"
-        },
-        "shop_shipping_accounts_status_check": {
-          "name": "shop_shipping_accounts_status_check",
-          "value": "status in ('active', 'disconnected')"
+          "value": "\"shipments\".\"cost\" >= 0 and \"shipments\".\"cod_amount\" >= 0"
         }
       },
       "isRLSEnabled": false

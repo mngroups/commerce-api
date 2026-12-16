@@ -4,7 +4,7 @@ import { seedProducts, seedShop, seedSubscription } from "../../../__tests__/fix
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { plans, products, shopSubscriptions } from "../../../db/schema/index.js";
 import { withShop } from "../../../db/with-shop.js";
-import { assertCanAddProducts, assertCanUseDomain, entitlementOf } from "../service.js";
+import { assertCanAddProducts, assertCanUseDomain, entitlementOf, limitsFor } from "../service.js";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
@@ -17,11 +17,34 @@ const inA = <T>(fn: Parameters<typeof withShop<T>>[2]) => withShop(t.db, SHOP_A,
 const multi = { singleShop: false };
 
 describe("plan entitlements", () => {
-  it("no subscription: no entitlement, and adding products is allowed", async () => {
+  it("no subscription: no entitlement, and the cheapest active plan's limits", async () => {
     expect(await inA((tx) => entitlementOf(tx, SHOP_A))).toBeNull();
-    await expect(
-      inA((tx) => assertCanAddProducts(tx, SHOP_A, 500, multi))
-    ).resolves.toBeUndefined();
+    expect(await inA((tx) => limitsFor(tx, SHOP_A, multi))).toMatchObject({
+      planName: "Omza Mulai",
+      limits: { max_products: 100 },
+    });
+    await expect(inA((tx) => assertCanAddProducts(tx, SHOP_A, 500, multi))).rejects.toMatchObject({
+      code: 403,
+    });
+    await expect(inA((tx) => assertCanUseDomain(tx, SHOP_A, multi))).rejects.toMatchObject({
+      code: 403,
+    });
+    await t.db.update(plans).set({ active: false }).where(eq(plans.code, "mulai"));
+    expect((await inA((tx) => limitsFor(tx, SHOP_A, multi)))?.planName).toBe("Omza Tumbuh");
+  });
+
+  it("a cancelled subscription counts as none", async () => {
+    await seedSubscription(t.db, SHOP_A, { plan: "multichannel", status: "cancelled" });
+    expect((await inA((tx) => limitsFor(tx, SHOP_A, multi)))?.planName).toBe("Omza Mulai");
+  });
+
+  it("late payment keeps the plan's own limits, and a single shop has none", async () => {
+    await seedSubscription(t.db, SHOP_A, { plan: "tumbuh", status: "past_due" });
+    expect(await inA((tx) => limitsFor(tx, SHOP_A, multi))).toMatchObject({
+      planName: "Omza Tumbuh",
+      limits: { max_products: 1000, vouchers: true },
+    });
+    expect(await inA((tx) => limitsFor(tx, SHOP_A, { singleShop: true }))).toBeNull();
   });
 
   it("uses the override, even 0, before the plan rate", async () => {

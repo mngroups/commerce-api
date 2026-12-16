@@ -11,8 +11,12 @@ export const themeOptionSchema = z.object({
   brand_color: z.string(),
   /** The light palette, for the sample. */
   palette: themePaletteSchema,
-  /** In the list, but not in the shop's plan. */
+  /** Cannot be picked: outside the plan, and not in use. */
   locked: z.boolean(),
+  /** Not in the plan; still usable while it is the live theme or the draft's. */
+  outside_plan: z.boolean(),
+  /** The cheapest plan that has it, when it is outside this one. */
+  unlocked_by: z.string().nullable(),
   /** Made for this shop. */
   custom: z.boolean(),
 });

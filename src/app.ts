@@ -58,12 +58,21 @@ import { shopLocationRoutes } from "./features/shops/location-routes.js";
 import { createShopsRepository } from "./features/shops/repository.js";
 import { shopRoutes } from "./features/shops/routes.js";
 import { createShopsService } from "./features/shops/service.js";
+import { staffRoutes } from "./features/staff/routes.js";
+import { createStaffService } from "./features/staff/service.js";
 import { stockRoutes } from "./features/stock/routes.js";
 import { createStockService } from "./features/stock/service.js";
 import { storefrontRoutes } from "./features/storefront/routes.js";
 import { createStorefrontService } from "./features/storefront/service.js";
+import { platformThemeRoutes } from "./features/themes/routes.js";
+import { createPlatformThemesService } from "./features/themes/service.js";
 import { voucherRoutes } from "./features/vouchers/routes.js";
 import { createVouchersService } from "./features/vouchers/service.js";
+import {
+  type AuthService,
+  authServiceFromEnv,
+  syncsStaffLimits,
+} from "./integrations/auth-service.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
 import { createSecretBox } from "./lib/secret-box.js";
 import type { NotificationSender } from "./ports/notifications.js";
@@ -88,6 +97,8 @@ export type BuildAppOptions = {
   gateways?: GatewayRegistry;
   /** Outbound HTTP for jobs (storefront revalidation); tests inject a fake. */
   fetch?: typeof fetch;
+  /** monexa-auth's service API; defaults to the one in env. Tests inject a fake. */
+  authService?: AuthService;
 };
 
 export function presignerFromEnv(env: Env): Presigner {
@@ -186,11 +197,15 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
   await app.register(mediaRoutes, { presigner });
 
+  const authService = opts.authService ?? authServiceFromEnv(env);
+  const syncStaff = syncsStaffLimits(env);
+
   await app.register(shopRoutes, {
     service: createShopsService(opts.db, createShopsRepository(), {
       singleShopId: env.SINGLE_SHOP_ID,
       // Dev storefronts run on http://localhost; production may only call public https hosts.
       allowPrivateRevalidate: env.NODE_ENV !== "production",
+      syncStaff,
     }),
   });
 
@@ -199,9 +214,15 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   await app.register(planRoutes, {
-    service: createPlansService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
-    platform: createPlatformPlansService(opts.db),
+    service: createPlansService(opts.db, {
+      singleShopId: env.SINGLE_SHOP_ID,
+      auth: syncStaff ? authService : undefined,
+      log: app.log,
+    }),
+    platform: createPlatformPlansService(opts.db, { syncStaff }),
   });
+  await app.register(staffRoutes, { service: createStaffService(authService, app.log) });
+
   const storefront = createStorefrontService(opts.db, {
     singleShopId: env.SINGLE_SHOP_ID,
     previewSecret: env.STOREFRONT_PREVIEW_SECRET,
@@ -209,6 +230,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     mediaBaseUrl: env.MEDIA_BASE_URL,
   });
   await app.register(storefrontRoutes, { service: storefront });
+  await app.register(platformThemeRoutes, {
+    service: createPlatformThemesService(opts.db, {
+      previewSecret: env.STOREFRONT_PREVIEW_SECRET,
+      log: app.log,
+    }),
+  });
   await app.register(catalogRoutes, {
     service: createCatalogService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
   });
@@ -248,10 +275,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const sellerOrders = createSellerOrdersService(opts.db, { payments, booking, log: app.log });
   await app.register(sellerOrderRoutes, { service: sellerOrders });
   await app.register(orderCourierRoutes, { booking, orders: sellerOrders });
-  await app.register(customerRoutes, { service: createCustomersService(opts.db) });
+  await app.register(customerRoutes, {
+    service: createCustomersService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
+  });
   await app.register(dashboardRoutes, { service: createDashboardService(opts.db) });
 
-  const vouchers = createVouchersService(opts.db);
+  const vouchers = createVouchersService(opts.db, { singleShopId: env.SINGLE_SHOP_ID });
   await app.register(voucherRoutes, { service: vouchers });
 
   await app.register(storeScope, {
@@ -282,6 +311,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       log: app.log,
       couriers: booking,
       storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
+      auth: syncStaff ? authService : undefined,
     }),
   });
 

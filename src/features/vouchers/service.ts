@@ -4,6 +4,7 @@ import type { Db } from "../../db/client.js";
 import type { VoucherRow } from "../../db/schema/index.js";
 import { withShop } from "../../db/with-shop.js";
 import { isUniqueViolation } from "../../lib/db-errors.js";
+import { assertCanEditVouchers, assertCanUseVouchers } from "../plans/service.js";
 import { calcDiscount } from "./calc.js";
 import { vouchersRepository as repo } from "./repository.js";
 import type { Voucher, VoucherCheck, VoucherInput, VoucherPatch } from "./schema.js";
@@ -125,7 +126,13 @@ export async function reclaimRedemption(
   return true;
 }
 
-export function createVouchersService(db: Db) {
+/** Ending a voucher early: the only change left on a plan without vouchers. */
+const isEnding = (patch: VoucherPatch) =>
+  patch.active === false &&
+  Object.entries(patch).every(([key, value]) => key === "active" || value === undefined);
+
+export function createVouchersService(db: Db, opts: { singleShopId?: string }) {
+  const plan = { singleShop: Boolean(opts.singleShopId) };
   const scoped = <T>(caller: ShopCaller, fn: (tx: Db) => Promise<T>) =>
     withShop(db, caller.shopId, fn);
 
@@ -156,7 +163,10 @@ export function createVouchersService(db: Db) {
       };
       assertShape(values);
       try {
-        return toVoucher(await scoped(caller, (tx) => repo.insert(tx, caller.shopId, values)));
+        return await scoped(caller, async (tx) => {
+          await assertCanUseVouchers(tx, caller.shopId, plan);
+          return toVoucher(await repo.insert(tx, caller.shopId, values));
+        });
       } catch (err) {
         if (isUniqueViolation(err)) throw new AppError(409, MESSAGES_VOUCHERS.codeTaken);
         throw err;
@@ -166,6 +176,7 @@ export function createVouchersService(db: Db) {
     update(caller: ShopCaller, id: string, patch: VoucherPatch): Promise<Voucher> {
       return scoped(caller, async (tx) => {
         const current = await found(tx, id);
+        if (!isEnding(patch)) await assertCanEditVouchers(tx, caller.shopId, plan);
         const values = toValues(patch);
         assertShape({ ...current, ...values });
         return toVoucher(await repo.update(tx, id, values));

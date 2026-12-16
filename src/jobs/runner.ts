@@ -2,9 +2,11 @@ import type { Db } from "../db/client.js";
 import type { Env } from "../env.js";
 import { buildDrafts } from "../features/billing/build.js";
 import { applyOverdue } from "../features/billing/overdue.js";
+import { queueDailyStaffLimits } from "../features/plans/staff-limit.js";
 import { purgeDisconnectedShippingKeys } from "../features/shipping/accounts.js";
 import type { BookingService } from "../features/shipping/booking.js";
 import { deleteExpiredQuotes } from "../features/shipping/quotes.js";
+import type { AuthService } from "../integrations/auth-service.js";
 import {
   createChannelSender,
   createConsoleSender,
@@ -28,7 +30,7 @@ export function notifierFromEnv(
 export type Jobs = {
   sweep(): Promise<number>;
   outbox(): Promise<number>;
-  /** Monthly drafts and the overdue rules; idempotent, so any cadence is safe. */
+  /** Monthly drafts, the overdue rules and the daily staff limits; idempotent, so any cadence is safe. */
   billing(): Promise<number>;
   /** Asks about couriers whose webhook never came. */
   shipments(): Promise<number>;
@@ -47,12 +49,16 @@ export function createJobs(deps: {
   log?: { warn(obj: object, msg: string): void; error(obj: object, msg: string): void };
   storefront?: { url?: string; secret?: string };
   couriers: Pick<BookingService, "sync">;
+  /** Set where monexa-auth enforces staff limits. */
+  auth?: AuthService;
 }): Jobs {
   const handlers = createHandlers({
     db: deps.db,
     notifier: deps.notifier,
     fetch: deps.fetch ?? globalThis.fetch,
     storefront: deps.storefront,
+    auth: deps.auth,
+    log: deps.log,
   });
   return {
     sweep: async () => {
@@ -71,6 +77,13 @@ export function createJobs(deps: {
         drafts = await buildDrafts(deps.db, now, deps.log);
       } catch (err) {
         deps.log?.error({ err }, "billing drafts failed");
+      }
+      if (deps.auth) {
+        try {
+          await queueDailyStaffLimits(deps.db, now);
+        } catch (err) {
+          deps.log?.error({ err }, "queueing staff limits failed");
+        }
       }
       const overdue = await applyOverdue(deps.db, now);
       return drafts.created + drafts.updated + overdue.pastDue + overdue.suspended;

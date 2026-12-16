@@ -42,6 +42,7 @@ export const customerRoutes: FastifyPluginAsyncZod<{ service: CustomersService }
     },
     async (request, reply) => {
       const caller = shopCallerOf(request.user);
+      await service.assertCanExport(caller);
       // A stream from an async handler: `return reply` so Fastify waits for it to finish.
       return (
         reply

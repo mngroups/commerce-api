@@ -3,28 +3,38 @@ import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import type { PlanCode, PlanLimits, PlanRow, ShopSubscriptionRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
+import type { AuthService } from "../../integrations/auth-service.js";
+import { enqueue } from "../../jobs/outbox.js";
 import { addLocalMonths } from "../../lib/local-time.js";
 import { plansRepository as repo } from "./repository.js";
 import type {
   ChangeSubscriptionBody,
   PlanView,
+  ShopBrand,
   ShopPlan,
+  StaffUsage,
   StartSubscriptionBody,
   SubscriptionView,
 } from "./schema.js";
+
+const availableIn = (plan?: string) => (plan ? `. Tersedia di paket ${plan}` : "");
 
 export const MESSAGES_PLANS = {
   productLimit: (n: number, plan?: string) =>
     `Batas ${n} produk untuk paket ini sudah tercapai${
       plan ? `. Naik ke paket ${plan} untuk menambah produk` : ""
     }`,
-  customDomain: (plan?: string) =>
-    `Domain sendiri tidak termasuk paket ini${plan ? `. Tersedia di paket ${plan}` : ""}`,
+  customDomain: (plan?: string) => `Domain sendiri tidak termasuk paket ini${availableIn(plan)}`,
+  vouchers: (plan?: string) => `Voucher tidak termasuk paket ini${availableIn(plan)}`,
+  vouchersEndOnly: (plan?: string) =>
+    `Voucher lama hanya bisa diakhiri di paket ini${availableIn(plan)}`,
+  customerExport: (plan?: string) =>
+    `Ekspor pelanggan tidak termasuk paket ini${availableIn(plan)}`,
   noPlan: "Paket tidak ditemukan",
   badTransition: "Status langganan tidak bisa diubah ke sini",
 } as const;
 
-/** `null` = no current subscription: nothing is enforced and the shop is not mall-eligible. */
+/** `null` = no current subscription: not mall-eligible, and `limitsFor` gives the limits. */
 export type Entitlement = {
   plan: PlanRow;
   sub: ShopSubscriptionRow;
@@ -49,6 +59,30 @@ export async function upgradeName(tx: Db, allows: (l: PlanLimits) => boolean) {
   return (await repo.listPlans(tx)).find((p) => p.active && allows(p.limits))?.name;
 }
 
+/** What a shop may do now, and the plan that says so. */
+export type ShopLimits = { limits: PlanLimits; planName: string };
+
+/**
+ * The limits to enforce: the current plan's (a trial's and a late payer's included), or the
+ * cheapest active plan's without a subscription. `null` = unlimited: a single-shop deployment,
+ * or no plans at all.
+ */
+export async function limitsFor(
+  tx: Db,
+  shopId: string,
+  opts: { singleShop: boolean }
+): Promise<ShopLimits | null> {
+  if (opts.singleShop) return null;
+  const ent = await entitlementOf(tx, shopId);
+  if (ent) return { limits: ent.limits, planName: ent.plan.name };
+  const all = await repo.listPlans(tx);
+  const plan = all.find((p) => p.active) ?? all[0];
+  return plan ? { limits: plan.limits, planName: plan.name } : null;
+}
+
+/** `null` = unlimited, so it is above any number. */
+const atLeast = (limit: number | null, n: number) => limit === null || limit >= n;
+
 /** Limits block new creates only: existing products above the limit stay as they are. */
 export async function assertCanAddProducts(
   tx: Db,
@@ -56,41 +90,61 @@ export async function assertCanAddProducts(
   adding: number,
   opts: { singleShop: boolean }
 ): Promise<void> {
-  if (opts.singleShop) return;
-  const max = (await entitlementOf(tx, shopId))?.limits.max_products;
-  if (max === null || max === undefined) return;
+  const max = (await limitsFor(tx, shopId, opts))?.limits.max_products ?? null;
+  if (max === null) return;
   const total = (await repo.countProducts(tx, shopId)) + adding;
   if (total <= max) return;
-  const next = await upgradeName(tx, (l) => l.max_products === null || l.max_products >= total);
+  const next = await upgradeName(tx, (l) => atLeast(l.max_products, total));
   throw new AppError(403, MESSAGES_PLANS.productLimit(max, next));
 }
 
-export async function assertCanUseDomain(
+/** A feature a plan either has or has not. */
+type Feature = "custom_domain" | "vouchers" | "customer_export" | "custom_logo";
+
+/** Refuses when the shop's plan lacks `feature`, naming the plan that has it. */
+async function assertFeature(
   tx: Db,
   shopId: string,
-  opts: { singleShop: boolean }
+  feature: Feature,
+  opts: { singleShop: boolean },
+  message: (plan?: string) => string
 ): Promise<void> {
-  if (opts.singleShop) return;
-  const ent = await entitlementOf(tx, shopId);
-  if (!ent || ent.limits.custom_domain) return;
-  throw new AppError(
-    403,
-    MESSAGES_PLANS.customDomain(await upgradeName(tx, (l) => l.custom_domain))
-  );
+  const current = await limitsFor(tx, shopId, opts);
+  if (!current || current.limits[feature]) return;
+  throw new AppError(403, message(await upgradeName(tx, (l) => l[feature])));
 }
 
+type Check = (tx: Db, shopId: string, opts: { singleShop: boolean }) => Promise<void>;
+
+export const assertCanUseDomain: Check = (tx, shopId, opts) =>
+  assertFeature(tx, shopId, "custom_domain", opts, MESSAGES_PLANS.customDomain);
+
+export const assertCanUseVouchers: Check = (tx, shopId, opts) =>
+  assertFeature(tx, shopId, "vouchers", opts, MESSAGES_PLANS.vouchers);
+
+/** The same limit for a voucher that already exists, worded for someone editing it. */
+export const assertCanEditVouchers: Check = (tx, shopId, opts) =>
+  assertFeature(tx, shopId, "vouchers", opts, MESSAGES_PLANS.vouchersEndOnly);
+
+export const assertCanExportCustomers: Check = (tx, shopId, opts) =>
+  assertFeature(tx, shopId, "customer_export", opts, MESSAGES_PLANS.customerExport);
+
 /** The plans that lift the current limits; null where nothing is limited. */
-async function unlocksOf(tx: Db, ent: Entitlement): Promise<ShopPlan["unlocks"]> {
-  const max = ent?.limits.max_products ?? null;
+async function unlocksOf(tx: Db, limits: PlanLimits | null): Promise<ShopPlan["unlocks"]> {
+  const more = async (key: "max_products" | "max_staff") => {
+    const max = limits?.[key] ?? null;
+    if (max === null) return null;
+    return (await upgradeName(tx, (l) => atLeast(l[key], max + 1))) ?? null;
+  };
+  const feature = async (key: Feature) =>
+    !limits || limits[key] ? null : ((await upgradeName(tx, (l) => l[key])) ?? null);
   return {
-    more_products:
-      max === null
-        ? null
-        : ((await upgradeName(tx, (l) => l.max_products === null || l.max_products > max)) ?? null),
-    custom_domain:
-      !ent || ent.limits.custom_domain
-        ? null
-        : ((await upgradeName(tx, (l) => l.custom_domain)) ?? null),
+    more_products: await more("max_products"),
+    custom_domain: await feature("custom_domain"),
+    more_staff: await more("max_staff"),
+    vouchers: await feature("vouchers"),
+    customer_export: await feature("customer_export"),
+    custom_logo: await feature("custom_logo"),
   };
 }
 
@@ -99,6 +153,10 @@ async function periodFrom(tx: Db, shopId: string, now: Date) {
   if (!tz) throw new AppError(404, "Toko tidak ditemukan");
   return { currentPeriodStart: now, currentPeriodEnd: addLocalMonths(now, 1, tz) };
 }
+
+/** monexa-auth enforces the staff limit; this queues telling it, with the change itself. */
+const queueStaffLimit = (tx: Db, shopId: string) =>
+  enqueue(tx, { shopId, topic: "staff_limit.changed", payload: {} });
 
 /** Cancels the current subscription (if any) and starts a new one-period subscription. */
 export async function startSubscription(
@@ -110,12 +168,15 @@ export async function startSubscription(
     override: number | null;
     actor: string;
     now: Date;
+    /** Whether monexa-auth enforces staff limits for this deployment. */
+    syncStaff: boolean;
   }
 ): Promise<ShopSubscriptionRow> {
   if (!(await repo.byCode(tx, p.planCode))) throw new AppError(404, MESSAGES_PLANS.noPlan);
   await repo.lockShop(tx, p.shopId);
   const current = await repo.current(tx, p.shopId);
   if (current) await repo.updateSubscription(tx, current.sub.id, { status: "cancelled" });
+  if (p.syncStaff) await queueStaffLimit(tx, p.shopId);
   return repo.insertSubscription(tx, {
     shopId: p.shopId,
     planCode: p.planCode,
@@ -141,6 +202,7 @@ export async function changeSubscription(
     status?: "active" | "cancelled";
     override?: number | null;
     now: Date;
+    syncStaff: boolean;
   }
 ): Promise<ShopSubscriptionRow> {
   await repo.lockShop(tx, p.shopId);
@@ -161,6 +223,7 @@ export async function changeSubscription(
   } else if (p.status) {
     throw new AppError(422, MESSAGES_PLANS.badTransition);
   }
+  if (values.status && p.syncStaff) await queueStaffLimit(tx, p.shopId);
   return Object.keys(values).length ? repo.updateSubscription(tx, sub.id, values) : sub;
 }
 
@@ -191,7 +254,7 @@ async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<Sub
 }
 
 /** MN operators: plans and each shop's subscription. */
-export function createPlatformPlansService(db: Db) {
+export function createPlatformPlansService(db: Db, opts: { syncStaff: boolean }) {
   return {
     async listPlans(): Promise<{ items: PlanView[] }> {
       // system: plans is a platform table, read by operators.
@@ -217,6 +280,7 @@ export function createPlatformPlansService(db: Db) {
           override: body.mall_fee_bps_override,
           actor,
           now: new Date(),
+          syncStaff: opts.syncStaff,
         });
         return toSubscriptionView(tx, sub);
       });
@@ -230,6 +294,7 @@ export function createPlatformPlansService(db: Db) {
           status: body.status,
           override: body.mall_fee_bps_override,
           now: new Date(),
+          syncStaff: opts.syncStaff,
         });
         return toSubscriptionView(tx, sub);
       });
@@ -239,11 +304,21 @@ export function createPlatformPlansService(db: Db) {
 
 export type PlatformPlansService = ReturnType<typeof createPlatformPlansService>;
 
-export function createPlansService(db: Db, opts: { singleShopId?: string }) {
+export function createPlansService(
+  db: Db,
+  opts: {
+    singleShopId?: string;
+    /** Set where monexa-auth enforces staff limits. */
+    auth?: Pick<AuthService, "getMemberLimit">;
+    log?: { warn(obj: object, msg: string): void };
+  }
+) {
+  const plan = { singleShop: Boolean(opts.singleShopId) };
   return {
     shopPlan(caller: ShopCaller): Promise<ShopPlan> {
       return withShop(db, caller.shopId, async (tx) => {
         const ent = await entitlementOf(tx, caller.shopId);
+        const current = await limitsFor(tx, caller.shopId, plan);
         return {
           plan: ent
             ? { code: ent.plan.code, name: ent.plan.name, monthly_price: ent.plan.monthlyPrice }
@@ -251,12 +326,34 @@ export function createPlansService(db: Db, opts: { singleShopId?: string }) {
           status: ent?.sub.status ?? null,
           current_period_end: ent?.sub.currentPeriodEnd.toISOString() ?? null,
           mall_fee_bps: ent?.mallFeeBps ?? null,
-          limits: ent?.limits ?? null,
+          limits: current?.limits ?? null,
+          limits_plan_name: current?.planName ?? null,
           usage: { products: await repo.countProducts(tx, caller.shopId) },
-          unlocks: await unlocksOf(tx, ent),
-          single_shop: Boolean(opts.singleShopId),
+          unlocks: await unlocksOf(tx, current?.limits ?? null),
+          single_shop: plan.singleShop,
         };
       });
+    },
+
+    async brand(caller: ShopCaller): Promise<ShopBrand> {
+      const current = await withShop(db, caller.shopId, (tx) => limitsFor(tx, caller.shopId, plan));
+      return { custom_logo: current?.limits.custom_logo ?? true };
+    },
+
+    /**
+     * The plan's staff limit and how many are in use. Counting is monexa-auth's: when it does
+     * not answer, the page still gets the maximum. Asked after the transaction has ended.
+     */
+    async staffUsage(caller: ShopCaller): Promise<StaffUsage> {
+      const current = await withShop(db, caller.shopId, (tx) => limitsFor(tx, caller.shopId, plan));
+      const max = current?.limits.max_staff ?? null;
+      if (!opts.auth) return { max, used: null };
+      try {
+        return { max, used: (await opts.auth.getMemberLimit(caller.shopId)).used };
+      } catch (err) {
+        opts.log?.warn({ err, shopId: caller.shopId }, "staff usage unavailable");
+        return { max, used: null };
+      }
     },
   };
 }
