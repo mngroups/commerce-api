@@ -183,6 +183,20 @@
       "when": 1797234227457,
       "tag": "0025_mushy_angel",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797351374212,
+      "tag": "0026_daily_blink",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797351375163,
+      "tag": "0027_themes_rls",
+      "breakpoints": true
     }
   ]
 }

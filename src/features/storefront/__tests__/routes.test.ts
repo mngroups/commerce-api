@@ -9,7 +9,7 @@ import {
   shopSubscriptions,
   storefrontConfigs,
 } from "../../../db/schema/index.js";
-import { MESSAGES_STOREFRONT } from "../service.js";
+import { defaultFor, MESSAGES_STOREFRONT } from "../service.js";
 
 const h = setupApp();
 const SETTINGS = ["shop.settings:manage"];
@@ -47,7 +47,7 @@ describe("GET /v1/storefront/config", () => {
     const res = await getConfig();
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toMatchObject({
-      draft: defaultStorefrontConfig("Toko toko-a"),
+      draft: defaultFor("Toko toko-a"),
       published: null,
       published_at: null,
       is_demo: false,

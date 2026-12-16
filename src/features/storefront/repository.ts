@@ -1,11 +1,13 @@
 import type { StorefrontConfig } from "@mono/commerce";
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   categories,
   products,
   type StorefrontConfigRow,
+  shopThemes,
   storefrontConfigs,
+  themeVersions,
 } from "../../db/schema/index.js";
 
 /** Queries only. `storefront_configs` is RLS-scoped; callers pass the shop explicitly too. */
@@ -64,5 +66,32 @@ export const storefrontRepository = {
       .from(categories)
       .where(and(eq(categories.shopId, shopId), inArray(categories.id, ids)));
     return r?.n ?? 0;
+  },
+
+  /** The newest manifest of a custom theme, as stored: callers parse it. */
+  async newestManifest(tx: Db, themeId: string): Promise<unknown> {
+    const [row] = await tx
+      .select({ manifest: themeVersions.manifest })
+      .from(themeVersions)
+      .where(eq(themeVersions.themeId, themeId))
+      .orderBy(desc(themeVersions.version))
+      .limit(1);
+    return row?.manifest;
+  },
+
+  /** The newest manifest of each custom theme granted to the shop, oldest grant first. */
+  async grantedManifests(tx: Db, shopId: string): Promise<unknown[]> {
+    const rows = await tx
+      .selectDistinctOn([themeVersions.themeId], {
+        manifest: themeVersions.manifest,
+        grantedAt: shopThemes.createdAt,
+      })
+      .from(shopThemes)
+      .innerJoin(themeVersions, eq(themeVersions.themeId, shopThemes.themeId))
+      .where(eq(shopThemes.shopId, shopId))
+      .orderBy(themeVersions.themeId, desc(themeVersions.version));
+    return rows
+      .sort((a, b) => a.grantedAt.getTime() - b.grantedAt.getTime())
+      .map((r) => r.manifest);
   },
 };

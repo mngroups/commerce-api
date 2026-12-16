@@ -5,6 +5,7 @@ import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { shopPaymentAccounts, shops, storefrontConfigs } from "../../../db/schema/index.js";
 import { signPreviewToken } from "../../../lib/preview-token.js";
+import { defaultFor } from "../service.js";
 
 const SECRET = "p".repeat(32);
 const h = setupApp({
@@ -51,7 +52,7 @@ describe("GET /store/v1/storefront", () => {
         canonical_host: "toko-a.omza.mngroup.id",
         is_demo: false,
       },
-      config: defaultStorefrontConfig("Toko toko-a"),
+      config: defaultFor("Toko toko-a"),
       preview: false,
       payment_methods: [],
     });
@@ -141,14 +142,14 @@ describe("GET /store/v1/storefront", () => {
       });
     const store = await view();
     expect(store.statusCode).toBe(200);
-    expect(store.json().data.config).toEqual(defaultStorefrontConfig("Toko toko-a"));
+    expect(store.json().data.config).toEqual(defaultFor("Toko toko-a"));
     const editor = await h().app.inject({
       method: "GET",
       url: "/v1/storefront/config",
       headers: await h().as(SETTINGS),
     });
     expect(editor.statusCode).toBe(200);
-    expect(editor.json().data.draft).toEqual(defaultStorefrontConfig("Toko toko-a"));
+    expect(editor.json().data.draft).toEqual(defaultFor("Toko toko-a"));
     expect(editor.json().data.published).toBeNull();
   });
 

@@ -1,8 +1,21 @@
-import { type StorefrontConfig, storefrontConfigSchema } from "@mono/commerce";
+import { readFile } from "node:fs/promises";
+import {
+  configMediaKeys,
+  type StorefrontConfig,
+  type StorefrontSection,
+  storefrontConfigSchema,
+} from "@mono/commerce";
 import { and, eq } from "drizzle-orm";
+import type { Presigner } from "../src/app.js";
 import type { ShopCaller } from "../src/auth-context.js";
 import type { Db } from "../src/db/client.js";
-import { categories, products, shops, storefrontConfigs } from "../src/db/schema/index.js";
+import {
+  categories,
+  productMedia,
+  products,
+  shops,
+  storefrontConfigs,
+} from "../src/db/schema/index.js";
 import { createCatalogService } from "../src/features/catalog/service.js";
 import { createShopsRepository } from "../src/features/shops/repository.js";
 import { createShopsService } from "../src/features/shops/service.js";
@@ -41,6 +54,61 @@ const PRODUCTS: Item[] = [
   { name: "Bolu Pandan", category: "Camilan", price: 65000, sizes: ["Utuh"], stock: 8 },
   { name: "Kacang Bawang", category: "Camilan", price: 20000, sizes: ["200 g"], stock: 45 },
 ];
+
+/** Added by a refresh: snacks whose photo shows the snack itself. */
+const REFRESH_PRODUCTS: Item[] = [
+  { name: "Kue Kering Cokelat", category: "Camilan", price: 30000, sizes: ["250 g"], stock: 18 },
+  { name: "Kue Lapis Cokelat", category: "Camilan", price: 65000, sizes: ["Utuh"], stock: 8 },
+];
+
+/** Product → its photos in `showcase-media/`. A product that is not here becomes a draft. */
+const PRODUCT_PHOTOS: Record<string, string[]> = {
+  "Kopi Gayo Arabika": ["gayo.jpg", "biji.jpg"],
+  "Kopi Toraja Kalosi": ["toraja.jpg"],
+  "Kopi Robusta Lampung": ["robusta.jpg"],
+  "Kopi Susu Botol": ["susu.jpg"],
+  "Teh Melati Tubruk": ["teh.jpg"],
+  "Teh Rempah Jahe": ["rempah.jpg"],
+  "Teh Hitam Kayu Aro": ["tehes.jpg"],
+  "Kue Kering Cokelat": ["kue.jpg"],
+  "Kue Lapis Cokelat": ["lapis.jpg"],
+};
+const PAGE_PHOTOS = { hero: "hero.jpg", promo: "seduh.jpg", about: "about.jpg" };
+
+/** Every photo a refresh uploads. */
+export const SHOWCASE_PHOTOS = [
+  ...Object.values(PAGE_PHOTOS),
+  ...Object.values(PRODUCT_PHOTOS).flat(),
+];
+
+/** Uploads one file of `showcase-media/` and answers its media key. */
+export type Upload = (file: string) => Promise<string>;
+
+/** Uploads the way the admin does: presign, then PUT the file to storage. */
+export function uploader(
+  presigner: Pick<Presigner, "presign">,
+  send: typeof fetch = fetch
+): Upload {
+  return async (file) => {
+    const body = await readFile(new URL(`./showcase-media/${file}`, import.meta.url));
+    const contentType = "image/jpeg";
+    const { s3_key, presign_url } = await presigner.presign({
+      filename: file,
+      contentType,
+      size: body.byteLength,
+      maxBytes: body.byteLength,
+      allowedTypes: [contentType],
+    });
+    const res = await send(presign_url, {
+      method: "PUT",
+      headers: { "content-type": contentType },
+      body: new Uint8Array(body),
+    });
+    if (!res.ok) throw new Error(`Unggah ${file} gagal (${res.status})`);
+    if (!s3_key) throw new Error(`Unggah ${file} tidak memberi kunci`);
+    return s3_key;
+  };
+}
 
 /**
  * The showcase's homepage: every section type except promo_banner (it needs an image) and
@@ -141,11 +209,51 @@ export function showcaseConfig(productIds: string[], categoryIds: string[]): Sto
   });
 }
 
+/** The same homepage on the theme's own layouts, with its photos and one promo. */
+function photoConfig(
+  productIds: string[],
+  categoryIds: string[],
+  photo: Record<keyof typeof PAGE_PHOTOS, string>
+): StorefrontConfig {
+  const base = showcaseConfig(productIds, categoryIds);
+  const sections = base.home.sections.flatMap((s): StorefrontSection[] => {
+    const themed = { ...s, model: "theme" } as StorefrontSection;
+    if (themed.type === "hero") themed.content.image_key = photo.hero;
+    if (themed.type === "about") themed.content.image_key = photo.about;
+    if (themed.type === "testimonials")
+      themed.content.items[2] = {
+        name: "Sari, Denpasar",
+        text: "Kue keringnya renyah, sampai dengan rapi.",
+      };
+    if (themed.type !== "usp") return [themed];
+    const promo: StorefrontSection = {
+      id: "promo",
+      type: "promo_banner",
+      model: "theme",
+      visible: true,
+      content: {
+        image_key: photo.promo,
+        href: "/kategori/kopi",
+        title: "Baru disangrai, baru dikirim",
+        text: "Gayo, Toraja, dan Lampung disangrai tiap Senin.",
+        cta_label: "Lihat kopi",
+      },
+    };
+    return [promo, themed];
+  });
+  return storefrontConfigSchema.parse({ ...base, home: { sections } });
+}
+
 /**
  * The showcase shop for `demo.omza.mngroup.id`. Idempotent: the shop, categories, products (by
  * slug) and the published config are created only when missing; the shop is always marked demo.
+ * `refresh` then brings an existing showcase up to date, and needs `upload` for its photos.
  */
-export async function seedShowcase(db: Db): Promise<{ created: string[] }> {
+export async function seedShowcase(
+  db: Db,
+  opts: { refresh?: boolean; upload?: Upload } = {}
+): Promise<{ created: string[] }> {
+  if (opts.refresh && !opts.upload) throw new Error("refresh butuh upload");
   const created: string[] = [];
   const caller: ShopCaller = {
     userId: "seed",
@@ -189,15 +297,12 @@ export async function seedShowcase(db: Db): Promise<{ created: string[] }> {
   }
 
   const productIds: string[] = [];
-  for (const p of PRODUCTS) {
+  const ensureProduct = async (p: Item): Promise<string> => {
     const [existing] = await db
       .select({ id: products.id })
       .from(products)
       .where(and(eq(products.shopId, SHOWCASE_SHOP_ID), eq(products.slug, slugify(p.name))));
-    if (existing) {
-      productIds.push(existing.id);
-      continue;
-    }
+    if (existing) return existing.id;
     const made = await catalog.createProduct(caller, {
       name: p.name,
       description: `${p.name}. Produk contoh di toko demo Omza.`,
@@ -212,16 +317,17 @@ export async function seedShowcase(db: Db): Promise<{ created: string[] }> {
         initial_stock: p.stock,
       })),
     });
-    productIds.push(made.id);
     created.push(`product:${p.name}`);
-  }
+    return made.id;
+  };
+  for (const p of PRODUCTS) productIds.push(await ensureProduct(p));
 
   const [config] = await db
     .select({ published: storefrontConfigs.published })
     .from(storefrontConfigs)
     .where(eq(storefrontConfigs.shopId, SHOWCASE_SHOP_ID));
+  const storefront = createStorefrontService(db, {});
   if (!config?.published) {
-    const storefront = createStorefrontService(db, {});
     await storefront.saveDraft(
       caller,
       showcaseConfig(productIds, [...categoryIds.values()]),
@@ -230,5 +336,42 @@ export async function seedShowcase(db: Db): Promise<{ created: string[] }> {
     await storefront.publish(caller, "seed:showcase");
     created.push("storefront");
   }
+  if (!opts.refresh || !opts.upload) return { created };
+
+  // Every upload comes first: one that fails leaves the shop as it was.
+  const keys = new Map<string, string>();
+  const stored = await db
+    .select({ key: productMedia.s3Key })
+    .from(productMedia)
+    .where(eq(productMedia.shopId, SHOWCASE_SHOP_ID));
+  const used = config?.published ? configMediaKeys(config.published) : [];
+  for (const key of [...stored.map((m) => m.key), ...used]) keys.set(key.split("/").at(-1)!, key);
+  for (const file of SHOWCASE_PHOTOS) {
+    if (keys.has(file)) continue;
+    keys.set(file, await opts.upload(file));
+    created.push(`photo:${file}`);
+  }
+
+  const visible: string[] = [];
+  for (const p of [...PRODUCTS, ...REFRESH_PRODUCTS]) {
+    const id = await ensureProduct(p);
+    const photos = PRODUCT_PHOTOS[p.name];
+    const detail = await catalog.updateProduct(caller, id, { status: photos ? "active" : "draft" });
+    if (!photos) continue;
+    visible.push(id);
+    const has = new Set(detail.media.map((m) => m.s3_key));
+    for (const file of photos) {
+      const s3_key = keys.get(file)!;
+      if (!has.has(s3_key)) await catalog.addMedia(caller, id, { s3_key, alt: p.name });
+    }
+  }
+  const photo = {
+    hero: keys.get(PAGE_PHOTOS.hero)!,
+    promo: keys.get(PAGE_PHOTOS.promo)!,
+    about: keys.get(PAGE_PHOTOS.about)!,
+  };
+  const next = photoConfig(visible, [...categoryIds.values()], photo);
+  await storefront.saveDraft(caller, next, "seed:showcase");
+  await storefront.publish(caller, "seed:showcase");
   return { created };
 }

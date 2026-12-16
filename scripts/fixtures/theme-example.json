@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "contoh-samudra",
+  "name": "Samudra",
+  "description": "Contoh tema khusus: biru laut, foto melengkung, kartu bergaris",
+  "brand_color": "#0e5a7a",
+  "tokens": {
+    "font_heading": "playfair",
+    "font_body": "inter",
+    "radius": "lg",
+    "card": "outline",
+    "light": {
+      "background": "#f6fafc",
+      "card": "#ffffff",
+      "text": "#0b2532",
+      "muted": "#476270",
+      "line": "#cfdfe7",
+      "tint": "#e4eff5",
+      "accent": "#0b3b52",
+      "on_accent": "#f1f9fd"
+    },
+    "dark": {
+      "background": "#07161e",
+      "card": "#0e2430",
+      "text": "#eaf5fa",
+      "muted": "#a3bcc8",
+      "line": "#234353",
+      "tint": "#12303f",
+      "accent": "#9fd6ee",
+      "on_accent": "#06222f"
+    }
+  },
+  "layout": {
+    "header": "centered",
+    "footer": "dark",
+    "hero": "arch",
+    "product_card": "gridline",
+    "featured_products": "gridline",
+    "new_arrivals": "carousel",
+    "featured_categories": "circles",
+    "promo_banner": "color_split",
+    "testimonials": "quote",
+    "usp": "icon_row",
+    "about": "photo_arch",
+    "product_page": "stacked"
+  }
+}

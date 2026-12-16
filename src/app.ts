@@ -83,7 +83,7 @@ export type BuildAppOptions = {
   fetch?: typeof fetch;
 };
 
-function presignerFromEnv(env: Env): Presigner {
+export function presignerFromEnv(env: Env): Presigner {
   const { S3_ACCESS_KEY_ID: accessKeyId, S3_SECRET_ACCESS_KEY: secretAccessKey } = env;
   return createPresigner({
     bucket: env.S3_BUCKET,
