@@ -1,14 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
 import { AppError, envelopeSchema } from "@mono/server-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Jobs } from "../../jobs/runner.js";
-
-function secretMatches(header: string | undefined, secret: string): boolean {
-  const expected = Buffer.from(`Bearer ${secret}`);
-  const given = Buffer.from(header ?? "");
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
+import { secretMatches } from "../../lib/bearer-secret.js";
 
 /**
  * Vercel Cron endpoints (GET, bearer `CRON_SECRET`), hidden from the spec and rate limits.

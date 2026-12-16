@@ -47,6 +47,8 @@ import { createPlansService, createPlatformPlansService } from "./features/plans
 import { platformCategoryRoutes } from "./features/platform-categories/routes.js";
 import { createPlatformCategoriesService } from "./features/platform-categories/service.js";
 import { regionRoutes } from "./features/regions/routes.js";
+import { reportRoutes } from "./features/reports/routes.js";
+import { createReportsService } from "./features/reports/service.js";
 import { sellerOrderRoutes } from "./features/seller-orders/routes.js";
 import { createSellerOrdersService } from "./features/seller-orders/service.js";
 import { createBookingService } from "./features/shipping/booking.js";
@@ -321,6 +323,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       auth: syncStaff ? authService : undefined,
     }),
   });
+
+  if (env.REPORTS_SECRET) {
+    await app.register(reportRoutes, {
+      secret: env.REPORTS_SECRET,
+      service: createReportsService(opts.db),
+    });
+  }
 
   const { closeDb } = opts;
   if (closeDb) app.addHook("onClose", async () => closeDb());
