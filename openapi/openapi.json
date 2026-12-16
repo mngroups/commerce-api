@@ -2924,7 +2924,6 @@
                                                 "maxLength": 60
                                               },
                                               "product_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -3039,7 +3038,6 @@
                                                 "maxLength": 60
                                               },
                                               "category_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -3115,9 +3113,6 @@
                                                 "maxLength": 30
                                               }
                                             },
-                                            "required": [
-                                              "image_key"
-                                            ],
                                             "additionalProperties": false
                                           }
                                         },
@@ -3159,7 +3154,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 6,
                                                 "type": "array",
                                                 "items": {
@@ -3228,7 +3222,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 4,
                                                 "type": "array",
                                                 "items": {
@@ -3300,7 +3293,6 @@
                                               },
                                               "text": {
                                                 "type": "string",
-                                                "minLength": 1,
                                                 "maxLength": 1000
                                               },
                                               "image_key": {
@@ -3613,7 +3605,6 @@
                                                 "maxLength": 60
                                               },
                                               "product_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -3728,7 +3719,6 @@
                                                 "maxLength": 60
                                               },
                                               "category_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -3804,9 +3794,6 @@
                                                 "maxLength": 30
                                               }
                                             },
-                                            "required": [
-                                              "image_key"
-                                            ],
                                             "additionalProperties": false
                                           }
                                         },
@@ -3848,7 +3835,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 6,
                                                 "type": "array",
                                                 "items": {
@@ -3917,7 +3903,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 4,
                                                 "type": "array",
                                                 "items": {
@@ -3989,7 +3974,6 @@
                                               },
                                               "text": {
                                                 "type": "string",
-                                                "minLength": 1,
                                                 "maxLength": 1000
                                               },
                                               "image_key": {
@@ -4446,7 +4430,6 @@
                                       "maxLength": 60
                                     },
                                     "product_ids": {
-                                      "minItems": 1,
                                       "maxItems": 12,
                                       "type": "array",
                                       "items": {
@@ -4557,7 +4540,6 @@
                                       "maxLength": 60
                                     },
                                     "category_ids": {
-                                      "minItems": 1,
                                       "maxItems": 12,
                                       "type": "array",
                                       "items": {
@@ -4630,10 +4612,7 @@
                                       "type": "string",
                                       "maxLength": 30
                                     }
-                                  },
-                                  "required": [
-                                    "image_key"
-                                  ]
+                                  }
                                 }
                               },
                               "required": [
@@ -4673,7 +4652,6 @@
                                   "type": "object",
                                   "properties": {
                                     "items": {
-                                      "minItems": 1,
                                       "maxItems": 6,
                                       "type": "array",
                                       "items": {
@@ -4739,7 +4717,6 @@
                                   "type": "object",
                                   "properties": {
                                     "items": {
-                                      "minItems": 1,
                                       "maxItems": 4,
                                       "type": "array",
                                       "items": {
@@ -4808,7 +4785,6 @@
                                     },
                                     "text": {
                                       "type": "string",
-                                      "minLength": 1,
                                       "maxLength": 1000
                                     },
                                     "image_key": {
@@ -5143,7 +5119,6 @@
                                                 "maxLength": 60
                                               },
                                               "product_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -5258,7 +5233,6 @@
                                                 "maxLength": 60
                                               },
                                               "category_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -5334,9 +5308,6 @@
                                                 "maxLength": 30
                                               }
                                             },
-                                            "required": [
-                                              "image_key"
-                                            ],
                                             "additionalProperties": false
                                           }
                                         },
@@ -5378,7 +5349,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 6,
                                                 "type": "array",
                                                 "items": {
@@ -5447,7 +5417,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 4,
                                                 "type": "array",
                                                 "items": {
@@ -5519,7 +5488,6 @@
                                               },
                                               "text": {
                                                 "type": "string",
-                                                "minLength": 1,
                                                 "maxLength": 1000
                                               },
                                               "image_key": {
@@ -5832,7 +5800,6 @@
                                                 "maxLength": 60
                                               },
                                               "product_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -5947,7 +5914,6 @@
                                                 "maxLength": 60
                                               },
                                               "category_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -6023,9 +5989,6 @@
                                                 "maxLength": 30
                                               }
                                             },
-                                            "required": [
-                                              "image_key"
-                                            ],
                                             "additionalProperties": false
                                           }
                                         },
@@ -6067,7 +6030,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 6,
                                                 "type": "array",
                                                 "items": {
@@ -6136,7 +6098,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 4,
                                                 "type": "array",
                                                 "items": {
@@ -6208,7 +6169,6 @@
                                               },
                                               "text": {
                                                 "type": "string",
-                                                "minLength": 1,
                                                 "maxLength": 1000
                                               },
                                               "image_key": {
@@ -6696,7 +6656,6 @@
                                                 "maxLength": 60
                                               },
                                               "product_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -6811,7 +6770,6 @@
                                                 "maxLength": 60
                                               },
                                               "category_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -6887,9 +6845,6 @@
                                                 "maxLength": 30
                                               }
                                             },
-                                            "required": [
-                                              "image_key"
-                                            ],
                                             "additionalProperties": false
                                           }
                                         },
@@ -6931,7 +6886,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 6,
                                                 "type": "array",
                                                 "items": {
@@ -7000,7 +6954,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 4,
                                                 "type": "array",
                                                 "items": {
@@ -7072,7 +7025,6 @@
                                               },
                                               "text": {
                                                 "type": "string",
-                                                "minLength": 1,
                                                 "maxLength": 1000
                                               },
                                               "image_key": {
@@ -7385,7 +7337,6 @@
                                                 "maxLength": 60
                                               },
                                               "product_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -7500,7 +7451,6 @@
                                                 "maxLength": 60
                                               },
                                               "category_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -7576,9 +7526,6 @@
                                                 "maxLength": 30
                                               }
                                             },
-                                            "required": [
-                                              "image_key"
-                                            ],
                                             "additionalProperties": false
                                           }
                                         },
@@ -7620,7 +7567,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 6,
                                                 "type": "array",
                                                 "items": {
@@ -7689,7 +7635,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 4,
                                                 "type": "array",
                                                 "items": {
@@ -7761,7 +7706,6 @@
                                               },
                                               "text": {
                                                 "type": "string",
-                                                "minLength": 1,
                                                 "maxLength": 1000
                                               },
                                               "image_key": {
@@ -18263,7 +18207,6 @@
                                                 "maxLength": 60
                                               },
                                               "product_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -18378,7 +18321,6 @@
                                                 "maxLength": 60
                                               },
                                               "category_ids": {
-                                                "minItems": 1,
                                                 "maxItems": 12,
                                                 "type": "array",
                                                 "items": {
@@ -18454,9 +18396,6 @@
                                                 "maxLength": 30
                                               }
                                             },
-                                            "required": [
-                                              "image_key"
-                                            ],
                                             "additionalProperties": false
                                           }
                                         },
@@ -18498,7 +18437,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 6,
                                                 "type": "array",
                                                 "items": {
@@ -18567,7 +18505,6 @@
                                             "type": "object",
                                             "properties": {
                                               "items": {
-                                                "minItems": 1,
                                                 "maxItems": 4,
                                                 "type": "array",
                                                 "items": {
@@ -18639,7 +18576,6 @@
                                               },
                                               "text": {
                                                 "type": "string",
-                                                "minLength": 1,
                                                 "maxLength": 1000
                                               },
                                               "image_key": {
