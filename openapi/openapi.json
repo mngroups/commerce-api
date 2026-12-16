@@ -4234,6 +4234,13 @@
                               "locked": {
                                 "type": "boolean"
                               },
+                              "outside_plan": {
+                                "type": "boolean"
+                              },
+                              "unlocked_by": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "custom": {
                                 "type": "boolean"
                               }
@@ -4245,6 +4252,8 @@
                               "brand_color",
                               "palette",
                               "locked",
+                              "outside_plan",
+                              "unlocked_by",
                               "custom"
                             ],
                             "additionalProperties": false
@@ -6429,6 +6438,13 @@
                               "locked": {
                                 "type": "boolean"
                               },
+                              "outside_plan": {
+                                "type": "boolean"
+                              },
+                              "unlocked_by": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "custom": {
                                 "type": "boolean"
                               }
@@ -6440,6 +6456,8 @@
                               "brand_color",
                               "palette",
                               "locked",
+                              "outside_plan",
+                              "unlocked_by",
                               "custom"
                             ],
                             "additionalProperties": false
@@ -7966,6 +7984,13 @@
                               "locked": {
                                 "type": "boolean"
                               },
+                              "outside_plan": {
+                                "type": "boolean"
+                              },
+                              "unlocked_by": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "custom": {
                                 "type": "boolean"
                               }
@@ -7977,6 +8002,8 @@
                               "brand_color",
                               "palette",
                               "locked",
+                              "outside_plan",
+                              "unlocked_by",
                               "custom"
                             ],
                             "additionalProperties": false

@@ -7,6 +7,7 @@ import {
 } from "@mono/commerce";
 import type { Db } from "../../db/client.js";
 import type { PlanLimits } from "../../db/schema/index.js";
+import { upgradeName } from "../plans/service.js";
 import { storefrontRepository as repo } from "./repository.js";
 import type { ThemeOption } from "./schema.js";
 
@@ -16,13 +17,19 @@ export function allowedPresets(limits: PlanLimits | null): readonly StorefrontPr
   return STOREFRONT_PRESETS.slice(0, limits.themes);
 }
 
-const option = (m: ThemeManifest, locked: boolean, custom: boolean): ThemeOption => ({
+/** The theme ids a shop uses now; they stay usable when the plan no longer has them. */
+export type ThemesInUse = { published: string | null; draft: string | null };
+
+type PlanState = Pick<ThemeOption, "locked" | "outside_plan" | "unlocked_by">;
+const IN_PLAN: PlanState = { locked: false, outside_plan: false, unlocked_by: null };
+
+const option = (m: ThemeManifest, state: PlanState, custom: boolean): ThemeOption => ({
   id: m.id,
   name: m.name,
   description: m.description,
   brand_color: m.brand_color,
   palette: m.tokens.light,
-  locked,
+  ...state,
   custom,
 });
 
@@ -33,20 +40,29 @@ export function usable(raw: unknown): ThemeManifest | null {
 }
 
 /**
- * Every theme this shop may see: the built-ins, locked beyond its plan, then the custom ones
- * granted to it, which no plan locks. Anything else is left out.
+ * Every theme this shop may see: the built-ins, locked beyond its plan unless in use, then the
+ * custom ones granted to it, which no plan locks. Anything else is left out.
  */
 export async function themesOf(
   tx: Db,
   shopId: string,
-  limits: PlanLimits | null
+  limits: PlanLimits | null,
+  inUse: ThemesInUse
 ): Promise<ThemeOption[]> {
   const allowed = allowedPresets(limits);
+  const builtins: ThemeOption[] = [];
+  for (const [i, id] of STOREFRONT_PRESETS.entries()) {
+    const state = allowed.includes(id)
+      ? IN_PLAN
+      : {
+          locked: id !== inUse.published && id !== inUse.draft,
+          outside_plan: true,
+          unlocked_by: (await upgradeName(tx, (l) => l.themes === null || l.themes > i)) ?? null,
+        };
+    builtins.push(option(BUILTIN_THEMES[id], state, false));
+  }
   const custom = (await repo.grantedManifests(tx, shopId)).map(usable);
-  return [
-    ...STOREFRONT_PRESETS.map((id) => option(BUILTIN_THEMES[id], !allowed.includes(id), false)),
-    ...custom.filter((m) => m !== null).map((m) => option(m, false, true)),
-  ];
+  return [...builtins, ...custom.filter((m) => m !== null).map((m) => option(m, IN_PLAN, true))];
 }
 
 export const isBuiltin = (id: string): id is StorefrontPreset => Object.hasOwn(BUILTIN_THEMES, id);

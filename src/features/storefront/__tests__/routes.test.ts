@@ -9,6 +9,7 @@ import {
   shopSubscriptions,
   storefrontConfigs,
 } from "../../../db/schema/index.js";
+import type { ThemeOption } from "../schema.js";
 import { defaultFor, MESSAGES_STOREFRONT } from "../service.js";
 
 const h = setupApp();
@@ -157,20 +158,65 @@ describe("POST /v1/storefront/config/publish", () => {
     expect(res.json().message).toBe(MESSAGES_STOREFRONT.nothingToPublish);
   });
 
-  it("re-checks the plan: a downgrade blocks publishing and keeps the live store", async () => {
-    await seedSubscription(h().db, SHOP_A, { plan: "tumbuh" });
-    await save(config("elegan"));
-    await publish();
-    const [before] = await h().db.select().from(storefrontConfigs);
-    await save(config("elegan"));
-    await h()
-      .db.update(shopSubscriptions)
-      .set({ planCode: "mulai" })
-      .where(eq(shopSubscriptions.shopId, SHOP_A));
-    const res = await publish();
-    expect(res.statusCode).toBe(403);
-    const [after] = await h().db.select().from(storefrontConfigs);
-    expect(after?.published?.theme.preset).toBe("elegan");
-    expect(after?.publishedAt).toEqual(before?.publishedAt);
+  describe("after moving to a plan without the theme", () => {
+    const moveDown = () =>
+      h()
+        .db.update(shopSubscriptions)
+        .set({ planCode: "mulai" })
+        .where(eq(shopSubscriptions.shopId, SHOP_A));
+    const LOCKED = MESSAGES_STOREFRONT.presetLocked("Omza Tumbuh");
+    const withTagline = (preset: string, tagline: string) => {
+      const c = config(preset);
+      c.brand.tagline = tagline;
+      return c;
+    };
+    /** `[id, locked, outside_plan, unlocked_by]` of the first two themes. */
+    const picker = async () =>
+      (await getConfig())
+        .json()
+        .data.themes.slice(0, 2)
+        .map((t: ThemeOption) => [t.id, t.locked, t.outside_plan, t.unlocked_by]);
+
+    beforeEach(() => seedSubscription(h().db, SHOP_A, { plan: "tumbuh" }));
+
+    it("keeps the live theme editable and publishable, until another one is published", async () => {
+      await save(config("elegan"));
+      await publish();
+      await moveDown();
+      expect((await save(withTagline("elegan", "Baru"))).statusCode).toBe(200);
+      const res = await publish();
+      expect(res.statusCode).toBe(200);
+      expect(res.json().data.published.brand.tagline).toBe("Baru");
+      expect(await picker()).toEqual([
+        ["segar", false, false, null],
+        ["elegan", false, true, "Omza Tumbuh"],
+      ]);
+
+      // Trying the plan's own theme does not give the live one up yet.
+      await save(config("segar"));
+      expect((await save(config("elegan"))).statusCode).toBe(200);
+      await save(config("segar"));
+      await publish();
+      const back = await save(config("elegan"));
+      expect(back.statusCode).toBe(403);
+      expect(back.json().message).toBe(LOCKED);
+      expect((await picker())[1]).toEqual(["elegan", true, true, "Omza Tumbuh"]);
+    });
+
+    it("keeps a theme that is only in the draft, but does not publish it", async () => {
+      await save(config("segar"));
+      await publish();
+      const [before] = await h().db.select().from(storefrontConfigs);
+      await save(config("elegan"));
+      await moveDown();
+      expect((await save(withTagline("elegan", "Baru"))).statusCode).toBe(200);
+      const res = await publish();
+      expect(res.statusCode).toBe(403);
+      expect(res.json().message).toBe(LOCKED);
+      const [after] = await h().db.select().from(storefrontConfigs);
+      expect(after?.published?.theme.preset).toBe("segar");
+      expect(after?.publishedAt).toEqual(before?.publishedAt);
+      expect((await picker())[1]).toEqual(["elegan", false, true, "Omza Tumbuh"]);
+    });
   });
 });

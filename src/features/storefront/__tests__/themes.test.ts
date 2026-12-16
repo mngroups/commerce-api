@@ -38,11 +38,11 @@ describe("themes a seller can pick", () => {
   it("lists every theme with what a picker shows, locked beyond the plan", async () => {
     await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
     const themes = await options();
-    expect(themes.map((t) => [t.id, t.locked])).toEqual([
-      ["segar", false],
-      ["elegan", true],
-      ["hangat", true],
-      ["minimal", true],
+    expect(themes.map((t) => [t.id, t.locked, t.unlocked_by])).toEqual([
+      ["segar", false, null],
+      ["elegan", true, "Omza Tumbuh"],
+      ["hangat", true, "Omza Tumbuh"],
+      ["minimal", true, "Omza Tumbuh"],
     ]);
     const { name, description, brand_color, tokens } = BUILTIN_THEMES.segar;
     expect(themes[0]).toEqual({
@@ -52,6 +52,8 @@ describe("themes a seller can pick", () => {
       brand_color,
       palette: tokens.light,
       locked: false,
+      outside_plan: false,
+      unlocked_by: null,
       custom: false,
     });
   });
