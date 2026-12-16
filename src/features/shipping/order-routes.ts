@@ -1,12 +1,11 @@
 import { envelopeSchema } from "@mono/server-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
-import { z } from "zod";
 import { shopCallerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
 import { orderDetailSchema, orderIdParamsSchema } from "../seller-orders/schema.js";
 import type { SellerOrdersService } from "../seller-orders/service.js";
 import type { BookingService } from "./booking.js";
-import { courierRateSchema, serviceChoiceSchema } from "./schema.js";
+import { orderRatesSchema, serviceChoiceSchema } from "./schema.js";
 import { toRateView } from "./seller-service.js";
 
 const PATH = "/v1/orders/:id/courier";
@@ -24,11 +23,22 @@ export const orderCourierRoutes: FastifyPluginAsyncZod<{
     `${PATH}/rates`,
     {
       preHandler: manage,
-      schema: { params, response: { 200: envelopeSchema(z.array(courierRateSchema)) } },
+      schema: { params, response: { 200: envelopeSchema(orderRatesSchema) } },
     },
     async (request, reply) => {
-      const rates = await booking.rates(shopCallerOf(request.user), request.params.id);
-      reply.ok(rates.map(toRateView));
+      const { rates, order, pickup } = await booking.rates(
+        shopCallerOf(request.user),
+        request.params.id
+      );
+      const { courierCode, serviceCode } = order;
+      reply.ok({
+        rates: rates.map(toRateView),
+        chosen:
+          courierCode && serviceCode
+            ? { courier_code: courierCode, service_code: serviceCode }
+            : null,
+        pickup,
+      });
     }
   );
 

@@ -232,7 +232,11 @@ describe("booking a courier", () => {
     await s.couriers.connect();
     const res = await s.call("GET", id, "/courier/rates");
     expect(res.statusCode).toBe(200);
-    expect(res.json().data).toEqual([
+    const { rates, chosen, pickup } = res.json().data;
+    // Placed at the flat rate: the buyer picked no courier.
+    expect(chosen).toBeNull();
+    expect(pickup).toEqual(PICKUP);
+    expect(rates).toEqual([
       expect.objectContaining({ courier_code: "sicepat", cost: 15000 }),
       {
         courier_code: "jne",
@@ -248,6 +252,16 @@ describe("booking a courier", () => {
       destination_postal_code: 12810,
       items: [{ quantity: 2 }],
     });
+    await s.h().db.update(orders).set({ courierCode: "jne", serviceCode: "reg" });
+    expect((await s.call("GET", id, "/courier/rates")).json().data.chosen).toEqual(JNE);
+  });
+
+  it("still prices the courier the buyer picked after the shop stopped offering it", async () => {
+    const id = await s.placed();
+    await s.couriers.connect({ couriers: ["sicepat"] });
+    await s.h().db.update(orders).set({ courierCode: "jne", serviceCode: "reg" });
+    const { rates } = (await s.call("GET", id, "/courier/rates")).json().data;
+    expect(rates.map((r: { courier_code: string }) => r.courier_code)).toEqual(["sicepat", "jne"]);
   });
 
   it("cancels the courier, then allows a new one", async () => {

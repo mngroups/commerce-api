@@ -66,6 +66,13 @@ export const courierRateSchema = serviceChoiceSchema.extend({
   cod: z.boolean(),
 });
 
+/** What the seller picks from when booking: the buyer's own choice is `chosen`. */
+export const orderRatesSchema = z.object({
+  rates: z.array(courierRateSchema),
+  chosen: serviceChoiceSchema.nullable(),
+  pickup: pickupView,
+});
+
 export const tryCourierBodySchema = z.object({
   postal_code: postalCode,
   book: serviceChoiceSchema.optional(),

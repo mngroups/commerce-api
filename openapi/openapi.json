@@ -17338,47 +17338,103 @@
                       "type": "string"
                     },
                     "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "courier_code": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 40
-                          },
-                          "service_code": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 40
-                          },
-                          "courier": {
-                            "type": "string"
-                          },
-                          "service": {
-                            "type": "string"
-                          },
-                          "cost": {
-                            "type": "number"
-                          },
-                          "etd_days": {
-                            "type": "string"
-                          },
-                          "cod": {
-                            "type": "boolean"
+                      "type": "object",
+                      "properties": {
+                        "rates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "courier_code": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40
+                              },
+                              "service_code": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40
+                              },
+                              "courier": {
+                                "type": "string"
+                              },
+                              "service": {
+                                "type": "string"
+                              },
+                              "cost": {
+                                "type": "number"
+                              },
+                              "etd_days": {
+                                "type": "string"
+                              },
+                              "cod": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "courier_code",
+                              "service_code",
+                              "courier",
+                              "service",
+                              "cost",
+                              "etd_days",
+                              "cod"
+                            ],
+                            "additionalProperties": false
                           }
                         },
-                        "required": [
-                          "courier_code",
-                          "service_code",
-                          "courier",
-                          "service",
-                          "cost",
-                          "etd_days",
-                          "cod"
-                        ],
-                        "additionalProperties": false
-                      }
+                        "chosen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "courier_code": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "service_code": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            }
+                          },
+                          "required": [
+                            "courier_code",
+                            "service_code"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "pickup": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "phone": {
+                              "type": "string"
+                            },
+                            "address": {
+                              "type": "string"
+                            },
+                            "postal_code": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "phone",
+                            "address",
+                            "postal_code"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "rates",
+                        "chosen",
+                        "pickup"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [

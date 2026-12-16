@@ -3,6 +3,7 @@ import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import type {
   OrderRow,
+  Pickup,
   SalesChannelRow,
   ShipmentRow,
   ShopShippingAccountRow,
@@ -227,15 +228,19 @@ export function createBookingService(
 
   return {
     /** Couriers for this order's route, for the seller who wants another one. */
-    async rates(caller: ShopCaller, orderId: string): Promise<CourierRate[]> {
+    async rates(
+      caller: ShopCaller,
+      orderId: string
+    ): Promise<{ rates: CourierRate[]; order: OrderRow; pickup: Pickup }> {
       const p = await withShop(db, caller.shopId, (tx) => readyToBook(tx, orderId));
       const rates = await deps.aggregator.rates(keyFor(p.account), {
         origin: p.account.pickup.postal_code,
         destination: p.destination.postalCode,
-        couriers: p.account.couriers,
+        couriers: [...new Set([...p.account.couriers, p.order.courierCode ?? ""])].filter(Boolean),
         items: p.items,
       });
-      return rates.sort((a, b) => a.cost - b.cost);
+      rates.sort((a, b) => a.cost - b.cost);
+      return { rates, order: p.order, pickup: p.account.pickup };
     },
 
     async book(
