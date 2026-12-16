@@ -81,16 +81,17 @@ export const SHOWCASE_PHOTOS = [
   ...Object.values(PRODUCT_PHOTOS).flat(),
 ];
 
-/** Uploads one file of `showcase-media/` and answers its media key. */
+/** Uploads one photo file and answers its media key. */
 export type Upload = (file: string) => Promise<string>;
 
 /** Uploads the way the admin does: presign, then PUT the file to storage. */
 export function uploader(
   presigner: Pick<Presigner, "presign">,
-  send: typeof fetch = fetch
+  send: typeof fetch = fetch,
+  folder = "showcase-media"
 ): Upload {
   return async (file) => {
-    const body = await readFile(new URL(`./showcase-media/${file}`, import.meta.url));
+    const body = await readFile(new URL(`./${folder}/${file}`, import.meta.url));
     const contentType = "image/jpeg";
     const { s3_key, presign_url } = await presigner.presign({
       filename: file,
