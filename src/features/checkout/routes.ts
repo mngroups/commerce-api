@@ -24,6 +24,9 @@ export const checkoutRateLimit = {
   },
 };
 
+/** Each new address costs the shop a paid price check. */
+const quoteRateLimit = { ...checkoutRateLimit, max: 20 };
+
 export const checkoutRoutes: FastifyPluginAsyncZod<{
   service: CheckoutService;
   auth: BuyerAuth;
@@ -67,6 +70,7 @@ export const checkoutRoutes: FastifyPluginAsyncZod<{
   app.post(
     "/shipping/quote",
     {
+      config: { rateLimit: quoteRateLimit },
       schema: {
         body: z.object({
           shop_id: z.uuid(),

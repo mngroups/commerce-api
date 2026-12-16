@@ -6,6 +6,7 @@ import {
 } from "@mono/commerce";
 import { and, eq, gt, inArray, like, max, notInArray, sql } from "drizzle-orm";
 import { createManualTransferProvider } from "../src/adapters/payment/manual-transfer.js";
+import { createBiteship } from "../src/adapters/shipping/biteship.js";
 import { createFlatRateProvider } from "../src/adapters/shipping/flat-rate.js";
 import type { ShopCaller } from "../src/auth-context.js";
 import type { Db } from "../src/db/client.js";
@@ -32,6 +33,7 @@ import { confirmPaid } from "../src/features/orders/confirm.js";
 import { transitionOrder } from "../src/features/orders/service.js";
 import { createPaymentService } from "../src/features/payments/ensure.js";
 import { shipmentsRepository } from "../src/features/shipments/repository.js";
+import { createShippingQuotes } from "../src/features/shipping/quotes.js";
 import { createStorefrontService } from "../src/features/storefront/service.js";
 import { slugify } from "../src/lib/slug.js";
 import type { Upload } from "./seed-showcase-lib.js";
@@ -656,7 +658,13 @@ async function placeOrder(
     gateways,
     box: null,
     payments: createPaymentService(tx, { gateways, box: null }),
-    shipping: createFlatRateProvider(),
+    // Without a box no shop has couriers, so nothing is asked of Biteship.
+    shipping: createShippingQuotes(tx, {
+      aggregator: createBiteship(),
+      flat: createFlatRateProvider(),
+      box: null,
+      sandboxCheckout: false,
+    }),
     carts,
   });
   const [quote] = await checkout.quote({ shop_id: shopId, cart_token, address });

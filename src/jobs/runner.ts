@@ -3,6 +3,7 @@ import type { Env } from "../env.js";
 import { buildDrafts } from "../features/billing/build.js";
 import { applyOverdue } from "../features/billing/overdue.js";
 import { purgeDisconnectedShippingKeys } from "../features/shipping/accounts.js";
+import { deleteExpiredQuotes } from "../features/shipping/quotes.js";
 import {
   createChannelSender,
   createConsoleSender,
@@ -53,6 +54,7 @@ export function createJobs(deps: {
       const { expiredOrders } = await sweepExpired(deps.db, new Date());
       await purgeDisconnectedKeys(deps.db);
       await purgeDisconnectedShippingKeys(deps.db);
+      await deleteExpiredQuotes(deps.db, new Date());
       return expiredOrders;
     },
     outbox: async () => (await drainOutbox(deps.db, handlers)).done,
