@@ -1,0 +1,4 @@
+ALTER TABLE "ledger_entries" DROP CONSTRAINT "ledger_entries_type_check";--> statement-breakpoint
+ALTER TABLE "orders" DROP CONSTRAINT "orders_status_check";--> statement-breakpoint
+ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_type_check" CHECK (type in ('sale', 'discount', 'shipping_fee', 'gateway_fee', 'platform_fee', 'marketplace_fee', 'refund', 'payout', 'channel_payout', 'courier_cost', 'cod_fee'));--> statement-breakpoint
+ALTER TABLE "orders" ADD CONSTRAINT "orders_status_check" CHECK (status in ('pending_payment', 'paid', 'processing', 'shipped', 'completed', 'cancelled', 'expired', 'refunded', 'awaiting_confirmation', 'returning', 'returned'));

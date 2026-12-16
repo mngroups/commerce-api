@@ -1,4 +1,4 @@
-import { orders, paymentEvents, vouchers } from "../db/schema/index.js";
+import { ledgerEntries, orders, paymentEvents, vouchers } from "../db/schema/index.js";
 import { createTestDb } from "./db.js";
 import { seedShop } from "./fixtures.js";
 import { SHOP_A } from "./helpers.js";
@@ -49,6 +49,13 @@ describe("order and money schema", () => {
         endsAt: new Date(now.getTime() + 86_400_000),
       })
     ).rejects.toThrow();
+  });
+
+  it("stores the return and cash-on-delivery statuses and the courier ledger types", async () => {
+    for (const status of ["awaiting_confirmation", "returning", "returned"] as const)
+      await t.db.insert(orders).values({ ...order(`INV/${status}`.slice(0, 20), null), status });
+    for (const type of ["courier_cost", "cod_fee"] as const)
+      await t.db.insert(ledgerEntries).values({ shopId: SHOP_A, type, amount: -1000 });
   });
 
   it("stores cod and seller_credit payment methods", async () => {

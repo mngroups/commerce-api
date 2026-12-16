@@ -671,6 +671,7 @@ async function placeOrder(
       shipping: { [shopId]: { option_id: quote!.option_id } },
       vouchers: {},
       expected_total: subtotal + quote!.cost,
+      payment: "online",
     },
     { buyer: null, now: at(0), channel: "own_store" }
   );

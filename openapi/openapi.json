@@ -12513,7 +12513,10 @@
                 "completed",
                 "cancelled",
                 "expired",
-                "refunded"
+                "refunded",
+                "awaiting_confirmation",
+                "returning",
+                "returned"
               ]
             },
             "in": "query",
@@ -12612,7 +12615,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "channel": {
@@ -12752,7 +12758,10 @@
                             "completed",
                             "cancelled",
                             "expired",
-                            "refunded"
+                            "refunded",
+                            "awaiting_confirmation",
+                            "returning",
+                            "returned"
                           ]
                         },
                         "channel": {
@@ -12943,7 +12952,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "to_status": {
@@ -12956,7 +12968,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "source": {
@@ -13005,7 +13020,9 @@
                                   "marketplace_fee",
                                   "refund",
                                   "payout",
-                                  "channel_payout"
+                                  "channel_payout",
+                                  "courier_cost",
+                                  "cod_fee"
                                 ]
                               },
                               "amount": {
@@ -13121,7 +13138,10 @@
                             "completed",
                             "cancelled",
                             "expired",
-                            "refunded"
+                            "refunded",
+                            "awaiting_confirmation",
+                            "returning",
+                            "returned"
                           ]
                         },
                         "channel": {
@@ -13312,7 +13332,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "to_status": {
@@ -13325,7 +13348,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "source": {
@@ -13374,7 +13400,9 @@
                                   "marketplace_fee",
                                   "refund",
                                   "payout",
-                                  "channel_payout"
+                                  "channel_payout",
+                                  "courier_cost",
+                                  "cod_fee"
                                 ]
                               },
                               "amount": {
@@ -13490,7 +13518,10 @@
                             "completed",
                             "cancelled",
                             "expired",
-                            "refunded"
+                            "refunded",
+                            "awaiting_confirmation",
+                            "returning",
+                            "returned"
                           ]
                         },
                         "channel": {
@@ -13681,7 +13712,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "to_status": {
@@ -13694,7 +13728,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "source": {
@@ -13743,7 +13780,9 @@
                                   "marketplace_fee",
                                   "refund",
                                   "payout",
-                                  "channel_payout"
+                                  "channel_payout",
+                                  "courier_cost",
+                                  "cod_fee"
                                 ]
                               },
                               "amount": {
@@ -13884,7 +13923,10 @@
                             "completed",
                             "cancelled",
                             "expired",
-                            "refunded"
+                            "refunded",
+                            "awaiting_confirmation",
+                            "returning",
+                            "returned"
                           ]
                         },
                         "channel": {
@@ -14075,7 +14117,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "to_status": {
@@ -14088,7 +14133,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "source": {
@@ -14137,7 +14185,9 @@
                                   "marketplace_fee",
                                   "refund",
                                   "payout",
-                                  "channel_payout"
+                                  "channel_payout",
+                                  "courier_cost",
+                                  "cod_fee"
                                 ]
                               },
                               "amount": {
@@ -14253,7 +14303,10 @@
                             "completed",
                             "cancelled",
                             "expired",
-                            "refunded"
+                            "refunded",
+                            "awaiting_confirmation",
+                            "returning",
+                            "returned"
                           ]
                         },
                         "channel": {
@@ -14444,7 +14497,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "to_status": {
@@ -14457,7 +14513,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "source": {
@@ -14506,7 +14565,9 @@
                                   "marketplace_fee",
                                   "refund",
                                   "payout",
-                                  "channel_payout"
+                                  "channel_payout",
+                                  "courier_cost",
+                                  "cod_fee"
                                 ]
                               },
                               "amount": {
@@ -14646,7 +14707,10 @@
                             "completed",
                             "cancelled",
                             "expired",
-                            "refunded"
+                            "refunded",
+                            "awaiting_confirmation",
+                            "returning",
+                            "returned"
                           ]
                         },
                         "channel": {
@@ -14837,7 +14901,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "to_status": {
@@ -14850,7 +14917,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "source": {
@@ -14899,7 +14969,9 @@
                                   "marketplace_fee",
                                   "refund",
                                   "payout",
-                                  "channel_payout"
+                                  "channel_payout",
+                                  "courier_cost",
+                                  "cod_fee"
                                 ]
                               },
                               "amount": {
@@ -15270,7 +15342,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "total": {
@@ -15434,7 +15509,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "total": {
@@ -15603,7 +15681,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "total": {
@@ -20081,6 +20162,14 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
+                  },
+                  "payment": {
+                    "default": "online",
+                    "type": "string",
+                    "enum": [
+                      "online",
+                      "cod"
+                    ]
                   }
                 },
                 "required": [
@@ -20157,7 +20246,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "lines": {
@@ -20270,12 +20362,18 @@
                                   "tracking_number": {
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "tracking_url": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "courier",
                                   "service",
-                                  "tracking_number"
+                                  "tracking_number",
+                                  "tracking_url"
                                 ],
                                 "additionalProperties": false
                               },
@@ -20397,7 +20495,10 @@
                             "completed",
                             "cancelled",
                             "expired",
-                            "refunded"
+                            "refunded",
+                            "awaiting_confirmation",
+                            "returning",
+                            "returned"
                           ]
                         },
                         "lines": {
@@ -20510,12 +20611,18 @@
                             "tracking_number": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "tracking_url": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "courier",
                             "service",
-                            "tracking_number"
+                            "tracking_number",
+                            "tracking_url"
                           ],
                           "additionalProperties": false
                         },
@@ -20687,6 +20794,10 @@
                           },
                           "etd_days": {
                             "type": "string"
+                          },
+                          "cod": {
+                            "default": false,
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -20694,7 +20805,8 @@
                           "courier",
                           "service",
                           "cost",
-                          "etd_days"
+                          "etd_days",
+                          "cod"
                         ],
                         "additionalProperties": false
                       }
@@ -20782,7 +20894,10 @@
                             "completed",
                             "cancelled",
                             "expired",
-                            "refunded"
+                            "refunded",
+                            "awaiting_confirmation",
+                            "returning",
+                            "returned"
                           ]
                         },
                         "lines": {
@@ -20895,12 +21010,18 @@
                             "tracking_number": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "tracking_url": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "courier",
                             "service",
-                            "tracking_number"
+                            "tracking_number",
+                            "tracking_url"
                           ],
                           "additionalProperties": false
                         },
@@ -21007,7 +21128,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "lines": {
@@ -21120,12 +21244,18 @@
                                   "tracking_number": {
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "tracking_url": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "courier",
                                   "service",
-                                  "tracking_number"
+                                  "tracking_number",
+                                  "tracking_url"
                                 ],
                                 "additionalProperties": false
                               },
@@ -21280,6 +21410,14 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
+                  },
+                  "payment": {
+                    "default": "online",
+                    "type": "string",
+                    "enum": [
+                      "online",
+                      "cod"
+                    ]
                   }
                 },
                 "required": [
@@ -21356,7 +21494,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "lines": {
@@ -21469,12 +21610,18 @@
                                   "tracking_number": {
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "tracking_url": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "courier",
                                   "service",
-                                  "tracking_number"
+                                  "tracking_number",
+                                  "tracking_url"
                                 ],
                                 "additionalProperties": false
                               },
@@ -21589,7 +21736,10 @@
                                   "completed",
                                   "cancelled",
                                   "expired",
-                                  "refunded"
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
                                 ]
                               },
                               "lines": {
@@ -21702,12 +21852,18 @@
                                   "tracking_number": {
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "tracking_url": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "courier",
                                   "service",
-                                  "tracking_number"
+                                  "tracking_number",
+                                  "tracking_url"
                                 ],
                                 "additionalProperties": false
                               },

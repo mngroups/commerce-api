@@ -268,6 +268,7 @@ export function toStoreOrder(
       courier: order.courier,
       service: order.service,
       tracking_number: order.trackingNumber,
+      tracking_url: null,
     },
     address_masked: maskAddress(order.address),
     created_at: order.createdAt.toISOString(),
