@@ -1,0 +1,193 @@
+import { randomUUID } from "node:crypto";
+import { AppError } from "@mono/server-kit";
+import { eq } from "drizzle-orm";
+import type { ShopCaller } from "../../auth-context.js";
+import type { Db } from "../../db/client.js";
+import { type Pickup, type ShopShippingAccountRow, shops } from "../../db/schema/index.js";
+import { withShop } from "../../db/with-shop.js";
+import type { SecretBox } from "../../lib/secret-box.js";
+import { newToken } from "../../lib/tokens.js";
+import type { CourierAggregator, CourierContact, CourierRate } from "../../ports/courier.js";
+import {
+  activeShippingAccount,
+  COURIERS,
+  disconnectActiveShipping,
+  insertShippingAccount,
+  keyOf,
+  modeOf,
+  updateShippingAccount,
+} from "./accounts.js";
+import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "./messages.js";
+import type {
+  ConnectShippingBody,
+  ShippingSettings,
+  TryCourierBody,
+  TryCourierResult,
+  UpdateShippingBody,
+} from "./schema.js";
+
+export const WEBHOOK_HEADER = "x-omza-webhook-secret";
+
+/** What the trial sends: enough for a price, obviously not a real order. */
+const TRIAL_ITEMS = [{ name: "Uji coba", value: 50_000, qty: 1, weightGrams: 1000 }];
+
+export const toRateView = (r: CourierRate) => ({
+  courier_code: r.courierCode,
+  courier: r.courierName,
+  service_code: r.serviceCode,
+  service: r.serviceName,
+  cost: r.cost,
+  etd_days: r.etdDays,
+  cod: r.cod,
+});
+
+export const pickupContact = (p: Pickup): CourierContact => ({
+  name: p.name,
+  phone: p.phone,
+  address: p.address,
+  postalCode: p.postal_code,
+});
+
+/** A seller connects, edits, tries and disconnects the shop's own Biteship account. */
+export function createShippingAccountService(
+  db: Db,
+  deps: { aggregator: CourierAggregator; box: SecretBox | null }
+) {
+  function boxOrFail(): SecretBox {
+    if (!deps.box) throw new AppError(503, MESSAGES_SHIPPING.unavailable);
+    return deps.box;
+  }
+
+  async function settings(tx: Db, shopId: string, base: string): Promise<ShippingSettings> {
+    const account = await activeShippingAccount(tx, shopId);
+    const [shop] = await tx
+      .select({ name: shops.name, address: shops.address })
+      .from(shops)
+      .where(eq(shops.id, shopId));
+    const a = shop?.address;
+    return {
+      account: account ? view(account, base) : null,
+      suggested_pickup: a
+        ? {
+            name: shop.name,
+            phone: "",
+            address: [a.line1, a.district, a.city, a.province].filter(Boolean).join(", "),
+            postal_code: a.postal_code,
+          }
+        : null,
+      available_couriers: [...COURIERS],
+    };
+  }
+
+  const view = (row: ShopShippingAccountRow, base: string) => ({
+    mode: row.mode,
+    couriers: row.couriers,
+    pickup: row.pickup,
+    connected_at: row.createdAt.toISOString(),
+    last_webhook_at: row.lastWebhookAt?.toISOString() ?? null,
+    webhook: {
+      url: `${base.replace(/\/+$/, "")}/store/v1/shipping/webhook/${row.provider}/${row.id}`,
+      header: WEBHOOK_HEADER,
+      // Not the API key: the seller has to paste this into Biteship.
+      secret: boxOrFail().open(row.webhookSecretEnc),
+    },
+  });
+
+  async function connected(tx: Db, shopId: string): Promise<ShopShippingAccountRow> {
+    const account = await activeShippingAccount(tx, shopId);
+    if (!account) throw new AppError(409, MESSAGES_SHIPPING.notConnected);
+    return account;
+  }
+
+  return {
+    async get(caller: ShopCaller, base: string): Promise<ShippingSettings> {
+      boxOrFail();
+      return withShop(db, caller.shopId, (tx) => settings(tx, caller.shopId, base));
+    },
+
+    /** Tests the key with Biteship first; then the new account replaces the active one. */
+    async connect(
+      caller: ShopCaller,
+      body: ConnectShippingBody,
+      base: string
+    ): Promise<ShippingSettings> {
+      const box = boxOrFail();
+      await deps.aggregator.testKey(body.api_key);
+      return withShop(db, caller.shopId, async (tx) => {
+        await disconnectActiveShipping(tx, caller.shopId);
+        await insertShippingAccount(tx, {
+          shopId: caller.shopId,
+          credentialsEnc: box.seal(body.api_key),
+          webhookSecretEnc: box.seal(newToken().token),
+          mode: modeOf(body.api_key),
+          couriers: body.couriers,
+          pickup: body.pickup,
+        });
+        return settings(tx, caller.shopId, base);
+      });
+    },
+
+    async update(
+      caller: ShopCaller,
+      body: UpdateShippingBody,
+      base: string
+    ): Promise<ShippingSettings> {
+      boxOrFail();
+      return withShop(db, caller.shopId, async (tx) => {
+        const account = await connected(tx, caller.shopId);
+        await updateShippingAccount(tx, account.id, body);
+        return settings(tx, caller.shopId, base);
+      });
+    },
+
+    /** New checkouts use the flat rate; parcels on their way keep their account. */
+    async disconnect(caller: ShopCaller, base: string): Promise<ShippingSettings> {
+      boxOrFail();
+      return withShop(db, caller.shopId, async (tx) => {
+        await disconnectActiveShipping(tx, caller.shopId);
+        return settings(tx, caller.shopId, base);
+      });
+    },
+
+    /** Sandbox only: prices, and optionally a booking, that touch no order. */
+    async trial(caller: ShopCaller, body: TryCourierBody): Promise<TryCourierResult> {
+      const box = boxOrFail();
+      const account = await withShop(db, caller.shopId, (tx) => connected(tx, caller.shopId));
+      if (account.mode !== "sandbox") throw new AppError(409, MESSAGES_SHIPPING.liveOnly);
+      const key = keyOf(box, account);
+      if (!body.book) {
+        const rates = await deps.aggregator.rates(key, {
+          origin: account.pickup.postal_code,
+          destination: body.postal_code,
+          couriers: account.couriers,
+          items: TRIAL_ITEMS,
+        });
+        return { rates: rates.map(toRateView), booking: null };
+      }
+      const origin = pickupContact(account.pickup);
+      const result = await deps.aggregator.book(key, {
+        referenceId: randomUUID(),
+        origin,
+        destination: { ...origin, name: "Pembeli uji coba", postalCode: body.postal_code },
+        courierCode: body.book.courier_code,
+        serviceCode: body.book.service_code,
+        items: TRIAL_ITEMS,
+      });
+      if (!result.ok) {
+        const known = result.reason !== "unknown" && result.reason !== "duplicate";
+        throw new AppError(
+          known ? 422 : 502,
+          known
+            ? BOOK_MESSAGES[result.reason as keyof typeof BOOK_MESSAGES]
+            : MESSAGES_SHIPPING.checking
+        );
+      }
+      return {
+        rates: [],
+        booking: { tracking_number: result.order.trackingNumber, status: result.order.status },
+      };
+    },
+  };
+}
+
+export type ShippingAccountService = ReturnType<typeof createShippingAccountService>;

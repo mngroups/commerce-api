@@ -82,6 +82,10 @@ export const orders = pgTable(
     courier: varchar("courier", { length: 60 }).notNull(),
     service: varchar("service", { length: 60 }).notNull(),
     trackingNumber: varchar("tracking_number", { length: 64 }),
+    trackingUrl: text("tracking_url"),
+    /** What the buyer chose, in the aggregator's codes; null for the flat rate. */
+    courierCode: varchar("courier_code", { length: 40 }),
+    serviceCode: varchar("service_code", { length: 40 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

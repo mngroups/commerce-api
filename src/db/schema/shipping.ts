@@ -1,5 +1,19 @@
 import { sql } from "drizzle-orm";
-import { check, index, jsonb, pgTable, primaryKey, text, uuid, varchar } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  char,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+import { carts } from "./carts.js";
 import { createdAt, inList, money, shopId, updatedAt } from "./columns.js";
 import { orders } from "./orders.js";
 import { shops } from "./shops.js";
@@ -11,10 +25,13 @@ export const SHIPMENT_PROVIDER_KINDS = [
   "local_network",
 ] as const;
 export const SHIPMENT_STATUSES = [
+  /** Asked the aggregator; its answer is not known yet. */
+  "booking",
   "pending",
   "picked_up",
   "in_transit",
   "delivered",
+  "returning",
   "failed",
   "returned",
 ] as const;
@@ -22,8 +39,79 @@ export type ShipmentProviderKind = (typeof SHIPMENT_PROVIDER_KINDS)[number];
 export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
 export type ShipmentProof = { photo_key?: string; recipient_code?: string };
 
+export const SHIPPING_MODES = ["sandbox", "live"] as const;
+export const SHIPPING_ACCOUNT_STATUSES = ["active", "disconnected"] as const;
+/** Where the courier picks parcels up, and whom they call. */
+export type Pickup = { name: string; phone: string; address: string; postal_code: string };
+
 /**
- * F6 (prepared): a parcel on its way. One shipment may carry several orders (titip belanja).
+ * A shop's own aggregator account (Biteship), like `shop_payment_accounts`: sealed with
+ * `PAYMENT_CREDENTIALS_KEY`, and a new key adds a row, so parcels on their way keep the account
+ * that booked them. `""` = key purged by the sweep.
+ */
+export const shopShippingAccounts = pgTable(
+  "shop_shipping_accounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: shopId(),
+    provider: varchar("provider", { length: 40 }).notNull().default("biteship"),
+    credentialsEnc: text("credentials_enc").notNull(),
+    webhookSecretEnc: text("webhook_secret_enc").notNull(),
+    mode: text("mode", { enum: SHIPPING_MODES }).notNull(),
+    /** Courier codes the shop offers. */
+    couriers: text("couriers").array().notNull(),
+    pickup: jsonb("pickup").$type<Pickup>().notNull(),
+    status: text("status", { enum: SHIPPING_ACCOUNT_STATUSES }).notNull().default("active"),
+    lastWebhookAt: timestamp("last_webhook_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("shop_shipping_accounts_mode_check", sql.raw(`mode in (${inList(SHIPPING_MODES)})`)),
+    check(
+      "shop_shipping_accounts_status_check",
+      sql.raw(`status in (${inList(SHIPPING_ACCOUNT_STATUSES)})`)
+    ),
+    uniqueIndex("shop_shipping_accounts_one_active")
+      .on(t.shopId)
+      .where(sql`${t.status} = 'active'`),
+  ]
+);
+
+/**
+ * A price shown at checkout, held for an hour so the buyer pays what they saw. The row's id is
+ * the `option_id`. `fingerprint` is everything the price depended on. `courier_code` `flat` is
+ * the shop's flat rate, offered when the aggregator could not answer.
+ */
+export const shippingQuotes = pgTable(
+  "shipping_quotes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: shopId(),
+    cartId: uuid("cart_id")
+      .notNull()
+      .references(() => carts.id, { onDelete: "cascade" }),
+    fingerprint: char("fingerprint", { length: 64 }).notNull(),
+    courierCode: varchar("courier_code", { length: 40 }).notNull(),
+    courierName: varchar("courier_name", { length: 60 }).notNull(),
+    serviceCode: varchar("service_code", { length: 40 }).notNull(),
+    serviceName: varchar("service_name", { length: 60 }).notNull(),
+    cost: money("cost").notNull(),
+    etdDays: varchar("etd_days", { length: 20 }).notNull(),
+    codAvailable: boolean("cod_available").notNull().default(false),
+    codFee: money("cod_fee").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("shipping_quotes_money_check", sql`${t.cost} >= 0 and ${t.codFee} >= 0`),
+    index("shipping_quotes_lookup_idx").on(t.shopId, t.cartId, t.fingerprint),
+    index("shipping_quotes_expires_idx").on(t.expiresAt),
+  ]
+);
+
+/**
+ * F6: a parcel on its way. One shipment may carry several orders (titip belanja).
  * RLS follows the shop that created it; a cross-shop shipment comes only from the courier
  * network (project 10), through withSystem.
  *
@@ -45,6 +133,15 @@ export const shipments = pgTable(
     status: text("status", { enum: SHIPMENT_STATUSES }).notNull().default("pending"),
     cost: money("cost").notNull().default(0),
     codAmount: money("cod_amount").notNull().default(0),
+    codFee: money("cod_fee").notNull().default(0),
+    /** Aggregator parcels only: whose account booked it, its id there and its tracking page. */
+    shippingAccountId: uuid("shipping_account_id").references(() => shopShippingAccounts.id),
+    externalId: varchar("external_id", { length: 80 }),
+    trackingUrl: text("tracking_url"),
+    /** Why the booking failed: a `BookFailure`, or the aggregator's own status. */
+    failure: varchar("failure", { length: 40 }),
+    /** When the last applied answer was asked for; an older answer is ignored. */
+    syncedAt: timestamp("synced_at", { withTimezone: true }),
     /** The local courier (project 10); no foreign key until that table exists. */
     courierRef: uuid("courier_ref"),
     proof: jsonb("proof").$type<ShipmentProof>(),
@@ -58,7 +155,11 @@ export const shipments = pgTable(
     ),
     check("shipments_status_check", sql.raw(`status in (${inList(SHIPMENT_STATUSES)})`)),
     check("shipments_provider_check", sql`${t.provider} <> ''`),
-    check("shipments_money_check", sql`${t.cost} >= 0 and ${t.codAmount} >= 0`),
+    check(
+      "shipments_money_check",
+      sql`${t.cost} >= 0 and ${t.codAmount} >= 0 and ${t.codFee} >= 0`
+    ),
+    uniqueIndex("shipments_external_idx").on(t.shippingAccountId, t.externalId),
     index("shipments_operator_idx").on(t.operatorShopId, t.createdAt.desc()),
   ]
 );
@@ -81,5 +182,7 @@ export const shipmentOrders = pgTable(
   ]
 );
 
+export type ShopShippingAccountRow = typeof shopShippingAccounts.$inferSelect;
+export type ShippingQuoteRow = typeof shippingQuotes.$inferSelect;
 export type ShipmentRow = typeof shipments.$inferSelect;
 export type ShipmentOrderRow = typeof shipmentOrders.$inferSelect;

@@ -1,0 +1,120 @@
+import { and, eq, inArray, ne, notExists, sql } from "drizzle-orm";
+import type { Db } from "../../db/client.js";
+import {
+  type Pickup,
+  type ShipmentStatus,
+  type ShopShippingAccountRow,
+  shipments,
+  shopShippingAccounts as t,
+} from "../../db/schema/index.js";
+import { withSystem } from "../../db/with-shop.js";
+import type { SecretBox } from "../../lib/secret-box.js";
+
+/** Couriers that collect from the shop, in Biteship's codes. Instant ones come later. */
+export const COURIERS = [
+  { code: "jne", name: "JNE" },
+  { code: "jnt", name: "J&T Express" },
+  { code: "sicepat", name: "SiCepat" },
+  { code: "anteraja", name: "AnterAja" },
+  { code: "idexpress", name: "ID Express" },
+  { code: "ninja", name: "Ninja Xpress" },
+  { code: "tiki", name: "TIKI" },
+  { code: "lion", name: "Lion Parcel" },
+  { code: "pos", name: "Pos Indonesia" },
+  { code: "sap", name: "SAP Express" },
+] as const;
+
+/** A parcel in one of these still needs its account's key. */
+export const UNFINISHED_SHIPMENTS: ShipmentStatus[] = [
+  "booking",
+  "pending",
+  "picked_up",
+  "in_transit",
+  "returning",
+];
+
+/** Anything but a known live key is a test key: the mistake that promises no courier. */
+export const modeOf = (apiKey: string): ShopShippingAccountRow["mode"] =>
+  apiKey.startsWith("biteship_live.") ? "live" : "sandbox";
+
+export async function activeShippingAccount(
+  tx: Db,
+  shopId: string
+): Promise<ShopShippingAccountRow | null> {
+  const [row] = await tx
+    .select()
+    .from(t)
+    .where(and(eq(t.shopId, shopId), eq(t.status, "active")));
+  return row ?? null;
+}
+
+export async function shippingAccountById(
+  tx: Db,
+  id: string
+): Promise<ShopShippingAccountRow | null> {
+  const [row] = await tx.select().from(t).where(eq(t.id, id));
+  return row ?? null;
+}
+
+/**
+ * The account that may serve real orders: the active one, if live. `sandboxCheckout` (never in
+ * production) lets a test account serve them too.
+ */
+export async function servingAccount(
+  tx: Db,
+  shopId: string,
+  sandboxCheckout: boolean
+): Promise<ShopShippingAccountRow | null> {
+  const account = await activeShippingAccount(tx, shopId);
+  return account && (account.mode === "live" || sandboxCheckout) ? account : null;
+}
+
+export async function insertShippingAccount(
+  tx: Db,
+  values: Pick<
+    ShopShippingAccountRow,
+    "shopId" | "credentialsEnc" | "webhookSecretEnc" | "mode" | "couriers" | "pickup"
+  >
+): Promise<ShopShippingAccountRow> {
+  const [row] = await tx.insert(t).values(values).returning();
+  return row as ShopShippingAccountRow;
+}
+
+export async function updateShippingAccount(
+  tx: Db,
+  id: string,
+  patch: { couriers?: string[]; pickup?: Pickup; lastWebhookAt?: Date }
+): Promise<ShopShippingAccountRow> {
+  const [row] = await tx.update(t).set(patch).where(eq(t.id, id)).returning();
+  return row as ShopShippingAccountRow;
+}
+
+export async function disconnectActiveShipping(tx: Db, shopId: string): Promise<void> {
+  await tx
+    .update(t)
+    .set({ status: "disconnected" })
+    .where(and(eq(t.shopId, shopId), eq(t.status, "active")));
+}
+
+/** Throws when the key was purged (`""`) or cannot be opened. */
+export const keyOf = (box: SecretBox, account: ShopShippingAccountRow): string =>
+  box.open(account.credentialsEnc);
+
+/** Wipes the keys of disconnected accounts with no parcel on the way. */
+export async function purgeDisconnectedShippingKeys(db: Db): Promise<number> {
+  // system: platform-wide housekeeping across shops; it returns no shop data.
+  return withSystem(db, async (tx) => {
+    const moving = tx
+      .select({ one: sql`1` })
+      .from(shipments)
+      .where(
+        and(eq(shipments.shippingAccountId, t.id), inArray(shipments.status, UNFINISHED_SHIPMENTS))
+      );
+    const purged = await tx
+      .update(t)
+      .set({ credentialsEnc: "" })
+      .where(and(eq(t.status, "disconnected"), ne(t.credentialsEnc, ""), notExists(moving)))
+      .returning({ id: t.id });
+    return purged.length;
+  });
+}

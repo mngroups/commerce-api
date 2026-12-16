@@ -22,6 +22,7 @@ import {
 } from "fastify-type-provider-zod";
 import { createManualTransferProvider } from "./adapters/payment/manual-transfer.js";
 import { createXendit } from "./adapters/payment/xendit.js";
+import { createBiteship } from "./adapters/shipping/biteship.js";
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
@@ -46,6 +47,8 @@ import { platformCategoryRoutes } from "./features/platform-categories/routes.js
 import { createPlatformCategoriesService } from "./features/platform-categories/service.js";
 import { sellerOrderRoutes } from "./features/seller-orders/routes.js";
 import { createSellerOrdersService } from "./features/seller-orders/service.js";
+import { shippingAccountRoutes } from "./features/shipping/seller-routes.js";
+import { createShippingAccountService } from "./features/shipping/seller-service.js";
 import { createShopLocationService } from "./features/shops/location.js";
 import { shopLocationRoutes } from "./features/shops/location-routes.js";
 import { createShopsRepository } from "./features/shops/repository.js";
@@ -224,6 +227,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(billingWebhookRoutes, { db: opts.db, ...platformXendit });
   await app.register(paymentAccountRoutes, {
     service: createPaymentAccountService(opts.db, { gateways, box }),
+    publicApiUrl: env.PUBLIC_API_URL,
+  });
+  const aggregator = createBiteship({ fetch: opts.fetch, baseUrl: env.BITESHIP_BASE_URL });
+  await app.register(shippingAccountRoutes, {
+    service: createShippingAccountService(opts.db, { aggregator, box }),
     publicApiUrl: env.PUBLIC_API_URL,
   });
 

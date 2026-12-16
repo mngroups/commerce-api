@@ -2,6 +2,7 @@ import type { Db } from "../db/client.js";
 import type { Env } from "../env.js";
 import { buildDrafts } from "../features/billing/build.js";
 import { applyOverdue } from "../features/billing/overdue.js";
+import { purgeDisconnectedShippingKeys } from "../features/shipping/accounts.js";
 import {
   createChannelSender,
   createConsoleSender,
@@ -51,6 +52,7 @@ export function createJobs(deps: {
     sweep: async () => {
       const { expiredOrders } = await sweepExpired(deps.db, new Date());
       await purgeDisconnectedKeys(deps.db);
+      await purgeDisconnectedShippingKeys(deps.db);
       return expiredOrders;
     },
     outbox: async () => (await drainOutbox(deps.db, handlers)).done,
