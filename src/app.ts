@@ -48,6 +48,8 @@ import { platformCategoryRoutes } from "./features/platform-categories/routes.js
 import { createPlatformCategoriesService } from "./features/platform-categories/service.js";
 import { sellerOrderRoutes } from "./features/seller-orders/routes.js";
 import { createSellerOrdersService } from "./features/seller-orders/service.js";
+import { createBookingService } from "./features/shipping/booking.js";
+import { orderCourierRoutes } from "./features/shipping/order-routes.js";
 import { createShippingQuotes } from "./features/shipping/quotes.js";
 import { shippingAccountRoutes } from "./features/shipping/seller-routes.js";
 import { createShippingAccountService } from "./features/shipping/seller-service.js";
@@ -237,9 +239,15 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     publicApiUrl: env.PUBLIC_API_URL,
   });
 
-  await app.register(sellerOrderRoutes, {
-    service: createSellerOrdersService(opts.db, { payments, log: app.log }),
+  const booking = createBookingService(opts.db, {
+    aggregator,
+    box,
+    sandboxCheckout: env.SHIPPING_SANDBOX_CHECKOUT,
+    log: app.log,
   });
+  const sellerOrders = createSellerOrdersService(opts.db, { payments, booking, log: app.log });
+  await app.register(sellerOrderRoutes, { service: sellerOrders });
+  await app.register(orderCourierRoutes, { booking, orders: sellerOrders });
   await app.register(customerRoutes, { service: createCustomersService(opts.db) });
   await app.register(dashboardRoutes, { service: createDashboardService(opts.db) });
 
@@ -262,6 +270,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       log: app.log,
     }),
     storefront,
+    booking,
   });
 
   await app.register(cronRoutes, {

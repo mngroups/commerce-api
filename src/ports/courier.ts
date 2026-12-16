@@ -76,6 +76,7 @@ export interface CourierAggregator {
       codAmount?: number;
     }
   ): Promise<BookResult>;
+  /** AppError 404 for an order this account does not have, 502 without an answer. */
   get(key: string, id: string): Promise<CourierOrder>;
   /** AppError 409 once the parcel was picked up. */
   cancel(key: string, id: string): Promise<void>;

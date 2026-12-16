@@ -197,7 +197,9 @@ describe("after booking", () => {
       message: MESSAGES_BITESHIP.tooLate,
     });
   });
-  it("answers 502 for an order it cannot read", async () => {
+  it("tells an order it does not know (404) from no answer (502)", async () => {
+    await expect(api.get(KEY, "nope")).rejects.toMatchObject({ code: 404 });
+    fake.failNext("server");
     await expect(api.get(KEY, "nope")).rejects.toMatchObject({ code: 502 });
   });
 });

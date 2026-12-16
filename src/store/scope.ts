@@ -16,7 +16,9 @@ import type { PaymentService } from "../features/payments/ensure.js";
 import { paymentRoutes } from "../features/payments/routes.js";
 import { admitMallItem } from "../features/plans/eligibility.js";
 import { createPlatformCategoriesService } from "../features/platform-categories/service.js";
+import type { BookingService } from "../features/shipping/booking.js";
 import type { ShippingQuotes } from "../features/shipping/quotes.js";
+import { shippingWebhookRoutes } from "../features/shipping/webhook-routes.js";
 import { storeCatalogRoutes } from "../features/store-catalog/routes.js";
 import { createStoreCatalogService } from "../features/store-catalog/service.js";
 import type { StorefrontService } from "../features/storefront/service.js";
@@ -42,7 +44,8 @@ export const storeScope: FastifyPluginAsync<{
   payments: PaymentService;
   shipping: ShippingQuotes;
   storefront: StorefrontService;
-}> = async (app, { db, env, vouchers, gateways, box, payments, shipping, storefront }) => {
+  booking: BookingService;
+}> = async (app, { db, env, vouchers, gateways, box, payments, shipping, storefront, booking }) => {
   app.decorateRequest("buyer", null);
   app.addHook("onRoute", (route) => {
     route.config = { ...route.config, public: true };
@@ -110,4 +113,5 @@ export const storeScope: FastifyPluginAsync<{
   }
   await app.register(storeVoucherRoutes, { service: vouchers });
   await app.register(paymentRoutes, { db, gateways, payments, box });
+  await app.register(shippingWebhookRoutes, { db, booking, box });
 };

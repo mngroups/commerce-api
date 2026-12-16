@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SHIPPING_MODES } from "../../db/schema/index.js";
+import { SHIPMENT_STATUSES, SHIPPING_MODES } from "../../db/schema/index.js";
 import { COURIERS } from "./accounts.js";
 
 const codes = COURIERS.map((c) => c.code);
@@ -74,6 +74,19 @@ export const tryCourierResultSchema = z.object({
   rates: z.array(courierRateSchema),
   booking: z.object({ tracking_number: z.string().nullable(), status: z.string() }).nullable(),
 });
+
+/** The order's latest courier booking, for the seller. */
+export const orderCourierSchema = z.object({
+  status: z.enum(SHIPMENT_STATUSES),
+  courier_code: z.string(),
+  service_code: z.string(),
+  cost: z.number(),
+  tracking_url: z.string().nullable(),
+  /** A `BookFailure`, or the courier's own last word (`cancelled`, `disposed`, …). */
+  failure: z.string().nullable(),
+  mode: z.enum(SHIPPING_MODES),
+});
+export type OrderCourier = z.infer<typeof orderCourierSchema>;
 
 export type ConnectShippingBody = z.infer<typeof connectShippingBodySchema>;
 export type UpdateShippingBody = z.infer<typeof updateShippingBodySchema>;

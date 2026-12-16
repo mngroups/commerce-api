@@ -1,4 +1,5 @@
-import { and, desc, eq, notInArray } from "drizzle-orm";
+import { and, desc, eq, isNull, notInArray, or } from "drizzle-orm";
+import { z } from "zod";
 import type { Db } from "../../db/client.js";
 import {
   type OrderRow,
@@ -103,6 +104,30 @@ export const shipmentsRepository = {
       .insert(shipmentOrders)
       .values({ shipmentId: shipment.id, orderId: p.order.id, shopId: p.order.shopId });
     return shipment;
+  },
+
+  /** The account's shipment an aggregator order belongs to: by its id there, or by ours. */
+  async ofAccount(
+    tx: Db,
+    accountId: string,
+    ref: { id: string; referenceId: string | null }
+  ): Promise<ShipmentRow | null> {
+    const ours = z.uuid().safeParse(ref.referenceId);
+    const [row] = await tx
+      .select()
+      .from(shipments)
+      .where(
+        and(
+          eq(shipments.shippingAccountId, accountId),
+          or(
+            eq(shipments.externalId, ref.id),
+            ours.success
+              ? and(eq(shipments.id, ours.data), isNull(shipments.externalId))
+              : undefined
+          )
+        )
+      );
+    return row ?? null;
   },
 
   /** Locks the order, then the shipment: the order every path takes them in. */

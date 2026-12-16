@@ -12,6 +12,7 @@ import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
 import { channelKind } from "../orders/state-machine.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { shipmentsRepository } from "../shipments/repository.js";
+import type { BookingService } from "../shipping/booking.js";
 import { releaseReservation } from "../stock/service.js";
 import { releaseRedemption } from "../vouchers/service.js";
 import { sellerOrdersRepository as repo } from "./repository.js";
@@ -38,7 +39,11 @@ type PendingExpiry = { gateway: PaymentGateway; credentials: GatewayCredentials;
 
 export function createSellerOrdersService(
   db: Db,
-  deps: { payments: PaymentService; log?: { warn(obj: object, msg: string): void } }
+  deps: {
+    payments: PaymentService;
+    booking: BookingService;
+    log?: { warn(obj: object, msg: string): void };
+  }
 ) {
   const scoped = <T>(caller: ShopCaller, fn: (tx: Db) => Promise<T>) =>
     withShop(db, caller.shopId, fn);
@@ -53,10 +58,11 @@ export function createSellerOrdersService(
     const found = await repo.find(tx, id);
     if (!found) throw new AppError(404, MESSAGES_ORDERS.notFound);
     const { order, channel } = found;
-    const [lines, history, ledger] = await Promise.all([
+    const [lines, history, ledger, courier] = await Promise.all([
       ordersRepository.linesOf(tx, [id]),
       repo.history(tx, id),
       repo.ledger(tx, id),
+      deps.booking.view(tx, order, channel),
     ]);
     return {
       ...toItem(order, channel),
@@ -82,6 +88,7 @@ export function createSellerOrdersService(
         service: order.service,
         tracking_number: order.trackingNumber,
       },
+      ...courier,
       lines: lines.map((l) => ({
         variant_id: l.variantId,
         product_name: l.productName,
@@ -142,6 +149,7 @@ export function createSellerOrdersService(
     ship(caller: ShopCaller, id: string, body: ShipBody): Promise<OrderDetail> {
       return scoped(caller, async (tx) => {
         const order = await locked(tx, id);
+        await deps.booking.assertNoneComing(tx, id);
         await transitionOrder(tx, {
           order,
           to: "shipped",
@@ -216,12 +224,15 @@ export function createSellerOrdersService(
 
     /**
      * Unpaid: the reservation is released. Paid/processing: the sold units come back with a
-     * `return` movement; `refunded` posts the money going back.
+     * `return` movement; `refunded` posts the money going back. A booked courier is cancelled
+     * first; when that fails, the order stays.
      */
     async cancel(caller: ShopCaller, id: string, body: CancelBody): Promise<OrderDetail> {
       let expiry: PendingExpiry | null = null;
+      await deps.booking.cancelIfComing(caller, id);
       const result = await scoped(caller, async (tx) => {
         const order = await locked(tx, id);
+        await deps.booking.assertNoneComing(tx, id);
         if (order.status === "pending_payment" && order.paymentAccountId && order.paymentRef) {
           // Read under the lock; the gateway call waits until the cancel has committed.
           const g = await deps.payments.gatewayOf(tx, order).catch(() => null);

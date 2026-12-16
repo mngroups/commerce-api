@@ -1,0 +1,371 @@
+import { eq } from "drizzle-orm";
+import { type FakeFailure, startFakeBiteship } from "../../../../scripts/fake-biteship-lib.js";
+import { courierClient, courierEnv, PICKUP, TEST_KEY } from "../../../__tests__/couriers.js";
+import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import { setupApp } from "../../../__tests__/harness.js";
+import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
+import { ADDRESS, storeClient } from "../../../__tests__/store.js";
+import { orders, salesChannels, shipments, variants } from "../../../db/schema/index.js";
+import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "../messages.js";
+
+const fake = await startFakeBiteship();
+afterAll(() => fake.close());
+const MANAGE = ["shop.order:view", "shop.order:manage"];
+const JNE = { courier_code: "jne", service_code: "reg" };
+
+function setup(env: Record<string, string> = {}) {
+  const h = setupApp({ ...courierEnv(fake), ...env });
+  const store = storeClient(h);
+  const couriers = courierClient(h);
+  let variantId = "";
+  beforeEach(async () => {
+    fake.reset();
+    await seedShop(h().db, SHOP_A);
+    await seedShop(h().db, SHOP_B);
+    await seedSubscription(h().db, SHOP_A);
+    variantId = (await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 })).variant.id;
+  });
+  const call = async (
+    method: "GET" | "POST" | "DELETE",
+    id: string,
+    path = "",
+    payload?: object,
+    as: { perms?: string[]; orgId?: string } = {}
+  ) =>
+    h().app.inject({
+      method,
+      url: `/v1/orders/${id}${path}`,
+      headers: await h().as(as.perms ?? MANAGE, { orgId: as.orgId ?? SHOP_A }),
+      payload,
+    });
+  /** A paid order placed before the shop's couriers were connected (flat rate). */
+  const placed = async (pay = true) => {
+    const cart = await store.newCart();
+    await store.add(cart, variantId, 2);
+    const res = await store.checkout(cart, { expected_total: 100000, shops: [SHOP_A] });
+    const { id } = res.json().data.orders[0] as { id: string };
+    if (pay) await call("POST", id, "/confirm-payment");
+    return id;
+  };
+  const book = (id: string, body: object = JNE) => call("POST", id, "/courier", body);
+  const detail = async (id: string) => (await call("GET", id)).json().data;
+  const bookings = () =>
+    fake.requests.filter((r) => r.path === "/v1/orders" && r.method === "POST");
+  const rows = () => h().db.select().from(shipments);
+  /** As if the last try was made minutes ago. */
+  const age = () =>
+    h()
+      .db.update(shipments)
+      .set({ updatedAt: new Date(Date.now() - 180_000) });
+  const onHand = async () =>
+    (await h().db.select().from(variants).where(eq(variants.id, variantId)))[0]!.onHand;
+  return { h, couriers, call, placed, book, detail, bookings, rows, age, onHand };
+}
+
+describe("booking a courier", () => {
+  const s = setup();
+
+  it("books the courier and shows it on the order", async () => {
+    const id = await s.placed();
+    expect(await s.detail(id)).toMatchObject({ courier: null, can_book: false });
+    await s.couriers.connect();
+    expect(await s.detail(id)).toMatchObject({ courier: null, can_book: true });
+    const res = await s.book(id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({
+      status: "processing",
+      can_book: false,
+      shipment: { courier: "JNE", service: "REG", tracking_number: "WYB-1" },
+      courier: {
+        status: "pending",
+        courier_code: "jne",
+        service_code: "reg",
+        cost: 18500,
+        tracking_url: expect.stringContaining("https://track.biteship.test/"),
+        failure: null,
+        mode: "live",
+      },
+    });
+  });
+
+  it("sends the shipment id as reference, with both addresses and the goods", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    const [row] = await s.rows();
+    expect(s.bookings()[0]?.body).toMatchObject({
+      reference_id: row?.id,
+      origin_contact_name: PICKUP.name,
+      origin_postal_code: 90231,
+      destination_contact_name: ADDRESS.recipient,
+      destination_contact_phone: ADDRESS.phone,
+      destination_address: "Jl. Mawar 1, Tebet, Jakarta Selatan, DKI Jakarta",
+      destination_postal_code: 12810,
+      courier_company: "jne",
+      courier_type: "reg",
+      items: [{ name: "Kaos", value: 50000, quantity: 2, weight: 200 }],
+    });
+    expect(s.bookings()[0]?.body).not.toHaveProperty("destination_cash_on_delivery");
+  });
+
+  it("books once when pressed twice at the same time", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    const answers = await Promise.all([s.book(id), s.book(id)]);
+    expect(answers.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect(s.bookings()).toHaveLength(1);
+    expect(await s.rows()).toHaveLength(1);
+  });
+
+  it("asks Biteship outside any transaction", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    // PGlite has one connection: an open transaction would block this query for good.
+    fake.whileAnswering(() => s.h().db.select().from(orders));
+    expect((await s.book(id)).statusCode).toBe(200);
+  });
+
+  it("keeps an unknown result as booking and refuses another try", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    fake.failNext("timeout");
+    const first = await s.book(id);
+    expect(first.statusCode).toBe(200);
+    expect(first.json().data).toMatchObject({ status: "paid", courier: { status: "booking" } });
+    const second = await s.book(id);
+    expect(second.statusCode).toBe(409);
+    expect(second.json().message).toBe(MESSAGES_SHIPPING.checking);
+    expect(await s.rows()).toHaveLength(1);
+    expect((await s.call("DELETE", id, "/courier")).statusCode).toBe(409);
+    expect((await s.call("POST", id, "/cancel", { reason: "x" })).statusCode).toBe(409);
+  });
+
+  it("settles an unknown booking without a second courier", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    fake.failNext("timeout");
+    await s.book(id);
+    // The first request may still be on its way: asking again now could book two couriers.
+    expect((await s.call("POST", id, "/courier/check")).json().data.courier.status).toBe("booking");
+    expect(s.bookings()).toHaveLength(1);
+    await s.age();
+    const res = await s.call("POST", id, "/courier/check");
+    expect(res.json().data).toMatchObject({
+      status: "processing",
+      courier: { status: "pending" },
+      shipment: { tracking_number: "WYB-1" },
+    });
+    expect(fake.parcels.size).toBe(1);
+  });
+
+  it("books after all when the first try never reached Biteship", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    fake.failNext("server");
+    await s.book(id);
+    expect(fake.parcels.size).toBe(0);
+    await s.age();
+    await s.call("POST", id, "/courier/check");
+    expect(fake.parcels.size).toBe(1);
+    expect((await s.detail(id)).courier.status).toBe("pending");
+  });
+
+  it.each(["balance", "limit", "unavailable"] as const)(
+    "frees the order after %s",
+    async (reason: FakeFailure & keyof typeof BOOK_MESSAGES) => {
+      const id = await s.placed();
+      await s.couriers.connect();
+      fake.failNext(reason);
+      const res = await s.book(id);
+      expect(res.statusCode).toBe(422);
+      expect(res.json().message).toBe(BOOK_MESSAGES[reason]);
+      expect(await s.detail(id)).toMatchObject({
+        status: "paid",
+        can_book: true,
+        courier: { status: "failed", failure: reason },
+      });
+      expect((await s.book(id)).statusCode).toBe(200);
+    }
+  );
+
+  it("refuses to book an unpaid or shipped order", async () => {
+    const unpaid = await s.placed(false);
+    const shipped = await s.placed();
+    await s.call("POST", shipped, "/ship", { courier: "JNE", tracking_number: "X1" });
+    await s.couriers.connect();
+    for (const id of [unpaid, shipped]) {
+      const res = await s.book(id);
+      expect(res.statusCode).toBe(422);
+      expect(res.json().message).toBe(MESSAGES_SHIPPING.notBookable);
+      expect((await s.call("GET", id, "/courier/rates")).statusCode).toBe(422);
+      expect((await s.detail(id)).can_book).toBe(false);
+    }
+    expect((await s.detail(shipped)).courier).toBeNull();
+    expect(s.bookings()).toHaveLength(0);
+  });
+
+  it("refuses to book a marketplace order, which ships with the marketplace's courier", async () => {
+    const [shopee] = await s
+      .h()
+      .db.insert(salesChannels)
+      .values({ shopId: SHOP_A, type: "shopee", name: "Shopee" })
+      .returning();
+    const external = await s.placed();
+    await s.couriers.connect();
+    await s.h().db.update(orders).set({ channelId: shopee!.id }).where(eq(orders.id, external));
+    expect((await s.book(external)).statusCode).toBe(422);
+    expect(s.bookings()).toHaveLength(0);
+  });
+
+  it("refuses to book without an account or with a sandbox one", async () => {
+    const id = await s.placed();
+    expect((await s.book(id)).statusCode).toBe(409);
+    await s.couriers.connect({ api_key: TEST_KEY });
+    const res = await s.book(id);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe(MESSAGES_SHIPPING.notConnected);
+    expect((await s.detail(id)).can_book).toBe(false);
+  });
+
+  it("shows prices for the order's own route and goods", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    const res = await s.call("GET", id, "/courier/rates");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual([
+      expect.objectContaining({ courier_code: "sicepat", cost: 15000 }),
+      {
+        courier_code: "jne",
+        courier: "JNE",
+        service_code: "reg",
+        service: "Reguler",
+        cost: 18500,
+        etd_days: "1-2",
+        cod: true,
+      },
+    ]);
+    expect(fake.requests.at(-1)?.body).toMatchObject({
+      destination_postal_code: 12810,
+      items: [{ quantity: 2 }],
+    });
+  });
+
+  it("cancels the courier, then allows a new one", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    const res = await s.call("DELETE", id, "/courier");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({
+      status: "processing",
+      can_book: true,
+      courier: { status: "failed", failure: "cancelled" },
+      shipment: { tracking_number: null },
+    });
+    expect([...fake.parcels.values()][0]?.status).toBe("cancelled");
+    expect((await s.call("DELETE", id, "/courier")).statusCode).toBe(409);
+    const again = await s.book(id, { courier_code: "sicepat", service_code: "reg" });
+    expect(again.json().data.shipment).toMatchObject({
+      courier: "SiCepat",
+      tracking_number: "WYB-2",
+    });
+  });
+
+  it("notices a courier that was cancelled although Biteship's answer got lost", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    fake.setStatus([...fake.parcels.keys()][0]!, "cancelled");
+    const res = await s.call("DELETE", id, "/courier");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.courier.status).toBe("failed");
+  });
+
+  it("cancels the courier together with the order", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    const res = await s.call("POST", id, "/cancel", { reason: "Stok rusak", refunded: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ status: "cancelled", courier: { status: "failed" } });
+    expect([...fake.parcels.values()][0]?.status).toBe("cancelled");
+    expect(await s.onHand()).toBe(5);
+  });
+
+  it("does not cancel an order when the courier cannot be cancelled", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    fake.failNext("timeout", "timeout");
+    expect((await s.call("POST", id, "/cancel", { reason: "x" })).statusCode).toBe(502);
+    expect(await s.detail(id)).toMatchObject({
+      status: "processing",
+      courier: { status: "pending" },
+    });
+
+    fake.setStatus([...fake.parcels.keys()][0]!, "picked");
+    const res = await s.call("POST", id, "/cancel", { reason: "x" });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe(MESSAGES_SHIPPING.tooLate);
+    // It told us the parcel is moving, so the order says so too.
+    expect((await s.detail(id)).status).toBe("shipped");
+    expect(await s.onHand()).toBe(3);
+  });
+
+  it("refuses a manual tracking number while a courier is booked", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    const res = await s.call("POST", id, "/ship", { tracking_number: "X1" });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe(MESSAGES_SHIPPING.courierBooked);
+    await s.call("DELETE", id, "/courier");
+    expect((await s.call("POST", id, "/ship", { tracking_number: "X1" })).statusCode).toBe(200);
+  });
+
+  it("keeps using the account that booked the parcel after a new key", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    await s.couriers.connect({ api_key: "biteship_live.new" });
+    await s.call("POST", id, "/courier/check");
+    expect(fake.requests.at(-1)?.key).toBe("biteship_live.abc");
+  });
+
+  it("says so when there is no courier to check", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    const res = await s.call("POST", id, "/courier/check");
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe(MESSAGES_SHIPPING.noCourier);
+  });
+
+  it("needs the manage permission and the shop's own order", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.couriers.connect({}, SHOP_B);
+    const routes = [
+      ["GET", "/courier/rates", undefined],
+      ["POST", "/courier", JNE],
+      ["DELETE", "/courier", undefined],
+      ["POST", "/courier/check", undefined],
+    ] as const;
+    for (const [method, path, body] of routes) {
+      expect(
+        (await s.call(method, id, path, body, { perms: ["shop.order:view"] })).statusCode
+      ).toBe(403);
+      expect((await s.call(method, id, path, body, { orgId: SHOP_B })).statusCode).toBe(404);
+    }
+    expect(s.bookings()).toHaveLength(0);
+  });
+});
+
+describe("booking with a test key on a development server", () => {
+  const s = setup({ SHIPPING_SANDBOX_CHECKOUT: "true" });
+
+  it("books, and says it is a trial", async () => {
+    const id = await s.placed();
+    await s.couriers.connect({ api_key: TEST_KEY });
+    expect((await s.book(id)).json().data.courier.mode).toBe("sandbox");
+  });
+});

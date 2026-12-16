@@ -1,6 +1,7 @@
 import { CHANNEL_TYPES, LEDGER_TYPES, ORDER_STATUSES } from "@mono/commerce";
 import { z } from "zod";
 import { STATUS_SOURCES } from "../../db/schema/index.js";
+import { orderCourierSchema } from "../shipping/schema.js";
 
 export const orderListQuerySchema = z.object({
   status: z.enum(ORDER_STATUSES).optional(),
@@ -46,6 +47,9 @@ export const orderDetailSchema = orderListItemSchema.extend({
     service: z.string(),
     tracking_number: z.string().nullable(),
   }),
+  courier: orderCourierSchema.nullable(),
+  /** A courier can be booked for this order right now. */
+  can_book: z.boolean(),
   lines: z.array(
     z.object({
       variant_id: z.string(),

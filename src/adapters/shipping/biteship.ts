@@ -24,6 +24,7 @@ import type {
 export const MESSAGES_BITESHIP = {
   badKey: "Kunci API Biteship tidak valid",
   unreachable: "Gagal menghubungi Biteship, coba lagi",
+  unknownOrder: "Pesanan kurir tidak ditemukan di Biteship",
   tooLate: "Paket sudah diambil kurir, jadi tidak bisa dibatalkan",
 } as const;
 
@@ -32,6 +33,7 @@ const TIMEOUT_MS = 15_000;
 const NO_COURIER = new Set([40001001, 40001010]);
 const DUPLICATE = 40002060;
 const ALREADY_MOVING = 40002053;
+const NO_ORDER = 40002057;
 
 const BOOK_FAILURES = new Map<number, BookFailure>([
   [40200000, "balance"],
@@ -215,6 +217,7 @@ export function createBiteship(
 
     async get(key, id) {
       const answer = await call(key, "GET", orderPath(id));
+      if (answer?.code === NO_ORDER) throw new AppError(404, MESSAGES_BITESHIP.unknownOrder);
       const order = succeeded(answer) ? toOrder(answer.json) : null;
       if (!order) throw unreachable();
       return order;

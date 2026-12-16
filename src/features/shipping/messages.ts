@@ -1,3 +1,4 @@
+import { MESSAGES_BITESHIP } from "../../adapters/shipping/biteship.js";
 import type { BookFailure } from "../../ports/courier.js";
 
 export const MESSAGES_SHIPPING = {
@@ -6,6 +7,12 @@ export const MESSAGES_SHIPPING = {
   liveOnly: "Coba ongkir hanya untuk kunci uji coba Biteship",
   cannotQuote: "Ongkir belum bisa dihitung, coba lagi sebentar",
   checking: "Sedang dicek ke Biteship. Tunggu sebentar.",
+  notBookable: "Kurir hanya bisa dipesan untuk pesanan toko sendiri yang sudah dibayar",
+  noPostalCode: "Kode pos pembeli belum lengkap, jadi kurir tidak bisa dipesan",
+  courierBooked: "Kurir sudah dipesan. Batalkan kurir dulu.",
+  noCourier: "Belum ada kurir untuk pesanan ini",
+  tooLate: MESSAGES_BITESHIP.tooLate,
+  badWebhook: "Webhook tidak dikenali",
 } as const;
 
 /** Why a courier was not booked, and what the seller can do about it. */
