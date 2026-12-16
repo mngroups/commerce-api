@@ -195,7 +195,11 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
 
     updateProduct(caller: ShopCaller, id: string, patch: ProductPatch): Promise<ProductDetail> {
       return inShop(caller, async (tx) => {
-        await mustProduct(tx, id);
+        const { status } = await mustProduct(tx, id);
+        // Archived products do not count, so taking one out of the archive adds one.
+        if (status === "archived" && patch.status) {
+          await assertCanAddProducts(tx, caller.shopId, 1, limits);
+        }
         await mustCategory(tx, patch.category_id);
         await mustPlatformCategory(tx, patch.platform_category_id);
         await repo.updateProduct(tx, id, {
