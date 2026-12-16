@@ -280,6 +280,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       notifier: opts.notifier ?? notifierFromEnv(env),
       fetch: opts.fetch,
       log: app.log,
+      couriers: booking,
       storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
     }),
   });

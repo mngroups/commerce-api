@@ -22,6 +22,10 @@
     {
       "path": "/internal/cron/billing",
       "schedule": "10 17 * * *"
+    },
+    {
+      "path": "/internal/cron/shipments",
+      "schedule": "15 17 * * *"
     }
   ]
 }

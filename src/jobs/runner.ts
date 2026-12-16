@@ -3,6 +3,7 @@ import type { Env } from "../env.js";
 import { buildDrafts } from "../features/billing/build.js";
 import { applyOverdue } from "../features/billing/overdue.js";
 import { purgeDisconnectedShippingKeys } from "../features/shipping/accounts.js";
+import type { BookingService } from "../features/shipping/booking.js";
 import { deleteExpiredQuotes } from "../features/shipping/quotes.js";
 import {
   createChannelSender,
@@ -12,6 +13,7 @@ import {
 } from "../ports/notifications.js";
 import { createHandlers } from "./handlers.js";
 import { drainOutbox } from "./outbox.js";
+import { recoverShipments } from "./shipments.js";
 import { purgeDisconnectedKeys, sweepExpired } from "./sweep.js";
 
 export function notifierFromEnv(
@@ -28,10 +30,12 @@ export type Jobs = {
   outbox(): Promise<number>;
   /** Monthly drafts and the overdue rules; idempotent, so any cadence is safe. */
   billing(): Promise<number>;
+  /** Asks about couriers whose webhook never came. */
+  shipments(): Promise<number>;
 };
 
-/** The worker runs billing at most once per interval (the first tick always runs it). */
-export function shouldRunBilling(last: number | null, now: number, intervalMs: number): boolean {
+/** The worker runs its slow jobs at most once per interval (the first tick always runs them). */
+export function shouldRun(last: number | null, now: number, intervalMs: number): boolean {
   return last === null || now - last >= intervalMs;
 }
 
@@ -42,6 +46,7 @@ export function createJobs(deps: {
   fetch?: typeof fetch;
   log?: { warn(obj: object, msg: string): void; error(obj: object, msg: string): void };
   storefront?: { url?: string; secret?: string };
+  couriers: Pick<BookingService, "sync">;
 }): Jobs {
   const handlers = createHandlers({
     db: deps.db,
@@ -70,5 +75,6 @@ export function createJobs(deps: {
       const overdue = await applyOverdue(deps.db, now);
       return drafts.created + drafts.updated + overdue.pastDue + overdue.suspended;
     },
+    shipments: () => recoverShipments(deps.db, deps.couriers.sync, new Date(), deps.log),
   };
 }
