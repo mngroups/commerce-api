@@ -1,6 +1,8 @@
+import { and, desc, eq, notInArray } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type OrderRow,
+  orders,
   type ShipmentProviderKind,
   type ShipmentRow,
   shipmentOrders,
@@ -38,5 +40,90 @@ export const shipmentsRepository = {
       .insert(shipmentOrders)
       .values({ shipmentId: shipment.id, orderId: p.order.id, shopId: p.order.shopId });
     return shipment;
+  },
+
+  /** The parcel an order rides in now: anything but `failed` or `returned`. */
+  async liveForOrder(tx: Db, orderId: string): Promise<ShipmentRow | null> {
+    const [row] = await tx
+      .select({ shipment: shipments })
+      .from(shipments)
+      .innerJoin(shipmentOrders, eq(shipmentOrders.shipmentId, shipments.id))
+      .where(
+        and(
+          eq(shipmentOrders.orderId, orderId),
+          notInArray(shipments.status, ["failed", "returned"])
+        )
+      )
+      .orderBy(desc(shipments.createdAt))
+      .limit(1);
+    return row?.shipment ?? null;
+  },
+
+  async latestForOrder(tx: Db, orderId: string): Promise<ShipmentRow | null> {
+    const [row] = await tx
+      .select({ shipment: shipments })
+      .from(shipments)
+      .innerJoin(shipmentOrders, eq(shipmentOrders.shipmentId, shipments.id))
+      .where(eq(shipmentOrders.orderId, orderId))
+      .orderBy(desc(shipments.createdAt))
+      .limit(1);
+    return row?.shipment ?? null;
+  },
+
+  /**
+   * A courier about to be asked for; its id is the reference the aggregator gets. `provider` and
+   * `service` hold the aggregator's codes, so the same booking can be repeated later.
+   */
+  async insertBooking(
+    tx: Db,
+    p: {
+      order: OrderRow;
+      accountId: string;
+      courierCode: string;
+      serviceCode: string;
+      cost: number;
+      codAmount: number;
+    }
+  ): Promise<ShipmentRow> {
+    const [row] = await tx
+      .insert(shipments)
+      .values({
+        operatorShopId: p.order.shopId,
+        providerKind: "aggregator",
+        provider: p.courierCode,
+        service: p.serviceCode,
+        status: "booking",
+        cost: p.cost,
+        codAmount: p.codAmount,
+        shippingAccountId: p.accountId,
+      })
+      .returning();
+    const shipment = row as ShipmentRow;
+    await tx
+      .insert(shipmentOrders)
+      .values({ shipmentId: shipment.id, orderId: p.order.id, shopId: p.order.shopId });
+    return shipment;
+  },
+
+  /** Locks the order, then the shipment: the order every path takes them in. */
+  async lockById(tx: Db, id: string): Promise<{ shipment: ShipmentRow; order: OrderRow } | null> {
+    const [link] = await tx
+      .select({ orderId: shipmentOrders.orderId })
+      .from(shipmentOrders)
+      .where(eq(shipmentOrders.shipmentId, id))
+      .limit(1);
+    if (!link) return null;
+    const [order] = await tx.select().from(orders).where(eq(orders.id, link.orderId)).for("update");
+    const [shipment] = await tx.select().from(shipments).where(eq(shipments.id, id)).for("update");
+    return order && shipment ? { shipment, order } : null;
+  },
+
+  async update(
+    tx: Db,
+    id: string,
+    patch: Partial<typeof shipments.$inferInsert>
+  ): Promise<ShipmentRow> {
+    const [row] = await tx.update(shipments).set(patch).where(eq(shipments.id, id)).returning();
+    return row as ShipmentRow;
   },
 };

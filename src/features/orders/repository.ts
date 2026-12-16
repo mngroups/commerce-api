@@ -99,6 +99,21 @@ export const ordersRepository = {
     return tx.update(orders).set(v).where(eq(orders.id, id)).returning();
   },
 
+  /** Which courier carries the order, and where to follow it. */
+  async setCourier(
+    tx: Db,
+    id: string,
+    v: Partial<
+      Pick<
+        OrderRow,
+        "courier" | "service" | "courierCode" | "serviceCode" | "trackingNumber" | "trackingUrl"
+      >
+    >
+  ): Promise<OrderRow> {
+    const [row] = await tx.update(orders).set(v).where(eq(orders.id, id)).returning();
+    return row as OrderRow;
+  },
+
   async byExternal(tx: Db, channelId: string, externalOrderId: string): Promise<OrderRow | null> {
     const [row] = await tx
       .select()
