@@ -2,6 +2,7 @@ import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import { withShop } from "../../db/with-shop.js";
+import { assertCanExportCustomers } from "../plans/service.js";
 import { type CustomerRow, customersRepository as repo } from "./repository.js";
 import type { Customer, CustomerDetail, CustomerListQuery } from "./schema.js";
 
@@ -40,7 +41,7 @@ export function csvCell(value: string | number | null): string {
 
 const csvRow = (cells: (string | number | null)[]) => `${cells.map(csvCell).join(",")}\r\n`;
 
-export function createCustomersService(db: Db) {
+export function createCustomersService(db: Db, opts: { singleShopId?: string }) {
   const scoped = <T>(caller: ShopCaller, fn: (tx: Db) => Promise<T>) =>
     withShop(db, caller.shopId, fn);
 
@@ -84,6 +85,13 @@ export function createCustomersService(db: Db) {
         await repo.setNote(tx, buyerId, note);
         return detail(tx, buyerId);
       });
+    },
+
+    /** The plan check for `exportCsv`, apart so a refusal comes before the stream starts. */
+    assertCanExport(caller: ShopCaller): Promise<void> {
+      return scoped(caller, (tx) =>
+        assertCanExportCustomers(tx, caller.shopId, { singleShop: Boolean(opts.singleShopId) })
+      );
     },
 
     /** The CSV, a page of 500 customers at a time (one short transaction per page). */

@@ -10,6 +10,8 @@ export const PERMISSIONS = {
   customerExport: "shop.customer:export",
   voucherManage: "shop.voucher:manage",
   settingsManage: "shop.settings:manage",
+  /** Seller owners: who uses the shop, and with which roles. */
+  staffManage: "shop.staff:manage",
   /** Seller owners: MN's invoices to this shop. */
   billingView: "shop.billing:view",
   /** MN operators only: create and list shops (SaaS). */

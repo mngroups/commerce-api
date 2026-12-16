@@ -148,7 +148,8 @@ export async function seedDemo(db: Db): Promise<{ created: string[] }> {
     .where(and(eq(vouchers.shopId, DEMO_SHOP_ID), eq(vouchers.code, "HEMAT10")));
   if (!voucher) {
     const now = Date.now();
-    await createVouchersService(db).create(caller, {
+    // Seeding is not the seller acting: no plan limits it.
+    await createVouchersService(db, { singleShopId: DEMO_SHOP_ID }).create(caller, {
       code: "HEMAT10",
       kind: "percent",
       value: 10,

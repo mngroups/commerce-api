@@ -94,6 +94,8 @@ describe("importTheme", () => {
       brand_color: EXAMPLE.brand_color,
       palette: EXAMPLE.tokens.light,
       locked: false,
+      outside_plan: false,
+      unlocked_by: null,
       custom: true,
     });
     expect((await service().get(caller(SHOP_B))).themes.map((t) => t.id)).not.toContain(ID);

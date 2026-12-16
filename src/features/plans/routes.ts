@@ -6,8 +6,10 @@ import { PERMISSIONS } from "../../permissions.js";
 import {
   changeSubscriptionBodySchema,
   planListSchema,
+  shopBrandSchema,
   shopIdParamsSchema,
   shopPlanSchema,
+  staffUsageSchema,
   startSubscriptionBodySchema,
   subscriptionViewSchema,
 } from "./schema.js";
@@ -86,6 +88,26 @@ export const planRoutes: FastifyPluginAsyncZod<{
     },
     async (request, reply) => {
       reply.ok(await service.shopPlan(shopCallerOf(request.user)));
+    }
+  );
+
+  // Every signed-in member sees the panel, so no permission is needed.
+  app.get(
+    "/v1/shop/brand",
+    { schema: { response: { 200: envelopeSchema(shopBrandSchema) } } },
+    async (request, reply) => {
+      reply.ok(await service.brand(shopCallerOf(request.user)));
+    }
+  );
+
+  app.get(
+    "/v1/shop/plan/staff",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.settingsManage, PERMISSIONS.orderView),
+      schema: { response: { 200: envelopeSchema(staffUsageSchema) } },
+    },
+    async (request, reply) => {
+      reply.ok(await service.staffUsage(shopCallerOf(request.user)));
     }
   );
 };

@@ -1,6 +1,9 @@
+import { eq } from "drizzle-orm";
 import { seedProducts, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
+import { outbox } from "../../../db/schema/index.js";
+import { type AuthService, AuthServiceError } from "../../../integrations/auth-service.js";
 
 const h = setupApp();
 const VIEW = ["shop.order:view"];
@@ -29,11 +32,15 @@ describe("GET /v1/shop/plan", () => {
     expect(typeof res.json().data.current_period_end).toBe("string");
   });
 
-  it("names the plans that unlock more products and a custom domain", async () => {
+  it("names the plan that unlocks each limited feature", async () => {
     await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
     expect((await getPlan()).json().data.unlocks).toEqual({
       more_products: "Omza Tumbuh",
       custom_domain: "Omza Tumbuh",
+      more_staff: "Omza Tumbuh",
+      vouchers: "Omza Tumbuh",
+      customer_export: "Omza Tumbuh",
+      custom_logo: "Omza Multi-channel",
     });
   });
 
@@ -42,19 +49,24 @@ describe("GET /v1/shop/plan", () => {
     expect((await getPlan()).json().data.unlocks).toEqual({
       more_products: null,
       custom_domain: null,
+      more_staff: null,
+      vouchers: null,
+      customer_export: null,
+      custom_logo: null,
     });
   });
 
-  it("answers nulls without a subscription", async () => {
+  it("shows the cheapest plan's limits without a subscription", async () => {
     const res = await getPlan();
     expect(res.json().data).toMatchObject({
       plan: null,
       status: null,
       current_period_end: null,
       mall_fee_bps: null,
-      limits: null,
+      limits: { max_products: 100, vouchers: false },
+      limits_plan_name: "Omza Mulai",
       usage: { products: 0 },
-      unlocks: { more_products: null, custom_domain: null },
+      unlocks: { more_products: "Omza Tumbuh", vouchers: "Omza Tumbuh" },
     });
   });
 
@@ -65,5 +77,107 @@ describe("GET /v1/shop/plan", () => {
       headers: await h().as([]),
     });
     expect(res.statusCode).toBe(403);
+  });
+});
+
+describe("GET /v1/shop/brand", () => {
+  const single = setupApp({ SINGLE_SHOP_ID: SHOP_A });
+  const brand = async (app = h, headers?: Record<string, string>) =>
+    app().app.inject({
+      method: "GET",
+      url: "/v1/shop/brand",
+      headers: headers ?? (await app().as([])),
+    });
+
+  it.each([
+    ["mulai", false],
+    ["tumbuh", false],
+    ["multichannel", true],
+  ] as const)("on %s: own logo %s, whatever the caller's permissions", async (plan, own) => {
+    await seedSubscription(h().db, SHOP_A, { plan });
+    const res = await brand();
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ custom_logo: own });
+  });
+
+  it("goes back to Omza's logo once the top plan is cancelled", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "multichannel", status: "cancelled" });
+    expect((await brand()).json().data).toEqual({ custom_logo: false });
+  });
+
+  it("never limits a single-shop deployment, and needs a signed-in user", async () => {
+    await seedShop(single().db, SHOP_A);
+    expect((await brand(single)).json().data).toEqual({ custom_logo: true });
+    expect((await brand(h, {})).statusCode).toBe(401);
+  });
+});
+
+describe("with staff limits on", () => {
+  const on = setupApp({ AUTH_STAFF_LIMITS: "on" });
+  const single = setupApp({ AUTH_STAFF_LIMITS: "on", SINGLE_SHOP_ID: SHOP_A });
+
+  const start = async (app: typeof on) => {
+    await seedShop(app().db, SHOP_A);
+    const res = await app().app.inject({
+      method: "POST",
+      url: `/v1/platform/shops/${SHOP_A}/subscription`,
+      headers: await app().as(["platform.shop:manage"]),
+      payload: { plan_code: "tumbuh", status: "active", mall_fee_bps_override: null },
+    });
+    expect(res.statusCode).toBe(201);
+    return app().db.select().from(outbox).where(eq(outbox.topic, "staff_limit.changed"));
+  };
+
+  it("queues the limit for monexa-auth when an operator changes the plan", async () => {
+    expect(await start(on)).toMatchObject([{ shopId: SHOP_A }]);
+  });
+
+  it("does nothing on a single-shop deployment", async () => {
+    expect(await start(single)).toEqual([]);
+  });
+});
+
+describe("GET /v1/shop/plan/staff", () => {
+  const getMemberLimit = vi.fn<AuthService["getMemberLimit"]>();
+  const injected = { authService: { getMemberLimit } as unknown as AuthService };
+  const on = setupApp({ AUTH_STAFF_LIMITS: "on" }, injected);
+  const off = setupApp({}, injected);
+  const single = setupApp({ AUTH_STAFF_LIMITS: "on", SINGLE_SHOP_ID: SHOP_A }, injected);
+  beforeEach(() => void getMemberLimit.mockReset());
+
+  const staff = async (app: typeof on, permissions = VIEW) =>
+    app().app.inject({ url: "/v1/shop/plan/staff", headers: await app().as(permissions) });
+  const tumbuh = async (app: typeof on) => {
+    await seedShop(app().db, SHOP_A);
+    await seedSubscription(app().db, SHOP_A, { plan: "tumbuh" });
+  };
+
+  it("shows how many of the plan's staff are in use", async () => {
+    await tumbuh(on);
+    getMemberLimit.mockResolvedValue({ max_members: 1, used: 3 });
+    const res = await staff(on);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ max: 5, used: 3 });
+    expect(getMemberLimit).toHaveBeenCalledWith(SHOP_A);
+  });
+
+  it("still shows the maximum when monexa-auth does not answer", async () => {
+    await tumbuh(on);
+    getMemberLimit.mockRejectedValue(new AuthServiceError("auth service timed out"));
+    const res = await staff(on);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ max: 5, used: null });
+  });
+
+  it("does not ask monexa-auth when limits are off or for a single shop", async () => {
+    await tumbuh(off);
+    expect((await staff(off)).json().data).toEqual({ max: 5, used: null });
+    await tumbuh(single);
+    expect((await staff(single)).json().data).toEqual({ max: null, used: null });
+    expect(getMemberLimit).not.toHaveBeenCalled();
+  });
+
+  it("needs a shop permission", async () => {
+    expect((await staff(on, [])).statusCode).toBe(403);
   });
 });

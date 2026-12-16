@@ -1,7 +1,21 @@
-import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  ne,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   CURRENT_SUBSCRIPTION_STATUSES,
+  outbox,
   type PlanCode,
   type PlanRow,
   plans,
@@ -10,6 +24,7 @@ import {
   shopSubscriptions,
   shops,
 } from "../../db/schema/index.js";
+import type { OutboxTopic } from "../../jobs/outbox.js";
 import type { ShopTimezone } from "../../lib/local-time.js";
 
 /** Queries only. `plans` is a platform table; `shop_subscriptions` is RLS-scoped. */
@@ -74,6 +89,34 @@ export const plansRepository = {
   async shopTimezone(tx: Db, shopId: string): Promise<ShopTimezone | null> {
     const [row] = await tx.select({ tz: shops.timezone }).from(shops).where(eq(shops.id, shopId));
     return row?.tz ?? null;
+  },
+
+  /**
+   * One `staff_limit.changed` event for every shop that has none waiting and none newer than
+   * `since`.
+   */
+  async queueStaleStaffLimits(tx: Db, since: Date): Promise<number> {
+    const topic = "staff_limit.changed" satisfies OutboxTopic;
+    const stale = await tx
+      .select({ shopId: shops.id })
+      .from(shops)
+      .where(
+        notExists(
+          tx
+            .select({ one: sql`1` })
+            .from(outbox)
+            .where(
+              and(
+                eq(outbox.shopId, shops.id),
+                eq(outbox.topic, topic),
+                or(isNull(outbox.doneAt), gt(outbox.createdAt, since))
+              )
+            )
+        )
+      );
+    if (stale.length === 0) return 0;
+    await tx.insert(outbox).values(stale.map((s) => ({ ...s, topic, payload: {} })));
+    return stale.length;
   },
 
   /** Products toward `max_products`: archived ones do not count, so archiving frees room. */

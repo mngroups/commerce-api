@@ -17,10 +17,10 @@ import { withShop, withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { signPreviewToken, verifyPreviewToken } from "../../lib/preview-token.js";
 import { activeAccount } from "../payments/accounts.js";
-import { entitlementOf, upgradeName } from "../plans/service.js";
+import { limitsFor } from "../plans/service.js";
 import { storefrontRepository as repo } from "./repository.js";
 import type { PreviewToken, StorefrontSellerView } from "./schema.js";
-import { allowedPresets, themeFor, themesOf, usable } from "./themes.js";
+import { allowedPresets, type ThemesInUse, themeFor, themesOf, usable } from "./themes.js";
 
 export const MESSAGES_STOREFRONT = {
   presetLocked: (plan?: string) =>
@@ -48,6 +48,13 @@ export function readable(raw: unknown): StorefrontConfig | null {
   return parsed.success ? parsed.data : null;
 }
 
+type StoredConfig = Awaited<ReturnType<typeof repo.find>>;
+
+const themesInUse = (row: StoredConfig): ThemesInUse => ({
+  published: readable(row?.published)?.theme.preset ?? null,
+  draft: readable(row?.draft)?.theme.preset ?? null,
+});
+
 export type StorefrontOptions = {
   singleShopId?: string;
   previewSecret?: string;
@@ -72,20 +79,27 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
   }
 
   async function limitsOf(tx: Db, shopId: string): Promise<PlanLimits | null> {
-    return singleShop ? null : ((await entitlementOf(tx, shopId))?.limits ?? null);
+    return (await limitsFor(tx, shopId, { singleShop }))?.limits ?? null;
   }
 
-  /** Plan and ownership checks, run on save and again on publish. */
-  async function assertAllowed(tx: Db, shopId: string, config: StorefrontConfig) {
+  /**
+   * Plan and ownership checks, run on save and again on publish. A theme outside the plan may
+   * still be saved while it is in use, but only the one already live may be published.
+   */
+  async function assertAllowed(
+    tx: Db,
+    shopId: string,
+    config: StorefrontConfig,
+    p: { row: StoredConfig; publishing: boolean }
+  ) {
     const { preset } = config.theme;
-    const theme = (await themesOf(tx, shopId, await limitsOf(tx, shopId))).find(
+    const inUse = themesInUse(p.row);
+    const theme = (await themesOf(tx, shopId, await limitsOf(tx, shopId), inUse)).find(
       (t) => t.id === preset
     );
     if (!theme) throw new AppError(403, MESSAGES_STOREFRONT.themeUnavailable);
-    if (theme.locked) {
-      const needed = (STOREFRONT_PRESETS as readonly string[]).indexOf(preset) + 1;
-      const next = await upgradeName(tx, (l) => l.themes === null || l.themes >= needed);
-      throw new AppError(403, MESSAGES_STOREFRONT.presetLocked(next));
+    if (theme.locked || (p.publishing && theme.outside_plan && preset !== inUse.published)) {
+      throw new AppError(403, MESSAGES_STOREFRONT.presetLocked(theme.unlocked_by ?? undefined));
     }
     const productIds = sectionProductIds(config);
     const categoryIds = sectionCategoryIds(config);
@@ -107,7 +121,7 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
       published_at: row?.publishedAt?.toISOString() ?? null,
       allowed_presets: [...allowedPresets(limits)],
       all_presets: [...STOREFRONT_PRESETS],
-      themes: await themesOf(tx, shopId, limits),
+      themes: await themesOf(tx, shopId, limits, themesInUse(row)),
       custom_domain_allowed: limits ? limits.custom_domain : true,
       is_demo: shop.isDemo,
     };
@@ -176,7 +190,8 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
       actor: string
     ): Promise<StorefrontSellerView> {
       return withShop(db, caller.shopId, async (tx) => {
-        await assertAllowed(tx, caller.shopId, config);
+        const row = await repo.find(tx, caller.shopId);
+        await assertAllowed(tx, caller.shopId, config, { row, publishing: false });
         await repo.upsertDraft(tx, caller.shopId, config, actor);
         return view(tx, caller.shopId);
       });
@@ -186,7 +201,7 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
       return withShop(db, caller.shopId, async (tx) => {
         const row = await repo.find(tx, caller.shopId);
         if (!row) throw new AppError(409, MESSAGES_STOREFRONT.nothingToPublish);
-        await assertAllowed(tx, caller.shopId, row.draft);
+        await assertAllowed(tx, caller.shopId, row.draft, { row, publishing: true });
         await repo.publish(tx, caller.shopId, actor, new Date());
         await enqueue(tx, {
           shopId: caller.shopId,
