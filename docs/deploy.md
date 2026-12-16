@@ -42,6 +42,12 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 - SaaS mall: set `MALL_CLIENT_SECRETS` to one secret of at least 32 characters (`openssl rand -base64 36`) and give the same value to the mall frontend's server, never to a browser. Its orders are mall orders and pay the shop's mall fee. To rotate, set `old,new`, deploy the mall with `new`, then drop `old`.
 - SaaS billing (Omza): set `PLATFORM_XENDIT_SECRET_KEY` and `PLATFORM_XENDIT_CALLBACK_TOKEN` from MN's own Xendit account, and in that account's Callbacks → "Invoices paid" enter `<PUBLIC_API_URL>/v1/platform/billing/webhook/xendit`. The worker runs the billing job (monthly drafts by each shop's local calendar, then the overdue rules: 7 days past due → `past_due` and off the mall, 30 days → shop `suspended`) at most once per `BILLING_INTERVAL_MS`. It is idempotent, so restarts are safe. Operators review drafts and issue them; `GET /v1/platform/billing/attention` lists ended trials and overdue invoices.
 - monexa-auth must grant `shop.billing:view` to seller owners and `platform.billing:manage` to MN operators; without them the billing routes answer 403.
+- SaaS staff limits: monexa-auth enforces how many people may use a shop (the plan's `max_staff`, owner included); this API tells it the number. Switch it on in this order:
+  1. Deploy monexa-auth with the member-limit routes (its migrations 0007 and 0008).
+  2. There, allow this API's client the service scope `members:limit`.
+  3. Set `AUTH_STAFF_LIMITS=on` for the API **and** the worker. The next billing run queues every existing shop; after that, each plan change sends its own, and every shop is sent again about once a day.
+
+  A shop already over its limit keeps its people and cannot add or restore more. Setting it back to `off` stops the updates but leaves the last limits in monexa-auth; clear them there with `PUT …/member-limit` `{ "max_members": null }`.
 
 ## 3. Vercel (jual putus only)
 
@@ -76,6 +82,8 @@ All template variables (auth, S3, rate limits) are documented in the README. The
 | `MEDIA_BASE_URL`                 | recommended        | Public base for product images: a CDN or public bucket URL, or `<this API>/media` for a private bucket (each image then redirects to a 1-hour signed read)                  |
 | `PAYMENT_CREDENTIALS_KEY`        | for online payment | Base64, 32 bytes. Seals shops' Xendit keys. Keep it in the secret store; changing it means every shop reconnects Xendit                                                     |
 | `PUBLIC_API_URL`                 | for online payment | Public origin of this API (`https://api.example.id`), for the webhook URL sellers paste into Xendit                                                                         |
+| `AUTH_STAFF_LIMITS`              | no (`off`)         | `on`: send each shop's staff limit to monexa-auth (section 2). Ignored with `SINGLE_SHOP_ID`                                                                                |
+| `AUTH_ADMIN_BASE_URL`            | no                 | Origin of monexa-auth's service API; unset → the issuer's origin                                                                                                            |
 | `TRUST_PROXY`                    | behind a proxy     | `true` only behind a proxy you control that overwrites `X-Forwarded-For`; otherwise a client can choose its own rate-limit bucket. Checkout is limited per cart, not per IP |
 
 ## 5. After the first deploy

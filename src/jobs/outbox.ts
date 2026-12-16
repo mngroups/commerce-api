@@ -8,7 +8,8 @@ export type OutboxTopic =
   | "order.status_changed"
   | "notification.send"
   | "storefront.changed"
-  | "category.changed";
+  | "category.changed"
+  | "staff_limit.changed";
 
 export type OutboxPayload = Record<string, unknown>;
 

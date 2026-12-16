@@ -132,6 +132,7 @@ describe("vouchers on a plan without them", () => {
       override: null,
       actor: "test",
       now: new Date(),
+      syncStaff: false,
     });
   const patch = async (id: string, payload: object) =>
     h().app.inject({

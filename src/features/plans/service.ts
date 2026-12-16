@@ -3,6 +3,7 @@ import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import type { PlanCode, PlanLimits, PlanRow, ShopSubscriptionRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
+import { enqueue } from "../../jobs/outbox.js";
 import { addLocalMonths } from "../../lib/local-time.js";
 import { plansRepository as repo } from "./repository.js";
 import type {
@@ -149,6 +150,10 @@ async function periodFrom(tx: Db, shopId: string, now: Date) {
   return { currentPeriodStart: now, currentPeriodEnd: addLocalMonths(now, 1, tz) };
 }
 
+/** monexa-auth enforces the staff limit; this queues telling it, with the change itself. */
+const queueStaffLimit = (tx: Db, shopId: string) =>
+  enqueue(tx, { shopId, topic: "staff_limit.changed", payload: {} });
+
 /** Cancels the current subscription (if any) and starts a new one-period subscription. */
 export async function startSubscription(
   tx: Db,
@@ -159,12 +164,15 @@ export async function startSubscription(
     override: number | null;
     actor: string;
     now: Date;
+    /** Whether monexa-auth enforces staff limits for this deployment. */
+    syncStaff: boolean;
   }
 ): Promise<ShopSubscriptionRow> {
   if (!(await repo.byCode(tx, p.planCode))) throw new AppError(404, MESSAGES_PLANS.noPlan);
   await repo.lockShop(tx, p.shopId);
   const current = await repo.current(tx, p.shopId);
   if (current) await repo.updateSubscription(tx, current.sub.id, { status: "cancelled" });
+  if (p.syncStaff) await queueStaffLimit(tx, p.shopId);
   return repo.insertSubscription(tx, {
     shopId: p.shopId,
     planCode: p.planCode,
@@ -190,6 +198,7 @@ export async function changeSubscription(
     status?: "active" | "cancelled";
     override?: number | null;
     now: Date;
+    syncStaff: boolean;
   }
 ): Promise<ShopSubscriptionRow> {
   await repo.lockShop(tx, p.shopId);
@@ -210,6 +219,7 @@ export async function changeSubscription(
   } else if (p.status) {
     throw new AppError(422, MESSAGES_PLANS.badTransition);
   }
+  if (values.status && p.syncStaff) await queueStaffLimit(tx, p.shopId);
   return Object.keys(values).length ? repo.updateSubscription(tx, sub.id, values) : sub;
 }
 
@@ -240,7 +250,7 @@ async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<Sub
 }
 
 /** MN operators: plans and each shop's subscription. */
-export function createPlatformPlansService(db: Db) {
+export function createPlatformPlansService(db: Db, opts: { syncStaff: boolean }) {
   return {
     async listPlans(): Promise<{ items: PlanView[] }> {
       // system: plans is a platform table, read by operators.
@@ -266,6 +276,7 @@ export function createPlatformPlansService(db: Db) {
           override: body.mall_fee_bps_override,
           actor,
           now: new Date(),
+          syncStaff: opts.syncStaff,
         });
         return toSubscriptionView(tx, sub);
       });
@@ -279,6 +290,7 @@ export function createPlatformPlansService(db: Db) {
           status: body.status,
           override: body.mall_fee_bps_override,
           now: new Date(),
+          syncStaff: opts.syncStaff,
         });
         return toSubscriptionView(tx, sub);
       });
