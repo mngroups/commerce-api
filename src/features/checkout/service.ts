@@ -38,6 +38,7 @@ export const MESSAGES_CHECKOUT = {
   badShipping: "Pilihan pengiriman tidak valid",
   unavailable: (name: string) => `Produk ${name} tidak tersedia lagi`,
   demoShop: "Toko demo tidak menerima pesanan",
+  codUnavailable: "COD tidak tersedia untuk pesanan ini",
 } as const;
 
 /** Decided by the calling surface, never by the buyer: a storefront or the mall. */
@@ -321,6 +322,8 @@ export function createCheckoutService(
       input: CheckoutInput,
       ctx: { buyer: BuyerRow | null; now: Date; channel: SurfaceChannel }
     ): Promise<CheckoutResult> {
+      // No shop can offer it yet: never place it as a prepaid order the buyer did not choose.
+      if (input.payment === "cod") throw new AppError(422, MESSAGES_CHECKOUT.codUnavailable);
       try {
         // system: a checkout is not yet any shop's; every lookup names its shop explicitly.
         const { result, gatewayOrders } = await withSystem(db, (tx) => placeIn(tx, input, ctx));

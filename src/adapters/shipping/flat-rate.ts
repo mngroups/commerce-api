@@ -11,6 +11,7 @@ export function createFlatRateProvider(): ShippingProvider {
           service: "Reguler",
           cost: shop.flatShippingCost,
           etd_days: "2-4",
+          cod: false,
         },
       ];
     },

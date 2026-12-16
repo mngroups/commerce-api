@@ -338,7 +338,21 @@ describe("shipping quote", () => {
         service: "Reguler",
         cost: 10000,
         etd_days: "2-4",
+        cod: false,
       },
     ]);
+  });
+
+  it("refuses cash on delivery until a shop can offer it, and places nothing", async () => {
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    const res = await store.checkout(cart, {
+      shops: [SHOP_A],
+      expected_total: 85000,
+      extra: { payment: "cod" },
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("COD tidak tersedia untuk pesanan ini");
+    expect(await h().db.select().from(orders)).toEqual([]);
   });
 });
