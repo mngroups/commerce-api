@@ -1,6 +1,9 @@
-import { seedShop } from "../../../__tests__/fixtures.js";
+import { eq } from "drizzle-orm";
+import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
+import { shopSubscriptions } from "../../../db/schema/index.js";
+import { startSubscription } from "../../plans/service.js";
 
 const h = setupApp();
 const MANAGE = ["shop.voucher:manage"];
@@ -17,6 +20,8 @@ const body = (patch: object = {}) => ({
 beforeEach(async () => {
   await seedShop(h().db, SHOP_A);
   await seedShop(h().db, SHOP_B);
+  await seedSubscription(h().db, SHOP_A, { plan: "tumbuh" });
+  await seedSubscription(h().db, SHOP_B, { plan: "tumbuh" });
 });
 
 async function create(payload: object, orgId = SHOP_A) {
@@ -113,5 +118,82 @@ describe("store voucher check", () => {
     await create(body({ min_spend: 200000 }));
     const res = await check(SHOP_A, "HEMAT10", 150000);
     expect(res.json().data).toMatchObject({ valid: false, message: "Minimal belanja Rp200.000" });
+  });
+});
+
+describe("vouchers on a plan without them", () => {
+  const LOCKED = "Voucher tidak termasuk paket ini. Tersedia di paket Omza Tumbuh";
+  const END_ONLY = "Voucher lama hanya bisa diakhiri di paket ini. Tersedia di paket Omza Tumbuh";
+  const moveDown = () =>
+    startSubscription(h().db, {
+      shopId: SHOP_A,
+      planCode: "mulai",
+      status: "active",
+      override: null,
+      actor: "test",
+      now: new Date(),
+    });
+  const patch = async (id: string, payload: object) =>
+    h().app.inject({
+      method: "PATCH",
+      url: `/v1/vouchers/${id}`,
+      headers: await h().as(MANAGE),
+      payload,
+    });
+  const read = async (id: string) =>
+    (await h().app.inject({ url: `/v1/vouchers/${id}`, headers: await h().as(MANAGE) })).json()
+      .data;
+
+  it("refuses a new voucher and names the plan, also without a subscription", async () => {
+    await moveDown();
+    const res = await create(body());
+    expect(res.statusCode).toBe(403);
+    expect(res.json().message).toBe(LOCKED);
+    await h().db.delete(shopSubscriptions).where(eq(shopSubscriptions.shopId, SHOP_A));
+    expect((await create(body())).statusCode).toBe(403);
+    expect((await create(body(), SHOP_B)).statusCode).toBe(201);
+  });
+
+  it("keeps old vouchers working and listed, and lets them only be ended", async () => {
+    const { id } = (await create(body())).json().data;
+    await moveDown();
+    const list = await h().app.inject({ url: "/v1/vouchers", headers: await h().as(MANAGE) });
+    expect(list.json().data.total).toBe(1);
+    expect((await check(SHOP_A, "HEMAT10", 150000)).json().data.valid).toBe(true);
+
+    const before = await read(id);
+    for (const payload of [{ value: 20 }, { active: false, quota: 99 }, { active: true }]) {
+      const res = await patch(id, payload);
+      expect(res.statusCode).toBe(403);
+      expect(res.json().message).toBe(END_ONLY);
+    }
+    expect(await read(id)).toEqual(before);
+
+    const ended = await patch(id, { active: false });
+    expect(ended.statusCode).toBe(200);
+    expect(ended.json().data.active).toBe(false);
+    expect((await patch(id, { active: true })).statusCode).toBe(403);
+  });
+
+  it("still answers 404 for a voucher that is not there", async () => {
+    await moveDown();
+    expect((await patch("00000000-0000-4000-8000-000000000099", { value: 5 })).statusCode).toBe(
+      404
+    );
+  });
+});
+
+describe("vouchers on a single-shop deployment", () => {
+  const single = setupApp({ SINGLE_SHOP_ID: SHOP_A });
+
+  it("are never limited", async () => {
+    await seedShop(single().db, SHOP_A);
+    const res = await single().app.inject({
+      method: "POST",
+      url: "/v1/vouchers",
+      headers: await single().as(MANAGE),
+      payload: body(),
+    });
+    expect(res.statusCode).toBe(201);
   });
 });

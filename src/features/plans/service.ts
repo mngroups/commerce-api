@@ -13,13 +13,19 @@ import type {
   SubscriptionView,
 } from "./schema.js";
 
+const availableIn = (plan?: string) => (plan ? `. Tersedia di paket ${plan}` : "");
+
 export const MESSAGES_PLANS = {
   productLimit: (n: number, plan?: string) =>
     `Batas ${n} produk untuk paket ini sudah tercapai${
       plan ? `. Naik ke paket ${plan} untuk menambah produk` : ""
     }`,
-  customDomain: (plan?: string) =>
-    `Domain sendiri tidak termasuk paket ini${plan ? `. Tersedia di paket ${plan}` : ""}`,
+  customDomain: (plan?: string) => `Domain sendiri tidak termasuk paket ini${availableIn(plan)}`,
+  vouchers: (plan?: string) => `Voucher tidak termasuk paket ini${availableIn(plan)}`,
+  vouchersEndOnly: (plan?: string) =>
+    `Voucher lama hanya bisa diakhiri di paket ini${availableIn(plan)}`,
+  customerExport: (plan?: string) =>
+    `Ekspor pelanggan tidak termasuk paket ini${availableIn(plan)}`,
   noPlan: "Paket tidak ditemukan",
   badTransition: "Status langganan tidak bisa diubah ke sini",
 } as const;
@@ -88,18 +94,36 @@ export async function assertCanAddProducts(
   throw new AppError(403, MESSAGES_PLANS.productLimit(max, next));
 }
 
-export async function assertCanUseDomain(
+/** A feature a plan either has or has not. */
+type Feature = "custom_domain" | "vouchers" | "customer_export";
+
+/** Refuses when the shop's plan lacks `feature`, naming the plan that has it. */
+async function assertFeature(
   tx: Db,
   shopId: string,
-  opts: { singleShop: boolean }
+  feature: Feature,
+  opts: { singleShop: boolean },
+  message: (plan?: string) => string
 ): Promise<void> {
   const current = await limitsFor(tx, shopId, opts);
-  if (!current || current.limits.custom_domain) return;
-  throw new AppError(
-    403,
-    MESSAGES_PLANS.customDomain(await upgradeName(tx, (l) => l.custom_domain))
-  );
+  if (!current || current.limits[feature]) return;
+  throw new AppError(403, message(await upgradeName(tx, (l) => l[feature])));
 }
+
+type Check = (tx: Db, shopId: string, opts: { singleShop: boolean }) => Promise<void>;
+
+export const assertCanUseDomain: Check = (tx, shopId, opts) =>
+  assertFeature(tx, shopId, "custom_domain", opts, MESSAGES_PLANS.customDomain);
+
+export const assertCanUseVouchers: Check = (tx, shopId, opts) =>
+  assertFeature(tx, shopId, "vouchers", opts, MESSAGES_PLANS.vouchers);
+
+/** The same limit for a voucher that already exists, worded for someone editing it. */
+export const assertCanEditVouchers: Check = (tx, shopId, opts) =>
+  assertFeature(tx, shopId, "vouchers", opts, MESSAGES_PLANS.vouchersEndOnly);
+
+export const assertCanExportCustomers: Check = (tx, shopId, opts) =>
+  assertFeature(tx, shopId, "customer_export", opts, MESSAGES_PLANS.customerExport);
 
 /** The plans that lift the current limits; null where nothing is limited. */
 async function unlocksOf(tx: Db, limits: PlanLimits | null): Promise<ShopPlan["unlocks"]> {
@@ -108,7 +132,7 @@ async function unlocksOf(tx: Db, limits: PlanLimits | null): Promise<ShopPlan["u
     if (max === null) return null;
     return (await upgradeName(tx, (l) => atLeast(l[key], max + 1))) ?? null;
   };
-  const feature = async (key: "custom_domain" | "vouchers" | "customer_export") =>
+  const feature = async (key: Feature) =>
     !limits || limits[key] ? null : ((await upgradeName(tx, (l) => l[key])) ?? null);
   return {
     more_products: await more("max_products"),

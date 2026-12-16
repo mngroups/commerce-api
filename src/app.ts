@@ -238,10 +238,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(sellerOrderRoutes, {
     service: createSellerOrdersService(opts.db, { payments, log: app.log }),
   });
-  await app.register(customerRoutes, { service: createCustomersService(opts.db) });
+  await app.register(customerRoutes, {
+    service: createCustomersService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
+  });
   await app.register(dashboardRoutes, { service: createDashboardService(opts.db) });
 
-  const vouchers = createVouchersService(opts.db);
+  const vouchers = createVouchersService(opts.db, { singleShopId: env.SINGLE_SHOP_ID });
   await app.register(voucherRoutes, { service: vouchers });
 
   await app.register(storeScope, {
