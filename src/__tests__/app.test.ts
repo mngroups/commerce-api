@@ -177,6 +177,7 @@ describe("buildApp", () => {
       customerExport: "shop.customer:export",
       voucherManage: "shop.voucher:manage",
       settingsManage: "shop.settings:manage",
+      staffManage: "shop.staff:manage",
       billingView: "shop.billing:view",
       platformShopManage: "platform.shop:manage",
       platformBillingManage: "platform.billing:manage",

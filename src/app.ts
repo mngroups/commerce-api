@@ -51,6 +51,8 @@ import { shopLocationRoutes } from "./features/shops/location-routes.js";
 import { createShopsRepository } from "./features/shops/repository.js";
 import { shopRoutes } from "./features/shops/routes.js";
 import { createShopsService } from "./features/shops/service.js";
+import { staffRoutes } from "./features/staff/routes.js";
+import { createStaffService } from "./features/staff/service.js";
 import { stockRoutes } from "./features/stock/routes.js";
 import { createStockService } from "./features/stock/service.js";
 import { storefrontRoutes } from "./features/storefront/routes.js";
@@ -212,6 +214,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     }),
     platform: createPlatformPlansService(opts.db, { syncStaff }),
   });
+  await app.register(staffRoutes, { service: createStaffService(authService, app.log) });
+
   const storefront = createStorefrontService(opts.db, {
     singleShopId: env.SINGLE_SHOP_ID,
     previewSecret: env.STOREFRONT_PREVIEW_SECRET,

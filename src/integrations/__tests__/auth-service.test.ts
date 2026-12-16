@@ -123,3 +123,64 @@ describe("auth service client", () => {
     expect(signals[0]).toBe(signals[1]);
   });
 });
+
+describe("managing members", () => {
+  const MEMBER = {
+    user_id: "u1",
+    name: "Budi",
+    email: "budi@x.com",
+    roles: [{ id: "r1", name: "Kasir" }],
+    active: true,
+    can_reset_password: true,
+  };
+
+  it("asks for the manage scope and names the actor", async () => {
+    const { auth, calls } = setup(() =>
+      json({ data: { member: MEMBER, created: true, temporary_password: "Rahasia-1" } })
+    );
+    const input = { email: "budi@x.com", name: "Budi", role_ids: ["r1"] };
+    expect(await auth.addMember(ORG, "boss", input)).toEqual({
+      member: MEMBER,
+      created: true,
+      temporary_password: "Rahasia-1",
+    });
+    expect(String(calls[0]?.init.body)).toContain("scope=members%3Amanage");
+    expect([calls[1]?.init.method, calls[1]?.url]).toEqual([
+      "POST",
+      `https://auth.example/api/service/orgs/${ORG}/members`,
+    ]);
+    expect(JSON.parse(String(calls[1]?.init.body))).toEqual({ ...input, actor_user_id: "boss" });
+  });
+
+  it("uses one path per change", async () => {
+    const { auth, calls } = setup(() => json({ data: MEMBER }));
+    await auth.setMemberRoles(ORG, "boss", "u1", ["r1"]);
+    await auth.setMemberActive(ORG, "boss", "u1", false);
+    await auth.setMemberActive(ORG, "boss", "u1", true);
+    const sent = calls
+      .filter((c) => !c.url.endsWith("/token"))
+      .map((c) => [c.init.method, c.url.split(ORG)[1], JSON.parse(String(c.init.body))]);
+    expect(sent).toEqual([
+      ["PUT", "/members/u1/roles", { actor_user_id: "boss", role_ids: ["r1"] }],
+      ["POST", "/members/u1/deactivate", { actor_user_id: "boss" }],
+      ["POST", "/members/u1/activate", { actor_user_id: "boss" }],
+    ]);
+  });
+
+  it("carries auth's own message and reason when it refuses", async () => {
+    const { auth } = setup(() =>
+      json({ message: "Batas 5 staf sudah tercapai", data: { reason: "member_limit" } }, 403)
+    );
+    expect(await failure(auth.listMembers(ORG))).toMatchObject({
+      status: 403,
+      reason: "member_limit",
+      publicMessage: "Batas 5 staf sudah tercapai",
+    });
+  });
+
+  it("never repeats an answer it could not read, which may hold a password", async () => {
+    const { auth } = setup(() => json({ data: { temporary_password: { v: "Rahasia-1" } } }));
+    const err = await failure(auth.resetMemberPassword(ORG, "boss", "u1"));
+    expect(JSON.stringify([err.message, err, err.stack])).not.toContain("Rahasia-1");
+  });
+});
