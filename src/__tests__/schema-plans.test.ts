@@ -54,6 +54,7 @@ describe("plans and subscriptions schema", () => {
       custom_domain: false,
       vouchers: false,
       customer_export: false,
+      custom_logo: false,
       themes: 1,
       marketplace_channels: 0,
     });
@@ -63,6 +64,7 @@ describe("plans and subscriptions schema", () => {
       custom_domain: true,
       vouchers: true,
       customer_export: true,
+      custom_logo: false,
       themes: null,
       marketplace_channels: 0,
     });
@@ -72,6 +74,7 @@ describe("plans and subscriptions schema", () => {
       custom_domain: true,
       vouchers: true,
       customer_export: true,
+      custom_logo: true,
       themes: null,
       marketplace_channels: null,
     });

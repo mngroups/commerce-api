@@ -7,6 +7,7 @@ export const planLimitsSchema = z.object({
   custom_domain: z.boolean(),
   vouchers: z.boolean(),
   customer_export: z.boolean(),
+  custom_logo: z.boolean(),
   themes: z.number().nullable(),
   marketplace_channels: z.number().nullable(),
 });
@@ -33,6 +34,7 @@ export const shopPlanSchema = z.object({
     more_staff: z.string().nullable(),
     vouchers: z.string().nullable(),
     customer_export: z.string().nullable(),
+    custom_logo: z.string().nullable(),
   }),
   single_shop: z.boolean(),
 });
@@ -45,6 +47,10 @@ export const staffUsageSchema = z.object({
   used: z.number().nullable(),
 });
 export type StaffUsage = z.infer<typeof staffUsageSchema>;
+
+/** How the panel looks for everyone in the shop; the logo itself is kept by monexa-auth. */
+export const shopBrandSchema = z.object({ custom_logo: z.boolean() });
+export type ShopBrand = z.infer<typeof shopBrandSchema>;
 
 export const planViewSchema = z.object({
   code: z.enum(PLAN_CODES),

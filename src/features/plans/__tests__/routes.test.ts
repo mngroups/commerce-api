@@ -40,6 +40,7 @@ describe("GET /v1/shop/plan", () => {
       more_staff: "Omza Tumbuh",
       vouchers: "Omza Tumbuh",
       customer_export: "Omza Tumbuh",
+      custom_logo: "Omza Multi-channel",
     });
   });
 
@@ -51,6 +52,7 @@ describe("GET /v1/shop/plan", () => {
       more_staff: null,
       vouchers: null,
       customer_export: null,
+      custom_logo: null,
     });
   });
 
@@ -75,6 +77,38 @@ describe("GET /v1/shop/plan", () => {
       headers: await h().as([]),
     });
     expect(res.statusCode).toBe(403);
+  });
+});
+
+describe("GET /v1/shop/brand", () => {
+  const single = setupApp({ SINGLE_SHOP_ID: SHOP_A });
+  const brand = async (app = h, headers?: Record<string, string>) =>
+    app().app.inject({
+      method: "GET",
+      url: "/v1/shop/brand",
+      headers: headers ?? (await app().as([])),
+    });
+
+  it.each([
+    ["mulai", false],
+    ["tumbuh", false],
+    ["multichannel", true],
+  ] as const)("on %s: own logo %s, whatever the caller's permissions", async (plan, own) => {
+    await seedSubscription(h().db, SHOP_A, { plan });
+    const res = await brand();
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ custom_logo: own });
+  });
+
+  it("goes back to Omza's logo once the top plan is cancelled", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "multichannel", status: "cancelled" });
+    expect((await brand()).json().data).toEqual({ custom_logo: false });
+  });
+
+  it("never limits a single-shop deployment, and needs a signed-in user", async () => {
+    await seedShop(single().db, SHOP_A);
+    expect((await brand(single)).json().data).toEqual({ custom_logo: true });
+    expect((await brand(h, {})).statusCode).toBe(401);
   });
 });
 

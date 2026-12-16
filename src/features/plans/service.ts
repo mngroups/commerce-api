@@ -10,6 +10,7 @@ import { plansRepository as repo } from "./repository.js";
 import type {
   ChangeSubscriptionBody,
   PlanView,
+  ShopBrand,
   ShopPlan,
   StaffUsage,
   StartSubscriptionBody,
@@ -98,7 +99,7 @@ export async function assertCanAddProducts(
 }
 
 /** A feature a plan either has or has not. */
-type Feature = "custom_domain" | "vouchers" | "customer_export";
+type Feature = "custom_domain" | "vouchers" | "customer_export" | "custom_logo";
 
 /** Refuses when the shop's plan lacks `feature`, naming the plan that has it. */
 async function assertFeature(
@@ -143,6 +144,7 @@ async function unlocksOf(tx: Db, limits: PlanLimits | null): Promise<ShopPlan["u
     more_staff: await more("max_staff"),
     vouchers: await feature("vouchers"),
     customer_export: await feature("customer_export"),
+    custom_logo: await feature("custom_logo"),
   };
 }
 
@@ -331,6 +333,11 @@ export function createPlansService(
           single_shop: plan.singleShop,
         };
       });
+    },
+
+    async brand(caller: ShopCaller): Promise<ShopBrand> {
+      const current = await withShop(db, caller.shopId, (tx) => limitsFor(tx, caller.shopId, plan));
+      return { custom_logo: current?.limits.custom_logo ?? true };
     },
 
     /**

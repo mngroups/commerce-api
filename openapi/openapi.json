@@ -2089,6 +2089,9 @@
                                   "customer_export": {
                                     "type": "boolean"
                                   },
+                                  "custom_logo": {
+                                    "type": "boolean"
+                                  },
                                   "themes": {
                                     "nullable": true,
                                     "type": "number"
@@ -2104,6 +2107,7 @@
                                   "custom_domain",
                                   "vouchers",
                                   "customer_export",
+                                  "custom_logo",
                                   "themes",
                                   "marketplace_channels"
                                 ],
@@ -2646,6 +2650,9 @@
                             "customer_export": {
                               "type": "boolean"
                             },
+                            "custom_logo": {
+                              "type": "boolean"
+                            },
                             "themes": {
                               "nullable": true,
                               "type": "number"
@@ -2661,6 +2668,7 @@
                             "custom_domain",
                             "vouchers",
                             "customer_export",
+                            "custom_logo",
                             "themes",
                             "marketplace_channels"
                           ],
@@ -2704,6 +2712,10 @@
                             "customer_export": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "custom_logo": {
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -2711,7 +2723,8 @@
                             "custom_domain",
                             "more_staff",
                             "vouchers",
-                            "customer_export"
+                            "customer_export",
+                            "custom_logo"
                           ],
                           "additionalProperties": false
                         },
@@ -2729,6 +2742,60 @@
                         "usage",
                         "unlocks",
                         "single_shop"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/brand": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "custom_logo": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "custom_logo"
                       ],
                       "additionalProperties": false
                     }

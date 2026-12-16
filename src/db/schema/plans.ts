@@ -29,6 +29,8 @@ export type PlanLimits = {
   custom_domain: boolean;
   vouchers: boolean;
   customer_export: boolean;
+  /** The shop's own logo in the seller panel instead of Omza's. */
+  custom_logo: boolean;
   themes: number | null;
   marketplace_channels: number | null;
 };
