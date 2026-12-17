@@ -128,7 +128,7 @@ describe("booking", () => {
         status: "confirmed",
         trackingNumber: "WYB-1",
         trackingUrl: expect.stringMatching(/^https:/),
-        price: 18500,
+        price: 22500, // a COD parcel's price includes the fee, as the sandbox answers
         codFee: 4000,
       },
     });

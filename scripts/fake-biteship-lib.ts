@@ -145,9 +145,11 @@ export async function startFakeBiteship(port = 0) {
       id: randomUUID().replaceAll("-", "").slice(0, 24),
       reference_id: reference,
       status: "confirmed",
-      price: priced
-        ? priced.shipping_fee - priced.shipping_fee_discount + priced.shipping_fee_surcharge
-        : 10000,
+      // As the sandbox answers: a COD parcel's price includes the COD fee.
+      price:
+        (priced
+          ? priced.shipping_fee - priced.shipping_fee_discount + priced.shipping_fee_surcharge
+          : 10000) + (amount > 0 ? (priced?.cash_on_delivery_fee ?? 0) : 0),
       waybill_id: `WYB-${parcels.size + 1}`,
       cod: amount > 0 ? { amount, fee: priced?.cash_on_delivery_fee ?? 0 } : null,
       company: String(body.courier_company),

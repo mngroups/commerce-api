@@ -68,8 +68,9 @@ const apply = (status: string, over: Partial<CourierOrder> = {}) => {
         status,
         trackingNumber: "WYB-1",
         trackingUrl: "https://track.biteship.test/1",
-        price: 18500,
-        codFee: status === "delivered" ? 6740 : 0,
+        // As Biteship answers a COD order: the fee in every answer, and in the price.
+        price: 18500 + 6740,
+        codFee: 6740,
         ...over,
       },
     })
@@ -82,6 +83,13 @@ const order = async () => (await h().db.select().from(orders).where(eq(orders.id
 const customer = async () => (await h().db.select().from(shopCustomers))[0];
 
 describe("COD income", () => {
+  it("posts the courier cost without the COD fee, which Biteship counts in its price", async () => {
+    await apply("picked");
+    expect(await byType()).toEqual({ courier_cost: -18500 });
+    await apply("delivered");
+    expect(await byType()).toMatchObject({ courier_cost: -18500, cod_fee: -6740 });
+  });
+
   it("posts income once, at delivery", async () => {
     await apply("picked");
     expect(await types()).toEqual(["courier_cost"]);

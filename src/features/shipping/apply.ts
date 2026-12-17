@@ -204,5 +204,7 @@ export async function applyCourierOrder(
       );
     }
   }
-  if (collected && answer.price > 0) await postCost(tx, order, shipment.id, answer.price);
+  // Biteship's price for a COD parcel includes the COD fee, which is posted as `cod_fee` on delivery.
+  const shippingPrice = answer.price - (answer.codFee || shipment.codFee);
+  if (collected && shippingPrice > 0) await postCost(tx, order, shipment.id, shippingPrice);
 }
