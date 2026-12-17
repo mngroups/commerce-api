@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { shipments as t } from "../db/schema/index.js";
 import { withShop, withSystem } from "../db/with-shop.js";
@@ -32,7 +32,8 @@ export async function recoverShipments(
         and(
           eq(t.providerKind, "aggregator"),
           or(
-            and(eq(t.status, "booking"), lt(t.updatedAt, before(UNANSWERED_MS))),
+            // With a `failure`, it was refused as a duplicate: never sent again.
+            and(eq(t.status, "booking"), isNull(t.failure), lt(t.updatedAt, before(UNANSWERED_MS))),
             and(
               ne(t.status, "booking"),
               inArray(t.status, UNFINISHED_SHIPMENTS),

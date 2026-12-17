@@ -12,6 +12,7 @@ export const MESSAGES_SHIPPING = {
   noPostalCode: "Kode pos pembeli belum lengkap, jadi kurir tidak bisa dipesan",
   courierBooked: "Kurir sudah dipesan. Batalkan kurir dulu.",
   noCourier: "Belum ada kurir untuk pesanan ini",
+  otherCourier: "Nomor itu bukan kurir untuk pesanan ini. Cek lagi di dasbor Biteship.",
   tooLate: MESSAGES_BITESHIP.tooLate,
   badWebhook: "Webhook tidak dikenali",
 } as const;

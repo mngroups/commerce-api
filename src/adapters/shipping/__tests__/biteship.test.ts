@@ -129,7 +129,13 @@ describe("booking", () => {
       destination_cash_on_delivery_type: "7_days",
     });
   });
+  it("reports a used reference even when Biteship names no order", async () => {
+    await api.book(KEY, BOOK);
+    expect(await api.book(KEY, BOOK)).toEqual({ ok: false, reason: "duplicate", orderId: null });
+    expect(fake.parcels.size).toBe(1);
+  });
   it("names the earlier order when the reference was used before", async () => {
+    fake.nameDuplicates();
     const first = await api.book(KEY, BOOK);
     const again = await api.book(KEY, BOOK);
     expect(again).toEqual({

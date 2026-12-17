@@ -35,6 +35,12 @@ import { pickupContact } from "./seller-service.js";
 const IN_FLIGHT_MS = 30_000;
 /** How long an unanswered booking is looked for before the seller may give up on it. */
 const GIVE_UP_MS = 10 * 60_000;
+/**
+ * `failure` of a `booking` row refused as a duplicate without an order id: a courier exists, but
+ * we cannot name it. Such a booking is never sent again: Biteship frees the reference once that
+ * courier is cancelled, so a repeat would send a second, paid one (sandbox, 2026-12-17).
+ */
+const DUPLICATE = "duplicate";
 
 type By = { source: "seller" | "system"; actor: string };
 const SYSTEM: By = { source: "system", actor: "biteship" };
@@ -126,15 +132,22 @@ export function createBookingService(
     if (result.ok) return apply(shopId, shipment.id, result.order, askedAt, by);
     switch (result.reason) {
       case "duplicate": {
-        // Booked by an earlier try. Without an id, the webhook names it later.
+        // Booked by an earlier try. Without an id, the webhook or the seller (`link`) names it.
         const { orderId } = result;
-        if (!orderId) return;
-        // Kept even when reading it fails: from here on it can be followed and cancelled by id.
+        // An id is kept even when reading it fails: it can be followed and cancelled from here on.
         await withShop(db, shopId, async (tx) => {
           const now = await shipmentsRepository.lockById(tx, shipment.id);
           if (now?.shipment.status === "booking" && !now.shipment.externalId)
-            await shipmentsRepository.update(tx, shipment.id, { externalId: orderId });
+            await shipmentsRepository.update(
+              tx,
+              shipment.id,
+              orderId ? { externalId: orderId } : { failure: DUPLICATE }
+            );
         });
+        if (!orderId) {
+          deps.log?.warn({ shipmentId: shipment.id }, "courier booked before, order id unknown");
+          return;
+        }
         const fetchedAt = new Date();
         const answer = await deps.aggregator.get(key, orderId);
         return apply(shopId, shipment.id, answer, fetchedAt, by);
@@ -176,6 +189,7 @@ export function createBookingService(
   /**
    * Asks the aggregator how one parcel stands and applies the answer. An unanswered booking is
    * sent again with the same reference, which either finds the first try or makes the booking.
+   * One already refused as a duplicate is left alone.
    */
   async function sync(shipmentId: string, shopId: string): Promise<void> {
     const todo = await withShop(db, shopId, async (tx) => {
@@ -187,6 +201,7 @@ export function createBookingService(
       const { shipment, order } = found;
       if (shipment.status !== "booking" || shipment.externalId)
         return { shipment, account, repeat: null };
+      if (shipment.failure === DUPLICATE) return null;
       if (Date.now() - shipment.updatedAt.getTime() < IN_FLIGHT_MS) return null;
       // Claims this try: `updated_at` keeps the next one waiting.
       await shipmentsRepository.update(tx, shipment.id, { updatedAt: new Date() });
@@ -333,6 +348,34 @@ export function createBookingService(
       if (latest?.providerKind !== "aggregator")
         throw new AppError(409, MESSAGES_SHIPPING.noCourier);
       await sync(latest.id, caller.shopId);
+    },
+
+    /**
+     * The seller names the Biteship order of a booking whose answer got lost. Only an order that
+     * carries this shipment's reference is accepted, so no other parcel can be attached.
+     */
+    async link(caller: ShopCaller, orderId: string, externalId: string): Promise<void> {
+      const { shipment, account } = await withShop(db, caller.shopId, async (tx) => {
+        await locked(tx, orderId);
+        const live = await shipmentsRepository.liveForOrder(tx, orderId);
+        if (live?.providerKind !== "aggregator")
+          throw new AppError(409, MESSAGES_SHIPPING.noCourier);
+        if (live.status !== "booking" || live.externalId)
+          throw new AppError(409, MESSAGES_SHIPPING.courierBooked);
+        return {
+          shipment: live,
+          account: (await shippingAccountById(
+            tx,
+            live.shippingAccountId ?? ""
+          )) as ShopShippingAccountRow,
+        };
+      });
+      const fetchedAt = new Date();
+      const answer = await deps.aggregator.get(keyFor(account), externalId);
+      if (answer.referenceId !== shipment.id)
+        throw new AppError(422, MESSAGES_SHIPPING.otherCourier);
+      const by: By = { source: "seller", actor: caller.userName };
+      await apply(caller.shopId, shipment.id, answer, fetchedAt, by);
     },
 
     sync,
