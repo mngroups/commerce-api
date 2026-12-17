@@ -49,14 +49,16 @@ export function renderMail(
   /** Full-width colour, with the content in one readable column. */
   const band = (background: string, padding: string, inner: string) =>
     `<tr><td align="center" bgcolor="${background}" style="background:${background};">` +
-    `<table ${TABLE} style="max-width:520px;"><tr><td style="padding:${padding};text-align:left;">${inner}</td></tr></table></td></tr>`;
+    `<!--[if mso]><table role="presentation" width="520" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->` +
+    `<table ${TABLE} style="max-width:520px;"><tr><td style="padding:${padding};text-align:left;">${inner}</td></tr></table>` +
+    `<!--[if mso]></td></tr></table><![endif]--></td></tr>`;
 
   const name = `<span style="${heading(22)}color:${look.text};">${esc(look.name)}</span>`;
   const mark =
     look.logo === "omza"
       ? omzaLogo(look.mode === "dark" ? "omza-logo-dark" : "omza-logo", 99, "display:block;")
       : look.logo
-        ? `<img src="${esc(look.logo)}" height="36" alt="${esc(look.name)}" style="display:block;border:0;height:36px;width:auto;max-width:220px;font-size:20px;color:${look.text};">`
+        ? `<img src="${esc(look.logo)}" height="36" alt="${esc(look.name)}" style="display:block;border:0;height:auto;max-height:36px;width:auto;max-width:220px;font-size:20px;color:${look.text};">`
         : name;
 
   // The body font: a serif heading font may draw digits at uneven heights.
@@ -76,7 +78,7 @@ export function renderMail(
     : "";
   const button =
     c.action && isWebLink(c.action.url)
-      ? `<table ${TABLE} style="margin-top:24px;border-collapse:separate;"><tr><td align="center" bgcolor="${look.button}" style="background:${look.button};border-radius:${look.buttonRadius}px;">` +
+      ? `<table ${TABLE} style="margin-top:24px;border-collapse:separate;"><tr><td align="center" bgcolor="${look.button}" style="background:${look.button};border-radius:${look.buttonRadius}px;mso-padding-alt:14px 20px;">` +
         `<a href="${esc(c.action.url)}" style="display:block;padding:14px 20px;font-size:16px;line-height:22px;font-weight:700;color:${look.onButton};text-decoration:none;">${esc(c.action.label)}</a></td></tr></table>`
       : "";
 
@@ -89,8 +91,9 @@ export function renderMail(
     : "";
   const footer =
     `<p style="${heading(28)}color:${look.onFooter};">${esc(look.name)}</p>` +
-    (look.line2
-      ? `<p style="margin:8px 0 0;font-size:15px;line-height:22px;color:${look.onFooter};">${esc(look.line2)}</p>`
+    // Anyone can have a login code sent, so it carries no free text of the seller's.
+    (look.line2 && !c.code
+      ? `<p style="margin:8px 0 0;font-size:15px;line-height:22px;color:${look.onFooter};">${esc(look.line2).replaceAll("\n", "<br>")}</p>`
       : "") +
     credit;
 
@@ -110,7 +113,8 @@ export function renderMail(
     `<meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<meta name="color-scheme" content="${look.mode}"><meta name="supported-color-schemes" content="${look.mode}">` +
     `<title>${esc(c.title)}</title>` +
-    `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${families}&amp;display=swap"></head>` +
+    `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${families}&amp;display=swap">` +
+    `<!--[if mso]><style>h1,p,td,a,span{font-family:Arial,sans-serif !important}</style><![endif]--></head>` +
     `<body style="margin:0;padding:0;background:${look.page};color:${look.text};font-family:${fontOf(look.body)};">` +
     `<div style="display:none;max-height:0;overflow:hidden;">${esc(c.intro)}${PREVIEW_PADDING}</div>` +
     `<table ${TABLE} style="background:${look.page};font-family:${fontOf(look.body)};">` +

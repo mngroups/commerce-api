@@ -59,4 +59,30 @@ describe("renderMail", () => {
     );
     expect(renderMail(SHOP, base).html.match(/Toko Kopi/g)?.length).toBeGreaterThanOrEqual(2);
   });
+
+  it("keeps the seller's own text out of login codes, which anyone can ask for", () => {
+    const look = { ...SHOP, line2: "Buka evil.example" };
+    expect(renderMail(look, { ...base, code: "214817" }).html).not.toContain("evil.example");
+    expect(renderMail(look, base).html).toContain("evil.example");
+  });
+
+  it("keeps the line breaks of the shop's about text", () => {
+    expect(renderMail({ ...SHOP, line2: "Satu\n<b>Dua" }, base).html).toContain(
+      "Satu<br>&lt;b&gt;Dua"
+    );
+  });
+
+  it("never stretches a wide shop logo", () => {
+    const { html } = renderMail({ ...SHOP, logo: "https://cdn.x/l.png" }, base);
+    expect(html).toContain("height:auto;max-height:36px;width:auto;max-width:220px;");
+  });
+
+  it("gives classic Outlook a column, button padding and a plain font", () => {
+    const action = { label: "Bayar", url: "https://pay.test/1" };
+    const { html } = renderMail(SHOP, { ...base, action });
+    expect(html.match(/<!--\[if mso\]><table [^>]*width="520"/g)).toHaveLength(3);
+    expect(html.match(/<!--\[if mso\]><\/td><\/tr><\/table><!\[endif\]-->/g)).toHaveLength(3);
+    expect(html).toContain("mso-padding-alt:14px 20px;");
+    expect(html).toContain("font-family:Arial,sans-serif !important");
+  });
 });
