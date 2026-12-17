@@ -369,12 +369,12 @@ describe("shipping quote", () => {
     ]);
   });
 
-  it("refuses cash on delivery until a shop can offer it, and places nothing", async () => {
+  it("refuses cash on delivery at the flat rate, and places nothing", async () => {
     const cart = await store.newCart();
     await store.add(cart, a, 1);
     const res = await store.checkout(cart, {
       shops: [SHOP_A],
-      expected_total: 85000,
+      expected_total: 60000,
       extra: { payment: "cod" },
     });
     expect(res.statusCode).toBe(422);
