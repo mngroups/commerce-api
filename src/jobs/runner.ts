@@ -49,6 +49,8 @@ export function createJobs(deps: {
   log?: { warn(obj: object, msg: string): void; error(obj: object, msg: string): void };
   storefront?: { url?: string; secret?: string };
   couriers: Pick<BookingService, "sync">;
+  /** Public base of media keys, for shop logos in mails. */
+  mediaBaseUrl?: string;
   /** Set where monexa-auth enforces staff limits. */
   auth?: AuthService;
 }): Jobs {
@@ -57,6 +59,7 @@ export function createJobs(deps: {
     notifier: deps.notifier,
     fetch: deps.fetch ?? globalThis.fetch,
     storefront: deps.storefront,
+    mediaBaseUrl: deps.mediaBaseUrl,
     auth: deps.auth,
     log: deps.log,
   });

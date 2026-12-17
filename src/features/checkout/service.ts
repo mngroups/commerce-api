@@ -7,9 +7,8 @@ import {
   type StoreOrder,
 } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
-import { transferInstructions } from "../../adapters/payment/manual-transfer.js";
 import type { Db } from "../../db/client.js";
-import type { BuyerRow, CartItemRow, ShopRow } from "../../db/schema/index.js";
+import type { BuyerRow, CartItemRow, OrderRow, ShopRow } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { formatLocal } from "../../lib/local-time.js";
@@ -19,6 +18,7 @@ import type { GatewayRegistry } from "../../ports/payment.js";
 import { buyersRepository } from "../buyers/repository.js";
 import { cartRepository, type VariantInfo } from "../cart/repository.js";
 import { type CartService, MESSAGES_CART, variantLabel } from "../cart/service.js";
+import { type MailContent, mailPayload } from "../mail/content.js";
 import { nextOrderNumber } from "../orders/numbering.js";
 import { ordersRepository as orders } from "../orders/repository.js";
 import { MESSAGES_ORDERS, toStoreOrder } from "../orders/service.js";
@@ -30,7 +30,7 @@ import type { ChosenQuote, QuoteItem, ShippingQuotes } from "../shipping/quotes.
 import { reserve } from "../stock/service.js";
 import { calcDiscount } from "../vouchers/calc.js";
 import { vouchersRepository } from "../vouchers/repository.js";
-import { MESSAGES_VOUCHERS, redeem } from "../vouchers/service.js";
+import { formatRupiah, MESSAGES_VOUCHERS, redeem } from "../vouchers/service.js";
 
 export const MESSAGES_CHECKOUT = {
   emptyCart: "Keranjang kosong",
@@ -46,6 +46,31 @@ export type SurfaceChannel = "own_store" | "mall";
 
 /** Thrown inside the transaction so it rolls back; answered as 409 with the fresh cart. */
 class PriceChanged extends Error {}
+
+/** A bank-transfer order: where to pay, or that the seller will say. */
+function transferMail(order: OrderRow, shop: ShopRow, payBefore: string): MailContent {
+  const bank = shop.bankTransfer;
+  const received = `Terima kasih! Pesananmu dari ${shop.name} sudah kami terima.`;
+  return {
+    title: "Tinggal bayar",
+    intro: bank
+      ? `${received} Transfer ke rekening ini:`
+      : `${received} Penjual akan menghubungimu untuk pembayaran.`,
+    rows: [
+      ...(bank
+        ? [
+            { label: "Bank", value: bank.bank },
+            { label: "Nomor rekening", value: bank.account_number },
+            { label: "Atas nama", value: bank.account_name },
+          ]
+        : []),
+      { label: "Pesanan", value: order.number },
+      { label: "Total", value: formatRupiah(order.total) },
+      { label: "Bayar sebelum", value: payBefore },
+    ],
+    note: "Pesanan batal otomatis kalau lewat batas waktu.",
+  };
+}
 
 type ShopPlan = {
   shop: ShopRow;
@@ -285,14 +310,11 @@ export function createCheckoutService(
         await enqueue(tx, {
           shopId: p.shop.id,
           topic: "notification.send",
-          payload: {
-            to: email,
-            subject: `Menunggu pembayaran — ${order.number}`,
-            text: `Terima kasih, pesanan ${order.number} dari ${p.shop.name} sudah kami terima.\n${transferInstructions(
-              p.shop.bankTransfer,
-              order.total
-            )}\nBayar sebelum ${formatLocal(expiresAt)}.`,
-          },
+          payload: mailPayload(
+            email,
+            `Menunggu pembayaran — ${order.number}`,
+            transferMail(order, p.shop, formatLocal(expiresAt))
+          ),
         });
       }
       placed.push(view);

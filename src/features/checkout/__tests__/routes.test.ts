@@ -92,7 +92,14 @@ describe("checkout", () => {
     const [mail] = (await h().db.select().from(outbox)).filter(
       (r) => r.topic === "notification.send"
     );
-    expect(String(mail?.payload.text)).toMatch(/Bayar sebelum .* WITA\./);
+    expect(String(mail?.payload.text)).toMatch(/Bayar sebelum: .* WITA/);
+    expect(mail?.payload.content).toMatchObject({
+      rows: expect.arrayContaining([
+        { label: "Total", value: "Rp110.000" },
+        { label: "Nomor rekening", value: "1234567890" },
+        { label: "Atas nama", value: "Toko A" },
+      ]),
+    });
     expect(await reserved(a)).toBe(2);
     expect(await reserved(b)).toBe(0);
     const left = await h().app.inject({ url: "/store/v1/cart", headers: cart });

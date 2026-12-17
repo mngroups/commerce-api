@@ -1,9 +1,12 @@
 import { createTestDb } from "../../__tests__/db.js";
 import { seedShop } from "../../__tests__/fixtures.js";
 import { SHOP_A } from "../../__tests__/helpers.js";
+import type { Db } from "../../db/client.js";
 import { shops } from "../../db/schema/index.js";
-import type { NotificationSender } from "../../ports/notifications.js";
+import { mailPayload } from "../../features/mail/content.js";
+import type { Notification, NotificationSender } from "../../ports/notifications.js";
 import { createHandlers } from "../handlers.js";
+import type { OutboxPayload } from "../outbox.js";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 const sent: unknown[] = [];
@@ -123,5 +126,41 @@ describe("outbox handlers", () => {
       { shopId: null }
     );
     expect(sent).toEqual([{ to: "a@x.com", subject: "Hai", text: "Halo" }]);
+  });
+
+  describe("designed mail", () => {
+    const payload = mailPayload("a@x.com", "Hai", { title: "Judul", intro: "Halo" });
+    const send = async (p: OutboxPayload, shopId: string | null, db = t.db) => {
+      const warnings: string[] = [];
+      const log = { warn: (_o: object, m: string) => void warnings.push(m) };
+      const h = createHandlers({ db, notifier, fetch: globalThis.fetch, log });
+      await h["notification.send"]?.(p, { shopId });
+      return { mail: sent[0] as Notification, warnings };
+    };
+
+    it("goes out in the shop's look, with its text", async () => {
+      const { mail } = await send(payload, SHOP_A);
+      expect(mail).toMatchObject({ to: "a@x.com", subject: "Hai", text: "Judul\n\nHalo" });
+      expect(mail.html).toContain("Toko toko-a");
+      expect(mail).not.toHaveProperty("content");
+    });
+
+    it("from the platform never wears the shop's look", async () => {
+      const content = { title: "Tagihan", intro: "Halo", from: "omza" as const };
+      const { mail } = await send(mailPayload("a@x.com", "Hai", content), SHOP_A);
+      expect(mail.html).not.toContain("Toko toko-a");
+    });
+
+    it("still goes out, in Omza's look, when the shop's look cannot be loaded", async () => {
+      const broken = { transaction: () => Promise.reject(new Error("down")) } as unknown as Db;
+      const { mail, warnings } = await send(payload, SHOP_A, broken);
+      expect(mail.html).toContain("cid:omza-logo");
+      expect(warnings).toHaveLength(1);
+    });
+
+    it("leaves WhatsApp messages alone", async () => {
+      const { mail } = await send({ ...payload, channel: "whatsapp" }, SHOP_A);
+      expect(mail.html).toBeUndefined();
+    });
   });
 });

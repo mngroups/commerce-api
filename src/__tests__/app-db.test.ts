@@ -1,7 +1,9 @@
 import type { DevIssuer } from "@mono/server-kit/dev";
 import { buildApp } from "../app.js";
 import { createDb } from "../db/client.js";
-import { startTestIssuer, testEnv } from "./helpers.js";
+import { mailPayload } from "../features/mail/content.js";
+import { seedShop } from "./fixtures.js";
+import { SHOP_A, startTestIssuer, testEnv } from "./helpers.js";
 
 let issuer: DevIssuer;
 beforeAll(async () => {
@@ -51,6 +53,15 @@ describe("cron wiring", () => {
     const res = await app.inject({ url: "/internal/cron/outbox", headers: auth });
     expect(res.json().data).toEqual({ processed: 1 });
     expect(mails).toHaveLength(1);
+    // A designed mail reads its shop's theme inside the drain, on the same connection.
+    await seedShop(t.db, SHOP_A);
+    await enqueue(t.db, {
+      shopId: SHOP_A,
+      topic: "notification.send",
+      payload: mailPayload("a@x.com", "Hai", { title: "Judul", intro: "Halo" }),
+    });
+    await app.inject({ url: "/internal/cron/outbox", headers: auth });
+    expect(mails[1]).toMatchObject({ html: expect.stringContaining("Toko toko-a") });
     const sweep = await app.inject({ url: "/internal/cron/sweep", headers: auth });
     expect(sweep.json().data).toEqual({ processed: 0 });
     await app.close();

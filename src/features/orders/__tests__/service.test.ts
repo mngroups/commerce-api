@@ -56,6 +56,24 @@ describe("transitionOrder", () => {
     expect(topics).toEqual(["notification.send", "order.status_changed"]);
   });
 
+  it("tells the buyer how to follow a shipped parcel", async () => {
+    const seeded = await seedOrder(t.db, SHOP_A);
+    const [order] = await t.db
+      .update(orders)
+      .set({ status: "processing", trackingNumber: "WYB-1", trackingUrl: "https://track.test/1" })
+      .where(eq(orders.id, seeded.id))
+      .returning();
+    await withShop(t.db, SHOP_A, (tx) =>
+      transitionOrder(tx, { order: order!, to: "shipped", source: "seller", actor: "owner" })
+    );
+    const [mail] = await t.db.select().from(outbox).where(eq(outbox.topic, "notification.send"));
+    expect(mail?.payload.content).toMatchObject({
+      title: "Pesanan dikirim",
+      rows: expect.arrayContaining([{ label: "Nomor resi", value: "WYB-1" }]),
+      action: { label: "Lacak paket", url: "https://track.test/1" },
+    });
+  });
+
   it("refuses a transition the table does not list", async () => {
     const order = await seedOrder(t.db, SHOP_A);
     await expect(

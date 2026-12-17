@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
+import { seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
-import { buyers, otpCodes, outbox } from "../../../db/schema/index.js";
+import { SHOP_A } from "../../../__tests__/helpers.js";
+import { buyers, otpCodes, outbox, shops } from "../../../db/schema/index.js";
 
 const h = setupApp();
 
@@ -22,7 +24,7 @@ describe("buyer otp login", () => {
     expect((await requestOtp("Budi@Mail.com")).statusCode).toBe(200);
     const rows = await h().db.select().from(outbox);
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.payload).toMatchObject({ to: "budi@mail.com", subject: "Kode masuk Anda" });
+    expect(rows[0]?.payload).toMatchObject({ to: "budi@mail.com", subject: "Kode masuk Omza" });
     const res = await verify("budi@mail.com", await lastCode());
     expect(res.statusCode).toBe(200);
     const { token } = res.json().data;
@@ -34,6 +36,29 @@ describe("buyer otp login", () => {
     await requestOtp("budi@mail.com");
     expect((await verify("BUDI@mail.com", await lastCode())).statusCode).toBe(200);
     expect(await h().db.select().from(buyers)).toHaveLength(1);
+  });
+
+  it("sends the code in the look of the shop it was asked from", async () => {
+    await seedShop(h().db, SHOP_A);
+    const ask = (email: string, host: string) =>
+      h().app.inject({
+        method: "POST",
+        url: "/store/v1/auth/otp",
+        headers: { "x-shop-host": host },
+        payload: { email },
+      });
+    await h().db.update(shops).set({ domain: "toko-a.id" }).where(eq(shops.id, SHOP_A));
+    expect((await ask("a@x.com", "toko-a.id")).statusCode).toBe(200);
+    expect((await ask("b@x.com", "asing.id")).statusCode).toBe(200);
+    const rows = await h().db.select().from(outbox).orderBy(outbox.id);
+    expect(rows[0]).toMatchObject({
+      shopId: SHOP_A,
+      payload: { subject: "Kode masuk Toko toko-a" },
+    });
+    expect(rows[1]).toMatchObject({ shopId: null, payload: { subject: "Kode masuk Omza" } });
+    const { code } = rows[0]!.payload.content as { code: string };
+    expect(code).toMatch(/^\d{6}$/);
+    expect(String(rows[0]?.payload.subject)).not.toContain(code);
   });
 
   it("limits requests to 3 per email per 10 minutes", async () => {
