@@ -5,7 +5,7 @@ import { PERMISSIONS } from "../../permissions.js";
 import { orderDetailSchema, orderIdParamsSchema } from "../seller-orders/schema.js";
 import type { SellerOrdersService } from "../seller-orders/service.js";
 import type { BookingService } from "./booking.js";
-import { orderRatesSchema, serviceChoiceSchema } from "./schema.js";
+import { linkCourierBodySchema, orderRatesSchema, serviceChoiceSchema } from "./schema.js";
 import { toRateView } from "./seller-service.js";
 
 const PATH = "/v1/orders/:id/courier";
@@ -64,6 +64,16 @@ export const orderCourierRoutes: FastifyPluginAsyncZod<{
     await booking.cancel(caller, request.params.id);
     reply.ok(await orders.get(caller, request.params.id), { message: "Kurir dibatalkan" });
   });
+
+  app.post(
+    `${PATH}/link`,
+    { preHandler: manage, schema: { params, body: linkCourierBodySchema, response } },
+    async (request, reply) => {
+      const caller = shopCallerOf(request.user);
+      await booking.link(caller, request.params.id, request.body.external_id);
+      reply.ok(await orders.get(caller, request.params.id), { message: "Kurir ditemukan" });
+    }
+  );
 
   app.post(
     `${PATH}/check`,

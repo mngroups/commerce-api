@@ -35,7 +35,8 @@ export type CourierOrder = {
 export type BookFailure = "balance" | "limit" | "plan" | "key" | "unavailable";
 
 /**
- * `duplicate`: this reference was booked before; `orderId` names that booking.
+ * `duplicate`: this reference was booked before; `orderId` names that booking when known. Never
+ * book that reference again: it is free once the first booking is cancelled.
  * `unknown`: no readable answer, so the courier may or may not be booked. Never treat it as a
  * failure: book again with the same reference to find out.
  */
@@ -66,7 +67,10 @@ export interface CourierAggregator {
   book(
     key: string,
     p: {
-      /** Our shipment id: the aggregator refuses a second booking with the same one. */
+      /**
+       * Our shipment id. The aggregator refuses a second booking while the first is active, but
+       * not at the same moment, nor after a cancel: the caller must keep tries apart.
+       */
       referenceId: string;
       origin: CourierContact;
       destination: CourierContact;

@@ -8,8 +8,8 @@
  * - Orders `POST /v1/orders`, `GET /v1/orders/:id`, `POST /v1/orders/:id/cancel`:
  *   https://biteship.com/id/docs/api/orders/create
  * - Error codes: https://biteship.com/id/docs/api/orders/error. Biteship documents no HTTP
- *   statuses, so the `code` decides. A used `reference_id` answers 40002060 with
- *   `details.order_id`. There is no documented low-balance code for orders; the payment
+ *   statuses, so the `code` decides. A used `reference_id` answers 40002060; the docs show
+ *   `details.order_id`, the sandbox leaves it out (2026-12-17). There is no documented low-balance code for orders; the payment
  *   failures 40009001–40009004 are read as one.
  */
 import { AppError } from "@mono/server-kit";

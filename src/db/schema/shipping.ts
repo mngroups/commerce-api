@@ -138,7 +138,10 @@ export const shipments = pgTable(
     shippingAccountId: uuid("shipping_account_id").references(() => shopShippingAccounts.id),
     externalId: varchar("external_id", { length: 80 }),
     trackingUrl: text("tracking_url"),
-    /** Why the booking failed: a `BookFailure`, or the aggregator's own status. */
+    /**
+     * Why the booking failed: a `BookFailure`, or the aggregator's own status. `duplicate` on a
+     * `booking` row: booked before, order id unknown, never to be sent again.
+     */
     failure: varchar("failure", { length: 40 }),
     /** When the last applied answer was asked for; an older answer is ignored. */
     syncedAt: timestamp("synced_at", { withTimezone: true }),

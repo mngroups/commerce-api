@@ -58,6 +58,7 @@ export const serviceChoiceSchema = z.object({
   courier_code: z.string().trim().min(1).max(40),
   service_code: z.string().trim().min(1).max(40),
 });
+export const linkCourierBodySchema = z.object({ external_id: z.string().trim().min(1).max(80) });
 export const courierRateSchema = serviceChoiceSchema.extend({
   courier: z.string(),
   service: z.string(),
@@ -89,7 +90,10 @@ export const orderCourierSchema = z.object({
   service_code: z.string(),
   cost: z.number(),
   tracking_url: z.string().nullable(),
-  /** A `BookFailure`, or the courier's own last word (`cancelled`, `disposed`, …). */
+  /**
+   * A `BookFailure`, or the courier's own last word (`cancelled`, `disposed`, …). `duplicate`
+   * while `booking`: the courier exists in Biteship, but its order id is still to be named.
+   */
   failure: z.string().nullable(),
   mode: z.enum(SHIPPING_MODES),
 });

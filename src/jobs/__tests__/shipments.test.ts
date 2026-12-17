@@ -55,6 +55,8 @@ describe("recovering couriers the webhook missed", () => {
   it("picks exactly the due ones, oldest first, each with its own shop", async () => {
     const booking = await parcel({ status: "booking", updatedAt: ago(3) }, SHOP_B);
     await parcel({ status: "booking", updatedAt: ago(1) });
+    // Refused as a duplicate: it exists and must never be sent again.
+    await parcel({ status: "booking", failure: "duplicate", updatedAt: ago(30) });
     const due: string[] = [];
     for (const [i, status] of (
       ["pending", "picked_up", "in_transit", "returning"] as const
