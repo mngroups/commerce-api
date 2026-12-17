@@ -34,7 +34,8 @@
     "seed:demo": "tsx --env-file-if-exists=.env scripts/seed-demo.ts",
     "seed:showcase": "tsx --env-file-if-exists=.env scripts/seed-showcase.ts",
     "seed:present": "tsx --env-file-if-exists=.env scripts/seed-present.ts",
-    "theme:import": "tsx --env-file-if-exists=.env scripts/theme-import.ts"
+    "theme:import": "tsx --env-file-if-exists=.env scripts/theme-import.ts",
+    "regions:build": "tsx scripts/regions-build.ts"
   },
   "lint-staged": {
     "*.{js,cjs,mjs,ts,json,jsonc,md}": "biome check --write --no-errors-on-unmatched"
