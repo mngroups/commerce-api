@@ -35,6 +35,25 @@ beforeEach(async () => {
   b = (await seedProduct(h().db, SHOP_B, { onHand: 5, price: 20000, sku: "b" })).variant.id;
 });
 
+describe("the buyer's number", () => {
+  it.each(["081234567890", "6281234567890", "+6281234567890"])(
+    "stores %s as one number",
+    async (phone) => {
+      const cart = await store.newCart();
+      await store.add(cart, a, 1);
+      const res = await store.checkout(cart, {
+        expected_total: 60000,
+        shops: [SHOP_A],
+        extra: { address: { ...ADDRESS, phone } },
+      });
+      expect(res.statusCode).toBe(201);
+      const [row] = await h().db.select().from(orders);
+      expect(row?.buyerPhoneE164).toBe("+6281234567890");
+      expect(row?.address.phone).toBe(phone);
+    }
+  );
+});
+
 async function voucher(patch: Partial<typeof vouchers.$inferInsert> = {}) {
   await h()
     .db.insert(vouchers)

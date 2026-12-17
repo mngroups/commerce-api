@@ -239,6 +239,20 @@
       "when": 1797480924329,
       "tag": "0033_rates_problem",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797492099311,
+      "tag": "0034_dazzling_chronomancer",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797492101122,
+      "tag": "0035_order_phone_backfill",
+      "breakpoints": true
     }
   ]
 }

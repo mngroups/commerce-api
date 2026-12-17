@@ -14787,6 +14787,22 @@
                               "nullable": true,
                               "type": "string"
                             },
+                            "cod": {
+                              "type": "object",
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "limit": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "enabled",
+                                "limit"
+                              ],
+                              "additionalProperties": false
+                            },
                             "problem": {
                               "nullable": true,
                               "type": "object",
@@ -14831,6 +14847,7 @@
                             "pickup",
                             "connected_at",
                             "last_webhook_at",
+                            "cod",
                             "problem",
                             "webhook"
                           ],
@@ -15049,6 +15066,22 @@
                               "nullable": true,
                               "type": "string"
                             },
+                            "cod": {
+                              "type": "object",
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "limit": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "enabled",
+                                "limit"
+                              ],
+                              "additionalProperties": false
+                            },
                             "problem": {
                               "nullable": true,
                               "type": "object",
@@ -15093,6 +15126,7 @@
                             "pickup",
                             "connected_at",
                             "last_webhook_at",
+                            "cod",
                             "problem",
                             "webhook"
                           ],
@@ -15219,6 +15253,23 @@
                       "address",
                       "postal_code"
                     ]
+                  },
+                  "cod": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "minimum": 10000,
+                        "maximum": 15000000
+                      }
+                    },
+                    "required": [
+                      "enabled",
+                      "limit"
+                    ]
                   }
                 }
               }
@@ -15301,6 +15352,22 @@
                               "nullable": true,
                               "type": "string"
                             },
+                            "cod": {
+                              "type": "object",
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "limit": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "enabled",
+                                "limit"
+                              ],
+                              "additionalProperties": false
+                            },
                             "problem": {
                               "nullable": true,
                               "type": "object",
@@ -15345,6 +15412,7 @@
                             "pickup",
                             "connected_at",
                             "last_webhook_at",
+                            "cod",
                             "problem",
                             "webhook"
                           ],
@@ -15493,6 +15561,22 @@
                               "nullable": true,
                               "type": "string"
                             },
+                            "cod": {
+                              "type": "object",
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "limit": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "enabled",
+                                "limit"
+                              ],
+                              "additionalProperties": false
+                            },
                             "problem": {
                               "nullable": true,
                               "type": "object",
@@ -15537,6 +15621,7 @@
                             "pickup",
                             "connected_at",
                             "last_webhook_at",
+                            "cod",
                             "problem",
                             "webhook"
                           ],
@@ -15687,6 +15772,22 @@
                               "nullable": true,
                               "type": "string"
                             },
+                            "cod": {
+                              "type": "object",
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "limit": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "enabled",
+                                "limit"
+                              ],
+                              "additionalProperties": false
+                            },
                             "problem": {
                               "nullable": true,
                               "type": "object",
@@ -15731,6 +15832,7 @@
                             "pickup",
                             "connected_at",
                             "last_webhook_at",
+                            "cod",
                             "problem",
                             "webhook"
                           ],

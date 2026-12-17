@@ -263,7 +263,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
   const aggregator = createBiteship({ fetch: opts.fetch, baseUrl: env.BITESHIP_BASE_URL });
   await app.register(shippingAccountRoutes, {
-    service: createShippingAccountService(opts.db, { aggregator, box }),
+    service: createShippingAccountService(opts.db, {
+      aggregator,
+      box,
+      sandboxCheckout: env.SHIPPING_SANDBOX_CHECKOUT,
+    }),
     publicApiUrl: env.PUBLIC_API_URL,
   });
 

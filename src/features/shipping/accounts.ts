@@ -76,7 +76,8 @@ export async function insertShippingAccount(
   values: Pick<
     ShopShippingAccountRow,
     "shopId" | "credentialsEnc" | "webhookSecretEnc" | "mode" | "couriers" | "pickup"
-  >
+  > &
+    Partial<Pick<ShopShippingAccountRow, "codEnabled" | "codLimit">>
 ): Promise<ShopShippingAccountRow> {
   const [row] = await tx.insert(t).values(values).returning();
   return row as ShopShippingAccountRow;
@@ -90,6 +91,8 @@ export async function updateShippingAccount(
     pickup?: Pickup;
     lastWebhookAt?: Date;
     ratesProblem?: RatesProblem | null;
+    codEnabled?: boolean;
+    codLimit?: number;
   }
 ): Promise<ShopShippingAccountRow> {
   const [row] = await tx.update(t).set(patch).where(eq(t.id, id)).returning();

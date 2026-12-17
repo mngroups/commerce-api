@@ -12,6 +12,7 @@ import type { BuyerRow, CartItemRow, OrderRow, ShopRow } from "../../db/schema/i
 import { withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { formatLocal } from "../../lib/local-time.js";
+import { normalizePhone } from "../../lib/phone.js";
 import type { SecretBox } from "../../lib/secret-box.js";
 import { hashToken, newToken } from "../../lib/tokens.js";
 import type { GatewayRegistry } from "../../ports/payment.js";
@@ -237,6 +238,7 @@ export function createCheckoutService(
         checkoutId: checkout.id,
         buyerId: buyer.id,
         buyerSnapshot: { email, name: input.address.recipient, phone: input.address.phone },
+        buyerPhoneE164: normalizePhone(input.address.phone),
         number: await nextOrderNumber(tx, p.shop.id, ctx.now),
         status: "pending_payment",
         statusTokenHash: status.hash,

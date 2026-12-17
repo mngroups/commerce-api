@@ -86,6 +86,10 @@ export const orders = pgTable(
     /** What the buyer chose, in the aggregator's codes; null for the flat rate. */
     courierCode: varchar("courier_code", { length: 40 }),
     serviceCode: varchar("service_code", { length: 40 }),
+    /** `normalizePhone` of the address phone, so `0812…` and `+62812…` are one buyer (COD rules). */
+    buyerPhoneE164: varchar("buyer_phone_e164", { length: 20 }),
+    /** When the seller was reminded that a COD order is about to time out. */
+    codRemindedAt: timestamp("cod_reminded_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -97,6 +101,7 @@ export const orders = pgTable(
     check("orders_fee_check", sql`${t.platformFeeBps} between 0 and 10000`),
     index("orders_shop_created_idx").on(t.shopId, t.createdAt.desc()),
     index("orders_pending_idx").on(t.status, t.paymentExpiresAt),
+    index("orders_shop_phone_idx").on(t.shopId, t.buyerPhoneE164),
   ]
 );
 
