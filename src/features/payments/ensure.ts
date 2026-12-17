@@ -12,8 +12,10 @@ import type {
   PaymentGateway,
   WebhookEvent,
 } from "../../ports/payment.js";
+import { mailPayload } from "../mail/content.js";
 import { confirmPaid } from "../orders/confirm.js";
 import { ordersRepository as orders } from "../orders/repository.js";
+import { formatRupiah } from "../vouchers/service.js";
 import { accountById, credentialsOf } from "./accounts.js";
 
 export const MESSAGES_PAYMENTS = {
@@ -105,11 +107,17 @@ export function createPaymentService(
         await enqueue(tx, {
           shopId: order.shopId,
           topic: "notification.send",
-          payload: {
-            to: email,
-            subject: `Menunggu pembayaran — ${order.number}`,
-            text: `Terima kasih, pesanan ${order.number} dari ${shop.name} sudah kami terima.\nBayar di: ${payment.redirectUrl}\nBayar sebelum ${formatLocal(order.paymentExpiresAt ?? now())}.`,
-          },
+          payload: mailPayload(email, `Menunggu pembayaran — ${order.number}`, {
+            title: "Tinggal bayar",
+            intro: `Terima kasih! Pesananmu dari ${shop.name} sudah kami terima.`,
+            rows: [
+              { label: "Pesanan", value: order.number },
+              { label: "Total", value: formatRupiah(order.total) },
+              { label: "Bayar sebelum", value: formatLocal(order.paymentExpiresAt ?? now()) },
+            ],
+            action: { label: "Bayar sekarang", url: payment.redirectUrl },
+            note: "Pesanan batal otomatis kalau lewat batas waktu.",
+          }),
         });
       }
       return saved as OrderRow;

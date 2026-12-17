@@ -13,8 +13,14 @@ export type OutboxTopic =
 
 export type OutboxPayload = Record<string, unknown>;
 
+export type OutboxContext = {
+  shopId: string | null;
+  /** The drain's transaction. Reads through it need no second connection; nest them in a savepoint. */
+  tx?: Db;
+};
+
 export type OutboxHandlers = Partial<
-  Record<OutboxTopic, (payload: OutboxPayload, ctx: { shopId: string | null }) => Promise<void>>
+  Record<OutboxTopic, (payload: OutboxPayload, ctx: OutboxContext) => Promise<void>>
 >;
 
 /** After this many failures an event is closed with its last error (dead letter). */
@@ -50,7 +56,7 @@ export function drainOutbox(
     for (const row of rows) {
       const handler = handlers[row.topic as OutboxTopic];
       try {
-        await handler?.(row.payload, { shopId: row.shopId });
+        await handler?.(row.payload, { shopId: row.shopId, tx: tx as unknown as Db });
         await tx.update(outbox).set({ doneAt: sql`now()` }).where(eq(outbox.id, row.id));
         done += 1;
       } catch (err) {

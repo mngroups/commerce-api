@@ -121,6 +121,7 @@ describe("checkout with xendit", () => {
     expect(row?.paymentAccountId).toEqual(expect.any(String));
     const [mail] = await mails();
     expect(String(mail?.payload.text)).toContain("https://pay.test/inv_1");
+    expect(mail?.payload.content).toMatchObject({ action: { url: "https://pay.test/inv_1" } });
   });
 
   it("makes one gateway call for a brand-new order: no lookup before creating", async () => {

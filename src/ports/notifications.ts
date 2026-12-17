@@ -1,10 +1,21 @@
 import nodemailer from "nodemailer";
 
+/** An inline image: the HTML shows it as `cid:<cid>`. */
+export type MailAttachment = {
+  cid: string;
+  filename: string;
+  contentType: string;
+  content: Buffer;
+};
+
 /** `to` is an email, or an E.164 number for WhatsApp. No channel means email. */
 export type Notification = {
   to: string;
   subject: string;
   text: string;
+  /** Email only: the designed version of `text`. */
+  html?: string;
+  attachments?: MailAttachment[];
   channel?: "email" | "whatsapp";
 };
 
@@ -33,7 +44,8 @@ export function createSmtpSender(
   const transport = createTransport(url);
   return {
     async send(m) {
-      await transport.sendMail({ from, to: m.to, subject: m.subject, text: m.text });
+      const { to, subject, text, html, attachments } = m;
+      await transport.sendMail({ from, to, subject, text, ...(html && { html, attachments }) });
     },
   };
 }
