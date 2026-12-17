@@ -68,6 +68,20 @@ export const checkoutRoutes: FastifyPluginAsyncZod<{
   );
 
   app.post(
+    "/orders/:token/cancel",
+    {
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      schema: {
+        params: z.object({ token: z.string().min(1).max(100) }),
+        response: { 200: envelopeSchema(storeOrderSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await service.cancel(request.params.token), { message: "Pesanan dibatalkan" });
+    }
+  );
+
+  app.post(
     "/shipping/quote",
     {
       config: { rateLimit: quoteRateLimit },

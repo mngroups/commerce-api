@@ -16,7 +16,7 @@ import {
 import { createHandlers } from "./handlers.js";
 import { drainOutbox } from "./outbox.js";
 import { recoverShipments } from "./shipments.js";
-import { purgeDisconnectedKeys, sweepExpired } from "./sweep.js";
+import { purgeDisconnectedKeys, remindCod, sweepExpired } from "./sweep.js";
 
 export function notifierFromEnv(
   env: Pick<Env, "SMTP_URL" | "MAIL_FROM"> & Partial<Pick<Env, "WHATSAPP_SENDER">>
@@ -66,6 +66,7 @@ export function createJobs(deps: {
   return {
     sweep: async () => {
       const { expiredOrders } = await sweepExpired(deps.db, new Date());
+      await remindCod(deps.db, new Date());
       await purgeDisconnectedKeys(deps.db);
       await purgeDisconnectedShippingKeys(deps.db);
       await deleteExpiredQuotes(deps.db, new Date());

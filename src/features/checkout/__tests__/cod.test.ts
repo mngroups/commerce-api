@@ -234,3 +234,37 @@ describe("a COD checkout", () => {
     expect(res.json().data.orders[0].status).toBe("pending_payment");
   });
 });
+
+describe("the buyer cancelling", () => {
+  const cancel = (token: string) =>
+    h().app.inject({ method: "POST", url: `/store/v1/orders/${token}/cancel` });
+
+  it("lets the buyer cancel while waiting, and not after", async () => {
+    const order = await placeCod();
+    const res = await cancel(order.status_token);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.status).toBe("cancelled");
+    expect(await variantRow()).toMatchObject({ onHand: 1, reserved: 0 });
+
+    await h().db.update(variants).set({ onHand: 2 }).where(eq(variants.id, variant));
+    const second = await placeCod();
+    const accepted = await h().app.inject({
+      method: "POST",
+      url: `/v1/orders/${second.id}/accept`,
+      headers: await h().as(["shop.order:view", "shop.order:manage"], { orgId: SHOP_A }),
+    });
+    expect(accepted.statusCode).toBe(200);
+    expect((await cancel(second.status_token)).statusCode).toBe(422);
+  });
+
+  it("never lets the buyer cancel a prepaid order here", async () => {
+    const cart = await cartWithItem();
+    const jne = await jneFor(cart);
+    const res = await checkout(cart, jne.option_id, { payment: "online" });
+    expect(res.statusCode).toBe(201);
+    const { status_token } = res.json().data.orders[0];
+    expect((await cancel(status_token)).statusCode).toBe(422);
+    const [row] = await h().db.select().from(orders);
+    expect(row?.status).toBe("pending_payment");
+  });
+});

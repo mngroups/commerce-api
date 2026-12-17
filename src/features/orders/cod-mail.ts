@@ -37,3 +37,15 @@ export function codMails(p: {
   });
   return [buyer, seller];
 }
+
+/** Once, 6 hours before an unconfirmed COD order lapses. */
+export function codReminderMail(order: OrderRow, to: string): ReturnType<typeof mailPayload> {
+  return mailPayload(to, `Pengingat: pesanan COD ${order.number} menunggu konfirmasi`, {
+    title: "Pesanan COD belum dikonfirmasi",
+    intro: `Pesanan ini batal otomatis dalam 6 jam kalau belum dikonfirmasi.`,
+    rows: [
+      { label: "Pesanan", value: order.number },
+      { label: "Total", value: formatRupiah(order.total) },
+    ],
+  });
+}

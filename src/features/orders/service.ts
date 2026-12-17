@@ -26,10 +26,48 @@ export const MESSAGES_ORDERS = {
   notFound: "Pesanan tidak ditemukan",
 } as const;
 
+/** A COD order accepted, rejected or lapsed; its other mails are the prepaid ones. */
+function codMail(
+  order: OrderRow,
+  source: StatusSource
+): { subject: string; content: MailContent } | null {
+  const rows = [
+    { label: "Pesanan", value: order.number },
+    { label: "Total", value: formatRupiah(order.total) },
+  ];
+  if (order.status === "processing") {
+    return {
+      subject: `Pesanan dikonfirmasi — ${order.number}`,
+      content: {
+        title: "Pesanan dikonfirmasi",
+        intro: `Toko sudah mengonfirmasi pesananmu. Siapkan uang tunai ${formatRupiah(order.total)} saat kurir datang.`,
+        rows,
+      },
+    };
+  }
+  if (order.status !== "cancelled" || source === "buyer") return null;
+  const lapsed = source === "system";
+  return {
+    subject: `Pesanan dibatalkan — ${order.number}`,
+    content: {
+      title: "Pesanan dibatalkan",
+      intro: lapsed
+        ? "Toko tidak mengonfirmasi pesananmu dalam 24 jam, jadi pesanan ini dibatalkan."
+        : "Toko membatalkan pesananmu.",
+      rows,
+      note: "Kamu tidak perlu membayar apa pun.",
+    },
+  };
+}
+
 /** What the buyer is told when the order reaches these statuses. */
-function buyerMail(order: OrderRow): { subject: string; content: MailContent } | null {
+function buyerMail(
+  order: OrderRow,
+  source: StatusSource
+): { subject: string; content: MailContent } | null {
   const number = { label: "Pesanan", value: order.number };
   const total = { label: "Total", value: formatRupiah(order.total) };
+  if (order.paymentMethod === "cod" && order.status !== "shipped") return codMail(order, source);
   switch (order.status) {
     case "paid":
       return {
@@ -109,7 +147,7 @@ export async function transitionOrder(
     topic: "order.status_changed",
     payload: { order_id: row.id, number: row.number, from: p.order.status, to: p.to },
   });
-  const mail = buyerMail(row);
+  const mail = buyerMail(row, p.source);
   if (mail && row.buyerSnapshot.email) {
     await enqueue(tx, {
       shopId: row.shopId,

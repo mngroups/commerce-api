@@ -23,17 +23,17 @@ import { type MailContent, mailPayload } from "../mail/content.js";
 import { codMails } from "../orders/cod-mail.js";
 import { nextOrderNumber } from "../orders/numbering.js";
 import { ordersRepository as orders } from "../orders/repository.js";
-import { MESSAGES_ORDERS, toStoreOrder } from "../orders/service.js";
+import { MESSAGES_ORDERS, toStoreOrder, transitionOrder } from "../orders/service.js";
 import { resolveGateway } from "../payments/accounts.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { isMallEligible, isVariantOnMall, MESSAGES_MALL } from "../plans/eligibility.js";
 import { entitlementOf } from "../plans/service.js";
 import { COD_CONFIRM_MS, codHistory, codOffer, MESSAGE_COD_UNAVAILABLE } from "../shipping/cod.js";
 import type { ChosenQuote, QuoteItem, ShippingQuotes } from "../shipping/quotes.js";
-import { reserve } from "../stock/service.js";
+import { releaseReservation, reserve } from "../stock/service.js";
 import { calcDiscount } from "../vouchers/calc.js";
 import { vouchersRepository } from "../vouchers/repository.js";
-import { formatRupiah, MESSAGES_VOUCHERS, redeem } from "../vouchers/service.js";
+import { formatRupiah, MESSAGES_VOUCHERS, redeem, releaseRedemption } from "../vouchers/service.js";
 
 export const MESSAGES_CHECKOUT = {
   emptyCart: "Keranjang kosong",
@@ -433,6 +433,33 @@ export function createCheckoutService(
       return withSystem(db, async (tx) => {
         const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
         return toStoreOrder(order, await orders.linesOf(tx, [order.id]), shop);
+      });
+    },
+
+    /**
+     * The buyer takes back a COD order the shop has not accepted yet: stock and voucher use
+     * go back. Anything else (prepaid, or already accepted) answers 422.
+     */
+    cancel(token: string): Promise<StoreOrder> {
+      // system: a guest token names no shop until its order is found; the order names it.
+      return withSystem(db, async (tx) => {
+        const found = await orders.byTokenHash(tx, hashToken(token));
+        if (!found) throw new AppError(404, MESSAGES_ORDERS.notFound);
+        const order = (await orders.lock(tx, found.id)) as OrderRow;
+        if (order.status !== "awaiting_confirmation") {
+          throw new AppError(422, MESSAGES_ORDERS.badTransition);
+        }
+        const actor = order.buyerSnapshot.email ?? "buyer";
+        const cancelled = await transitionOrder(tx, {
+          order,
+          to: "cancelled",
+          source: "buyer",
+          actor,
+        });
+        await releaseReservation(tx, order.id, actor);
+        await releaseRedemption(tx, order.id);
+        const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
+        return toStoreOrder(cancelled, await orders.linesOf(tx, [order.id]), shop);
       });
     },
 

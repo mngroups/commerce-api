@@ -7,6 +7,15 @@ export const COD_REFUSAL_LIMIT = 2;
 /** How long a COD order waits for the seller before it lapses. */
 export const COD_CONFIRM_MS = 24 * 60 * 60 * 1000;
 export const MESSAGE_COD_UNAVAILABLE = "COD tidak tersedia untuk pesanan ini";
+/** The seller is reminded this long before a COD order lapses. */
+export const COD_REMIND_BEFORE_MS = 6 * 60 * 60 * 1000;
+
+export const MESSAGES_COD = {
+  stockGone: "Stok habis",
+  notPaid: "Pesanan COD dibayar saat barang diterima",
+  nothingToRefund: "Pesanan COD belum dibayar, jadi tidak ada dana yang dikembalikan",
+  courierOnly: "Pesanan COD dikirim lewat kurir yang dipesan di sini",
+} as const;
 
 /** The number's history in one shop: every completed order, and refused COD parcels. */
 export async function codHistory(

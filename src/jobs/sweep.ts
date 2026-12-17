@@ -2,11 +2,14 @@ import { and, eq, gt, inArray, ne, notExists, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { orders, shopPaymentAccounts } from "../db/schema/index.js";
 import { withShop, withSystem } from "../db/with-shop.js";
+import { codReminderMail } from "../features/orders/cod-mail.js";
 import { LATE_CONFIRM_MS } from "../features/orders/confirm.js";
 import { ordersRepository } from "../features/orders/repository.js";
 import { transitionOrder } from "../features/orders/service.js";
+import { COD_REMIND_BEFORE_MS } from "../features/shipping/cod.js";
 import { releaseReservation } from "../features/stock/service.js";
 import { releaseRedemption } from "../features/vouchers/service.js";
+import { enqueue } from "./outbox.js";
 
 const BATCH = 100;
 
@@ -24,14 +27,45 @@ export async function sweepExpired(
   for (const due of await ordersRepository.duePending(db, now, BATCH)) {
     await withShop(db, due.shopId, async (tx) => {
       const order = await ordersRepository.lock(tx, due.id);
-      if (order?.status !== "pending_payment") return;
-      await transitionOrder(tx, { order, to: "expired", source: "system", actor: "system" });
+      if (order?.status !== "pending_payment" && order?.status !== "awaiting_confirmation") return;
+      // An unconfirmed COD order was never late with a payment: it is cancelled, not expired.
+      const to = order.status === "awaiting_confirmation" ? "cancelled" : "expired";
+      await transitionOrder(tx, { order, to, source: "system", actor: "system" });
       releasedReservations += await releaseReservation(tx, order.id, "system");
       await releaseRedemption(tx, order.id);
       expiredOrders += 1;
     });
   }
   return { expiredOrders, releasedReservations };
+}
+
+/**
+ * Reminds the seller once, by the shop's billing email, that a COD order lapses within 6
+ * hours. Returns how many reminders were queued.
+ */
+export async function remindCod(db: Db, now: Date): Promise<number> {
+  const before = new Date(now.getTime() + COD_REMIND_BEFORE_MS);
+  // system: due orders span shops; each is then handled inside its own shop.
+  const due = await withSystem(db, (tx) =>
+    ordersRepository.dueCodReminders(tx, now, before, BATCH)
+  );
+  let sent = 0;
+  for (const d of due) {
+    await withShop(db, d.shopId, async (tx) => {
+      const order = await ordersRepository.lock(tx, d.id);
+      if (order?.status !== "awaiting_confirmation" || order.codRemindedAt) return;
+      const shop = await ordersRepository.shop(tx, d.shopId);
+      if (!shop?.billingEmail) return;
+      await enqueue(tx, {
+        shopId: d.shopId,
+        topic: "notification.send",
+        payload: codReminderMail(order, shop.billingEmail),
+      });
+      await ordersRepository.markCodReminded(tx, order.id, now);
+      sent += 1;
+    });
+  }
+  return sent;
 }
 
 /**

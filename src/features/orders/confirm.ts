@@ -2,6 +2,7 @@ import { AppError } from "@mono/server-kit";
 import { sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { type OrderRow, type StatusSource, shopCustomers } from "../../db/schema/index.js";
+import { MESSAGES_COD } from "../shipping/cod.js";
 import { stockRepository } from "../stock/repository.js";
 import { baseQty, convertReservation, MESSAGES_STOCK, reserve } from "../stock/service.js";
 import { reclaimRedemption } from "../vouchers/service.js";
@@ -19,9 +20,16 @@ export const LATE_CONFIRM_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Turns the order's stock into a sale. Lines whose reservation is no longer held (expired
- * and released, possibly by another checkout) are reserved again first; short stock → 409.
+ * and released, possibly by another checkout) are reserved again first; short stock → 409
+ * with `gone`: a paid order says to refund, a COD order has nothing to refund.
  */
-async function sellStock(tx: Db, order: OrderRow, actor: string, now: Date) {
+export async function sellStock(
+  tx: Db,
+  order: OrderRow,
+  actor: string,
+  now: Date,
+  gone: string = MESSAGES_CONFIRM.stockGone
+) {
   const held = new Set((await stockRepository.heldForOrder(tx, order.id)).map((r) => r.variantId));
   const missing = (await repo.linesOf(tx, [order.id]))
     .filter((l) => !held.has(l.variantId))
@@ -38,7 +46,7 @@ async function sellStock(tx: Db, order: OrderRow, actor: string, now: Date) {
       });
     } catch (err) {
       if (err instanceof AppError && err.message === MESSAGES_STOCK.short) {
-        throw new AppError(409, MESSAGES_CONFIRM.stockGone);
+        throw new AppError(409, gone);
       }
       throw err;
     }
@@ -58,6 +66,8 @@ export async function confirmPaid(
 ): Promise<OrderRow> {
   const order = await repo.lock(tx, orderId);
   if (!order) throw new AppError(404, "Pesanan tidak ditemukan");
+  // A COD order is paid in cash at the door; only its delivery posts the income.
+  if (order.paymentMethod === "cod") throw new AppError(422, MESSAGES_COD.notPaid);
   if (moneyReceived(order)) return order;
   if (
     order.status === "expired" &&

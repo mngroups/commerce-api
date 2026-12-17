@@ -5,7 +5,7 @@ import type { OrderRow, SalesChannelRow } from "../../db/schema/index.js";
 import { withShop } from "../../db/with-shop.js";
 import { newToken } from "../../lib/tokens.js";
 import type { GatewayCredentials, PaymentGateway } from "../../ports/payment.js";
-import { confirmPaid } from "../orders/confirm.js";
+import { confirmPaid, sellStock } from "../orders/confirm.js";
 import { ordersRepository } from "../orders/repository.js";
 import { postRefund, returnStock } from "../orders/returns.js";
 import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
@@ -13,6 +13,7 @@ import { channelKind } from "../orders/state-machine.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { shipmentsRepository } from "../shipments/repository.js";
 import type { BookingService } from "../shipping/booking.js";
+import { MESSAGES_COD } from "../shipping/cod.js";
 import { releaseReservation } from "../stock/service.js";
 import { releaseRedemption } from "../vouchers/service.js";
 import { sellerOrdersRepository as repo } from "./repository.js";
@@ -146,9 +147,32 @@ export function createSellerOrdersService(
       });
     },
 
+    /**
+     * "Terima pesanan" on a COD order: its reservation becomes a sale. Stock released after
+     * the time limit and bought since → 409; the order keeps waiting for a reject.
+     */
+    accept(caller: ShopCaller, id: string): Promise<OrderDetail> {
+      return scoped(caller, async (tx) => {
+        const order = await locked(tx, id);
+        if (order.status !== "awaiting_confirmation") {
+          throw new AppError(422, MESSAGES_ORDERS.badTransition);
+        }
+        await sellStock(tx, order, caller.userName, new Date(), MESSAGES_COD.stockGone);
+        await transitionOrder(tx, {
+          order,
+          to: "processing",
+          source: "seller",
+          actor: caller.userName,
+        });
+        return detail(tx, id);
+      });
+    },
+
     ship(caller: ShopCaller, id: string, body: ShipBody): Promise<OrderDetail> {
       return scoped(caller, async (tx) => {
         const order = await locked(tx, id);
+        // The cash is collected by the courier booked here; a seller's own parcel can't do that.
+        if (order.paymentMethod === "cod") throw new AppError(422, MESSAGES_COD.courierOnly);
         await deps.booking.assertNoneComing(tx, id);
         await transitionOrder(tx, {
           order,
@@ -233,6 +257,9 @@ export function createSellerOrdersService(
       const result = await scoped(caller, async (tx) => {
         const order = await locked(tx, id);
         await deps.booking.assertNoneComing(tx, id);
+        if (body.refunded && order.paymentMethod === "cod") {
+          throw new AppError(422, MESSAGES_COD.nothingToRefund);
+        }
         if (order.status === "pending_payment" && order.paymentAccountId && order.paymentRef) {
           // Read under the lock; the gateway call waits until the cancel has committed.
           const g = await deps.payments.gatewayOf(tx, order).catch(() => null);
