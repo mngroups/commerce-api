@@ -20,6 +20,7 @@ import { buyersRepository } from "../buyers/repository.js";
 import { cartRepository, type VariantInfo } from "../cart/repository.js";
 import { type CartService, MESSAGES_CART, variantLabel } from "../cart/service.js";
 import { type MailContent, mailPayload } from "../mail/content.js";
+import { codMails } from "../orders/cod-mail.js";
 import { nextOrderNumber } from "../orders/numbering.js";
 import { ordersRepository as orders } from "../orders/repository.js";
 import { MESSAGES_ORDERS, toStoreOrder } from "../orders/service.js";
@@ -27,6 +28,7 @@ import { resolveGateway } from "../payments/accounts.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { isMallEligible, isVariantOnMall, MESSAGES_MALL } from "../plans/eligibility.js";
 import { entitlementOf } from "../plans/service.js";
+import { COD_CONFIRM_MS, codHistory, codOffer, MESSAGE_COD_UNAVAILABLE } from "../shipping/cod.js";
 import type { ChosenQuote, QuoteItem, ShippingQuotes } from "../shipping/quotes.js";
 import { reserve } from "../stock/service.js";
 import { calcDiscount } from "../vouchers/calc.js";
@@ -39,7 +41,7 @@ export const MESSAGES_CHECKOUT = {
   badShipping: "Pilihan pengiriman tidak valid",
   unavailable: (name: string) => `Produk ${name} tidak tersedia lagi`,
   demoShop: "Toko demo tidak menerima pesanan",
-  codUnavailable: "COD tidak tersedia untuk pesanan ini",
+  codUnavailable: MESSAGE_COD_UNAVAILABLE,
 } as const;
 
 /** Decided by the calling surface, never by the buyer: a storefront or the mall. */
@@ -184,6 +186,22 @@ export function createCheckoutService(
     if (items.length === 0) throw new AppError(422, MESSAGES_CHECKOUT.emptyCart);
     const plans = await plan(tx, input, cart.id, items, ctx.now);
     if (plans.some((p) => p.shop.isDemo)) throw new AppError(409, MESSAGES_CHECKOUT.demoShop);
+    const cod = input.payment === "cod";
+    const phoneE164 = normalizePhone(input.address.phone);
+    if (cod) {
+      // The quote's promise is checked again on the final total, after any voucher.
+      for (const p of plans) {
+        const refused = phoneE164 ? (await codHistory(tx, p.shop.id, phoneE164)).refused : 0;
+        const ok = codOffer({
+          account: p.quote.account,
+          serviceCod: p.quote.cod,
+          total: p.total,
+          phoneE164,
+          refused,
+        });
+        if (!ok) throw new AppError(422, MESSAGES_CHECKOUT.codUnavailable);
+      }
+    }
     if (ctx.channel === "mall") {
       for (const p of plans) {
         if (!(await isMallEligible(tx, p.shop.id))) {
@@ -230,24 +248,33 @@ export function createCheckoutService(
         ? ((await entitlementOf(tx, p.shop.id))?.mallFeeBps ?? 0)
         : 0;
       const status = newToken();
-      const expiresAt = new Date(ctx.now.getTime() + p.shop.orderExpiryHours * HOUR_MS);
-      const { gateway, accountId } = await resolveGateway(tx, p.shop.id, deps.gateways, deps.box);
+      // A COD order waits a day for the seller, whatever the shop's payment window.
+      const expiresAt = new Date(
+        ctx.now.getTime() + (cod ? COD_CONFIRM_MS : p.shop.orderExpiryHours * HOUR_MS)
+      );
+      const { method, accountId } = cod
+        ? { method: "cod" as const, accountId: null }
+        : await resolveGateway(tx, p.shop.id, deps.gateways, deps.box).then((r) => ({
+            method: r.gateway.method,
+            accountId: r.accountId,
+          }));
+      const firstStatus = cod ? "awaiting_confirmation" : "pending_payment";
       const order = await orders.insertOrder(tx, {
         shopId: p.shop.id,
         channelId: channel.id,
         checkoutId: checkout.id,
         buyerId: buyer.id,
         buyerSnapshot: { email, name: input.address.recipient, phone: input.address.phone },
-        buyerPhoneE164: normalizePhone(input.address.phone),
+        buyerPhoneE164: phoneE164,
         number: await nextOrderNumber(tx, p.shop.id, ctx.now),
-        status: "pending_payment",
+        status: firstStatus,
         statusTokenHash: status.hash,
         subtotal: p.subtotal,
         discountAmount: p.discount,
         voucherCode: p.voucherCode,
         shippingCost: p.quote.cost,
         total: p.total,
-        paymentMethod: gateway.method,
+        paymentMethod: method,
         platformFeeBps,
         paymentAccountId: accountId,
         paymentExpiresAt: expiresAt,
@@ -276,7 +303,7 @@ export function createCheckoutService(
         shopId: p.shop.id,
         orderId: order.id,
         fromStatus: null,
-        toStatus: "pending_payment",
+        toStatus: firstStatus,
         source: "buyer",
         actor: email,
       });
@@ -303,9 +330,13 @@ export function createCheckoutService(
       await enqueue(tx, {
         shopId: p.shop.id,
         topic: "order.status_changed",
-        payload: { order_id: order.id, number: order.number, from: null, to: "pending_payment" },
+        payload: { order_id: order.id, number: order.number, from: null, to: firstStatus },
       });
-      if (accountId) {
+      if (cod) {
+        for (const mail of codMails({ order, shop: p.shop })) {
+          await enqueue(tx, { shopId: p.shop.id, topic: "notification.send", payload: mail });
+        }
+      } else if (accountId) {
         // Gateway orders mail their payment link once it exists (`ensurePayment`).
         gatewayOrders.push(order.id);
       } else {
@@ -353,8 +384,6 @@ export function createCheckoutService(
       input: CheckoutInput,
       ctx: { buyer: BuyerRow | null; now: Date; channel: SurfaceChannel }
     ): Promise<CheckoutResult> {
-      // No shop can offer it yet: never place it as a prepaid order the buyer did not choose.
-      if (input.payment === "cod") throw new AppError(422, MESSAGES_CHECKOUT.codUnavailable);
       try {
         // system: a checkout is not yet any shop's; every lookup names its shop explicitly.
         const { result, gatewayOrders } = await withSystem(db, (tx) => placeIn(tx, input, ctx));

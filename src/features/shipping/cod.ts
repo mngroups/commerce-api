@@ -1,0 +1,42 @@
+import { and, count, eq, inArray } from "drizzle-orm";
+import type { Db } from "../../db/client.js";
+import { orders, type ShopShippingAccountRow } from "../../db/schema/index.js";
+
+/** A number whose COD parcels came back this often is offered prepaid only, in that shop. */
+export const COD_REFUSAL_LIMIT = 2;
+/** How long a COD order waits for the seller before it lapses. */
+export const COD_CONFIRM_MS = 24 * 60 * 60 * 1000;
+export const MESSAGE_COD_UNAVAILABLE = "COD tidak tersedia untuk pesanan ini";
+
+/** The number's history in one shop: every completed order, and refused COD parcels. */
+export async function codHistory(
+  tx: Db,
+  shopId: string,
+  phoneE164: string
+): Promise<{ completed: number; refused: number }> {
+  const mine = and(eq(orders.shopId, shopId), eq(orders.buyerPhoneE164, phoneE164));
+  const [done] = await tx
+    .select({ n: count() })
+    .from(orders)
+    .where(and(mine, eq(orders.status, "completed")));
+  const [back] = await tx
+    .select({ n: count() })
+    .from(orders)
+    .where(
+      and(mine, eq(orders.paymentMethod, "cod"), inArray(orders.status, ["returning", "returned"]))
+    );
+  return { completed: done?.n ?? 0, refused: back?.n ?? 0 };
+}
+
+/** The one rule for quotes and for checkout. */
+export function codOffer(p: {
+  account: ShopShippingAccountRow | null;
+  serviceCod: boolean;
+  total: number;
+  phoneE164: string | null;
+  refused: number;
+}): boolean {
+  if (!p.account?.codEnabled || !p.serviceCod || !p.phoneE164) return false;
+  if (p.total <= 0 || p.total > p.account.codLimit) return false;
+  return p.refused < COD_REFUSAL_LIMIT;
+}
