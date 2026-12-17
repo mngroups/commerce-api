@@ -46,6 +46,7 @@ import { planRoutes } from "./features/plans/routes.js";
 import { createPlansService, createPlatformPlansService } from "./features/plans/service.js";
 import { platformCategoryRoutes } from "./features/platform-categories/routes.js";
 import { createPlatformCategoriesService } from "./features/platform-categories/service.js";
+import { regionRoutes } from "./features/regions/routes.js";
 import { sellerOrderRoutes } from "./features/seller-orders/routes.js";
 import { createSellerOrdersService } from "./features/seller-orders/service.js";
 import { createBookingService } from "./features/shipping/booking.js";
@@ -283,6 +284,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const vouchers = createVouchersService(opts.db, { singleShopId: env.SINGLE_SHOP_ID });
   await app.register(voucherRoutes, { service: vouchers });
 
+  await app.register(regionRoutes, { prefix: "/v1" });
   await app.register(storeScope, {
     prefix: "/store/v1",
     db: opts.db,

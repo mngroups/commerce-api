@@ -17,6 +17,7 @@ import type { PaymentService } from "../features/payments/ensure.js";
 import { paymentRoutes } from "../features/payments/routes.js";
 import { admitMallItem } from "../features/plans/eligibility.js";
 import { createPlatformCategoriesService } from "../features/platform-categories/service.js";
+import { regionRoutes } from "../features/regions/routes.js";
 import type { BookingService } from "../features/shipping/booking.js";
 import type { ShippingQuotes } from "../features/shipping/quotes.js";
 import { shippingWebhookRoutes } from "../features/shipping/webhook-routes.js";
@@ -119,6 +120,7 @@ export const storeScope: FastifyPluginAsync<{
       guard: createMallGuard(env.MALL_CLIENT_SECRETS),
     });
   }
+  await app.register(regionRoutes);
   await app.register(storeVoucherRoutes, { service: vouchers });
   await app.register(paymentRoutes, { db, gateways, payments, box });
   await app.register(shippingWebhookRoutes, { db, booking, box });
