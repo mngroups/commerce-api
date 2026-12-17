@@ -15,4 +15,14 @@ describe("what a status means for goods and money", () => {
       ["paid", "processing", "shipped", "completed", "returning", "returned"].sort()
     );
   });
+
+  it("is not paid while shipped", () => {
+    expect(moneyReceived({ status: "shipped", paymentMethod: "cod" })).toBe(false);
+  });
+
+  it("counts a COD order as paid only once completed", () => {
+    expect(having((status) => moneyReceived({ status, paymentMethod: "cod" }))).toEqual([
+      "completed",
+    ]);
+  });
 });

@@ -6,7 +6,7 @@ import { MESSAGES_COD } from "../shipping/cod.js";
 import { stockRepository } from "../stock/repository.js";
 import { baseQty, convertReservation, MESSAGES_STOCK, reserve } from "../stock/service.js";
 import { reclaimRedemption } from "../vouchers/service.js";
-import { paymentEntries, postLedger } from "./ledger.js";
+import { type LedgerInput, paymentEntries, postLedger } from "./ledger.js";
 import { moneyReceived } from "./paid.js";
 import { ordersRepository as repo } from "./repository.js";
 import { transitionOrder } from "./service.js";
@@ -80,38 +80,53 @@ export async function confirmPaid(
   }
   if (order.status === "expired") await reclaimRedemption(tx, order);
   const paid = await transitionOrder(tx, { order, to: "paid", source: p.source, actor: p.actor });
-  const entries = paymentEntries(paid, p.now);
-  if (p.gatewayFee) {
-    entries.push({
-      shopId: paid.shopId,
-      orderId: paid.id,
-      channelId: paid.channelId,
-      type: "gateway_fee",
-      amount: -p.gatewayFee,
-      externalRef: p.externalRef,
-      occurredAt: p.now,
-    });
-  }
-  await postLedger(tx, entries);
+  const fee: LedgerInput[] = p.gatewayFee
+    ? [
+        {
+          shopId: paid.shopId,
+          orderId: paid.id,
+          channelId: paid.channelId,
+          type: "gateway_fee",
+          amount: -p.gatewayFee,
+          externalRef: p.externalRef,
+          occurredAt: p.now,
+        },
+      ]
+    : [];
+  await recordIncome(tx, paid, p.now, fee);
+  return paid;
+}
+
+/**
+ * The order's income: sale, discount, shipping and mall fee entries plus `extra`, and the
+ * customer's order count and spend. Used by confirmPaid and by COD delivery; the caller's
+ * status change is what keeps it from running twice.
+ */
+export async function recordIncome(
+  tx: Db,
+  paid: OrderRow,
+  now: Date,
+  extra: LedgerInput[] = []
+): Promise<void> {
+  await postLedger(tx, [...paymentEntries(paid, now), ...extra]);
   if (paid.buyerId) {
     await tx
       .insert(shopCustomers)
       .values({
         shopId: paid.shopId,
         buyerId: paid.buyerId,
-        firstOrderAt: p.now,
-        lastOrderAt: p.now,
+        firstOrderAt: now,
+        lastOrderAt: now,
         orderCount: 1,
         totalSpent: paid.total,
       })
       .onConflictDoUpdate({
         target: [shopCustomers.shopId, shopCustomers.buyerId],
         set: {
-          lastOrderAt: p.now,
+          lastOrderAt: now,
           orderCount: sql`${shopCustomers.orderCount} + 1`,
           totalSpent: sql`${shopCustomers.totalSpent} + ${paid.total}`,
         },
       });
   }
-  return paid;
 }

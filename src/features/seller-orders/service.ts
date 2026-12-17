@@ -202,8 +202,13 @@ export function createSellerOrdersService(
 
     complete(caller: ShopCaller, id: string): Promise<OrderDetail> {
       return scoped(caller, async (tx) => {
+        const order = await locked(tx, id);
+        // Its income is posted when the courier reports the cash collected, never by hand.
+        if (order.paymentMethod === "cod") {
+          throw new AppError(422, MESSAGES_COD.completesOnDelivery);
+        }
         await transitionOrder(tx, {
-          order: await locked(tx, id),
+          order,
           to: "completed",
           source: "seller",
           actor: caller.userName,
@@ -234,6 +239,7 @@ export function createSellerOrdersService(
     refund(caller: ShopCaller, id: string): Promise<OrderDetail> {
       return scoped(caller, async (tx) => {
         const order = await locked(tx, id);
+        if (order.paymentMethod === "cod") throw new AppError(422, MESSAGES_COD.nothingToRefund);
         if (order.status !== "returned") throw new AppError(422, MESSAGES_ORDERS.badTransition);
         await transitionOrder(tx, {
           order,

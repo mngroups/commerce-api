@@ -15,6 +15,7 @@ export const MESSAGES_COD = {
   notPaid: "Pesanan COD dibayar saat barang diterima",
   nothingToRefund: "Pesanan COD belum dibayar, jadi tidak ada dana yang dikembalikan",
   courierOnly: "Pesanan COD dikirim lewat kurir yang dipesan di sini",
+  completesOnDelivery: "Pesanan COD selesai otomatis saat kurir mengantarnya",
 } as const;
 
 /** The number's history in one shop: every completed order, and refused COD parcels. */
