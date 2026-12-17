@@ -107,6 +107,11 @@ describe("issuing an invoice", () => {
       subject: "Tagihan Omza OMZ/2612/0001",
     });
     expect(String(mails[0]?.payload.text)).toContain("https://pay.test/inv_1");
+    expect(mails[0]?.payload.content).toMatchObject({
+      from: "omza",
+      intro: "Halo Toko toko-a, ini tagihan Omza untuk Desember 2026.",
+      action: { url: "https://pay.test/inv_1" },
+    });
   });
 
   it("refuses a zero or negative total", async () => {

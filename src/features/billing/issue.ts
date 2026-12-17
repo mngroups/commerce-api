@@ -6,6 +6,7 @@ import type { Env } from "../../env.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { formatLocal } from "../../lib/local-time.js";
 import type { GatewayCredentials, PaymentGateway } from "../../ports/payment.js";
+import { type MailContent, mailPayload } from "../mail/content.js";
 import { formatRupiah } from "../vouchers/service.js";
 import { MESSAGES_BILLING } from "./build.js";
 import { billingRepository as repo } from "./repository.js";
@@ -102,11 +103,11 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
       await enqueue(tx, {
         shopId: inv.shopId,
         topic: "notification.send",
-        payload: {
-          to: shop.billingEmail,
-          subject: `Tagihan Omza ${inv.number}`,
-          text: invoiceMail(inv, shop.name, payment.redirectUrl),
-        },
+        payload: mailPayload(
+          shop.billingEmail,
+          `Tagihan Omza ${inv.number}`,
+          invoiceMail(inv, shop.name, payment.redirectUrl)
+        ),
       });
     }
     return true;
@@ -119,13 +120,24 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
   return inv.id;
 }
 
-function invoiceMail(inv: PlatformInvoiceRow, shopName: string, url: string): string {
-  return [
-    `Halo ${shopName},`,
-    `Tagihan Omza ${inv.number} untuk periode ${inv.period} sebesar ${formatRupiah(inv.total)}.`,
-    `Jatuh tempo ${formatLocal(inv.dueAt as Date)}.`,
-    `Bayar di: ${url}`,
-  ].join("\n");
+/** `2026-12` → `Desember 2026`. */
+const monthName = (period: string) =>
+  new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric", timeZone: "UTC" }).format(
+    new Date(`${period}-01T00:00:00Z`)
+  );
+
+function invoiceMail(inv: PlatformInvoiceRow, shopName: string, url: string): MailContent {
+  return {
+    from: "omza",
+    title: "Tagihan Omza",
+    intro: `Halo ${shopName}, ini tagihan Omza untuk ${monthName(inv.period)}.`,
+    rows: [
+      { label: "Nomor", value: inv.number as string },
+      { label: "Total", value: formatRupiah(inv.total) },
+      { label: "Jatuh tempo", value: formatLocal(inv.dueAt as Date) },
+    ],
+    action: { label: "Bayar tagihan", url },
+  };
 }
 
 /** Draft or issued → void; an issued payment link is expired after commit (logged on failure). */

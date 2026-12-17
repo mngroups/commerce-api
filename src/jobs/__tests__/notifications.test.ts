@@ -25,6 +25,14 @@ describe("notification senders", () => {
     const sender = createSmtpSender("smtp://u:p@mail:587", "Toko <a@b.c>", factory);
     await sender.send({ to: "x@y.z", subject: "S", text: "T" });
     expect(mails).toEqual([{ from: "Toko <a@b.c>", to: "x@y.z", subject: "S", text: "T" }]);
+    const logo = {
+      cid: "l",
+      filename: "l.png",
+      contentType: "image/png",
+      content: Buffer.from(""),
+    };
+    await sender.send({ to: "x@y.z", subject: "S", text: "T", html: "<p>", attachments: [logo] });
+    expect(mails[1]).toMatchObject({ text: "T", html: "<p>", attachments: [logo] });
   });
 });
 

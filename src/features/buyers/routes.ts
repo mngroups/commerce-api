@@ -1,4 +1,5 @@
 import { envelopeSchema } from "@mono/server-kit";
+import type { FastifyRequest } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Db } from "../../db/client.js";
@@ -20,12 +21,14 @@ export const buyerRoutes: FastifyPluginAsyncZod<{
   db: Db;
   service: BuyersService;
   auth: BuyerAuth;
-}> = async (app, { db, service, auth }) => {
+  /** The shop whose storefront asks, or null: signing in needs none. */
+  shopFor: (request: FastifyRequest) => Promise<{ id: string; name: string } | null>;
+}> = async (app, { db, service, auth, shopFor }) => {
   app.post(
     "/auth/otp",
     { schema: { body: otpRequestSchema, response: { 200: envelopeSchema(z.null()) } } },
     async (request, reply) => {
-      const sent = await service.requestOtp(request.body);
+      const sent = await service.requestOtp(request.body, await shopFor(request));
       reply.ok(null, {
         message:
           sent.channel === "whatsapp"

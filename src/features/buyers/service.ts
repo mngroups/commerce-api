@@ -6,6 +6,7 @@ import { withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { normalizePhone } from "../../lib/phone.js";
 import { hashToken, newOtpCode, newToken } from "../../lib/tokens.js";
+import { mailPayload } from "../mail/content.js";
 import { type OtpChannel, buyersRepository as repo } from "./repository.js";
 import type { ProfilePatch } from "./schema.js";
 
@@ -93,7 +94,11 @@ export function createBuyersService(db: Db, opts: BuyersOptions) {
     startSession,
 
     /** Sends a login code. Unknown identifiers get the same answer: a buyer is made on verify. */
-    async requestOtp(body: OtpRequest): Promise<Identifier> {
+    async requestOtp(
+      body: OtpRequest,
+      /** Where the buyer signs in: the mail wears its look. Null: Omza itself. */
+      shop: { id: string; name: string } | null = null
+    ): Promise<Identifier> {
       const id = identifierOf(body);
       if (id.channel === "whatsapp" && !opts.whatsapp) {
         throw new AppError(503, MESSAGES_BUYERS.whatsappOff);
@@ -111,14 +116,23 @@ export function createBuyersService(db: Db, opts: BuyersOptions) {
           expiresAt: new Date(now.getTime() + opts.otpTtlSeconds * 1000),
         });
         const minutes = Math.max(1, Math.round(opts.otpTtlSeconds / 60));
-        const text = `Kode masuk Anda: ${code}\nBerlaku ${minutes} menit. Jangan bagikan kode ini kepada siapa pun.`;
         await enqueue(tx, {
-          shopId: null,
+          shopId: shop?.id ?? null,
           topic: "notification.send",
           payload:
             id.channel === "whatsapp"
-              ? { channel: "whatsapp", to: id.destination, subject: "Kode masuk Omza", text }
-              : { to: id.destination, subject: "Kode masuk Anda", text },
+              ? {
+                  channel: "whatsapp",
+                  to: id.destination,
+                  subject: "Kode masuk Omza",
+                  text: `Kode masuk Anda: ${code}\nBerlaku ${minutes} menit. Jangan bagikan kode ini kepada siapa pun.`,
+                }
+              : mailPayload(id.destination, `Kode masuk ${shop?.name ?? "Omza"}`, {
+                  title: "Kode masuk",
+                  intro: "Ketik kode ini di halaman masuk untuk melihat pesananmu.",
+                  code,
+                  note: `Berlaku ${minutes} menit. Jangan bagikan kode ini ke siapa pun. Kalau kamu tidak memintanya, abaikan saja email ini.`,
+                }),
         });
       });
       return id;

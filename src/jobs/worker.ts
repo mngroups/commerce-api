@@ -29,6 +29,7 @@ const jobs = createJobs({
   notifier: notifierFromEnv(env),
   log,
   couriers,
+  mediaBaseUrl: env.MEDIA_BASE_URL,
   storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
   auth: syncsStaffLimits(env) ? authServiceFromEnv(env) : undefined,
 });

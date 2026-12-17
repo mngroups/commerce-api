@@ -12,7 +12,9 @@ import type {
 import { enqueue } from "../../jobs/outbox.js";
 import { newToken } from "../../lib/tokens.js";
 import { variantLabel } from "../cart/service.js";
+import { type MailContent, mailPayload } from "../mail/content.js";
 import { MESSAGES_STOCK, recordMovement } from "../stock/service.js";
+import { formatRupiah } from "../vouchers/service.js";
 import { postLedger } from "./ledger.js";
 import { nextOrderNumber } from "./numbering.js";
 import { stockHasLeft } from "./paid.js";
@@ -25,24 +27,41 @@ export const MESSAGES_ORDERS = {
 } as const;
 
 /** What the buyer is told when the order reaches these statuses. */
-function buyerMail(order: OrderRow): { subject: string; text: string } | null {
+function buyerMail(order: OrderRow): { subject: string; content: MailContent } | null {
+  const number = { label: "Pesanan", value: order.number };
+  const total = { label: "Total", value: formatRupiah(order.total) };
   switch (order.status) {
     case "paid":
       return {
         subject: `Pembayaran diterima — ${order.number}`,
-        text: `Pembayaran pesanan ${order.number} sudah kami terima. Pesanan Anda segera diproses.`,
+        content: {
+          title: "Pembayaran diterima",
+          intro: "Terima kasih! Pesananmu segera diproses.",
+          rows: [number, total],
+        },
       };
     case "shipped":
       return {
         subject: `Pesanan dikirim — ${order.number}`,
-        text: `Pesanan ${order.number} dikirim lewat ${order.courier} ${order.service}.${
-          order.trackingNumber ? ` Nomor resi: ${order.trackingNumber}.` : ""
-        }`,
+        content: {
+          title: "Pesanan dikirim",
+          intro: "Pesananmu sedang dalam perjalanan.",
+          rows: [
+            number,
+            { label: "Kurir", value: `${order.courier} ${order.service}` },
+            ...(order.trackingNumber ? [{ label: "Nomor resi", value: order.trackingNumber }] : []),
+          ],
+          ...(order.trackingUrl && { action: { label: "Lacak paket", url: order.trackingUrl } }),
+        },
       };
     case "expired":
       return {
         subject: `Pesanan kedaluwarsa — ${order.number}`,
-        text: `Batas waktu pembayaran pesanan ${order.number} sudah lewat, jadi pesanan dibatalkan.`,
+        content: {
+          title: "Pesanan kedaluwarsa",
+          intro: "Batas waktu pembayarannya sudah lewat, jadi pesanan ini dibatalkan.",
+          rows: [number, total],
+        },
       };
     default:
       return null;
@@ -95,7 +114,7 @@ export async function transitionOrder(
     await enqueue(tx, {
       shopId: row.shopId,
       topic: "notification.send",
-      payload: { to: row.buyerSnapshot.email, ...mail },
+      payload: mailPayload(row.buyerSnapshot.email, mail.subject, mail.content),
     });
   }
   return row;

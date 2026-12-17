@@ -310,6 +310,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       fetch: opts.fetch,
       log: app.log,
       couriers: booking,
+      mediaBaseUrl: env.MEDIA_BASE_URL,
       storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
       auth: syncStaff ? authService : undefined,
     }),

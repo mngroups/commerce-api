@@ -1,3 +1,4 @@
+import { AppError } from "@mono/server-kit";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import type { Db } from "../db/client.js";
 import type { Env } from "../env.js";
@@ -52,11 +53,18 @@ export const storeScope: FastifyPluginAsync<{
   });
 
   /** The storefront server forwards the buyer's host as `x-shop-host`. */
-  const shopOf = async (request: FastifyRequest, slug?: string) => {
+  const shopRow = (request: FastifyRequest, slug?: string) => {
     const host = request.headers["x-shop-host"];
-    return (await resolveShop(db, { host: typeof host === "string" ? host : undefined, slug }, env))
-      .id;
+    return resolveShop(db, { host: typeof host === "string" ? host : undefined, slug }, env);
   };
+  const shopOf = async (request: FastifyRequest, slug?: string) =>
+    (await shopRow(request, slug)).id;
+  /** No such shop is fine here; anything else that goes wrong is not. */
+  const shopFor = (request: FastifyRequest) =>
+    shopRow(request).catch((err) => {
+      if (err instanceof AppError && err.code === 404) return null;
+      throw err;
+    });
 
   const buyers = createBuyersService(db, {
     otpTtlSeconds: env.OTP_TTL_SECONDS,
@@ -64,7 +72,7 @@ export const storeScope: FastifyPluginAsync<{
     whatsapp: Boolean(env.WHATSAPP_SENDER),
   });
   const auth = createBuyerAuth(buyers);
-  await app.register(buyerRoutes, { db, service: buyers, auth });
+  await app.register(buyerRoutes, { db, service: buyers, auth, shopFor });
   const addresses = createBuyerAddressesService(db);
   await app.register(buyerAddressRoutes, { prefix: "/me/addresses", service: addresses, auth });
   await app.register(storeCatalogRoutes, {
