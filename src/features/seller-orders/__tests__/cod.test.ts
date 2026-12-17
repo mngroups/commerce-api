@@ -144,4 +144,46 @@ describe("the seller's answer to a COD order", () => {
     expect(await statusOf(id)).toBe("processing");
     expect(await ledger()).toEqual([]);
   });
+
+  it("tells how many orders this number completed or refused", async () => {
+    const past = async (status: "completed" | "returned", method = "cod") => {
+      const { id } = await place();
+      await h()
+        .db.update(orders)
+        .set({ status, paymentMethod: method as "cod" })
+        .where(eq(orders.id, id));
+    };
+    await h().db.update(variants).set({ onHand: 50 }).where(eq(variants.id, variantId));
+    await past("completed");
+    await past("completed");
+    await past("completed", "manual_transfer");
+    await past("returned");
+    const { id } = await place();
+    const res = await h().app.inject({
+      url: `/v1/orders/${id}`,
+      headers: await h().as(MANAGE, { orgId: SHOP_A }),
+    });
+    expect(res.json().data).toMatchObject({
+      payment_method: "cod",
+      buyer_history: { completed: 3, refused: 1 },
+    });
+    const list = await h().app.inject({
+      url: "/v1/orders",
+      headers: await h().as(MANAGE, { orgId: SHOP_A }),
+    });
+    expect(list.json().data.items[0]).toHaveProperty("payment_method");
+  });
+
+  it("shows no buyer history on a prepaid order", async () => {
+    const { id } = await place();
+    await h()
+      .db.update(orders)
+      .set({ paymentMethod: "manual_transfer", status: "pending_payment" })
+      .where(eq(orders.id, id));
+    const res = await h().app.inject({
+      url: `/v1/orders/${id}`,
+      headers: await h().as(MANAGE, { orgId: SHOP_A }),
+    });
+    expect(res.json().data.buyer_history).toBeNull();
+  });
 });

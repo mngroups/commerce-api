@@ -13,7 +13,7 @@ import { channelKind } from "../orders/state-machine.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { shipmentsRepository } from "../shipments/repository.js";
 import type { BookingService } from "../shipping/booking.js";
-import { MESSAGES_COD } from "../shipping/cod.js";
+import { codHistory, MESSAGES_COD } from "../shipping/cod.js";
 import { releaseReservation } from "../stock/service.js";
 import { releaseRedemption } from "../vouchers/service.js";
 import { sellerOrdersRepository as repo } from "./repository.js";
@@ -27,6 +27,7 @@ function toItem(order: OrderRow, channel: SalesChannelRow): OrderListItem {
     channel: { id: channel.id, type: channel.type, name: channel.name },
     buyer_name: order.address.recipient ?? order.buyerSnapshot.name ?? "",
     total: order.total,
+    payment_method: order.paymentMethod,
     created_at: order.createdAt.toISOString(),
   };
 }
@@ -65,9 +66,11 @@ export function createSellerOrdersService(
       repo.ledger(tx, id),
       deps.booking.view(tx, order, channel),
     ]);
+    const phone = order.paymentMethod === "cod" ? order.buyerPhoneE164 : null;
     return {
       ...toItem(order, channel),
       external_order_id: order.externalOrderId,
+      buyer_history: phone ? await codHistory(tx, order.shopId, phone, order.id) : null,
       buyer: {
         email: order.buyerSnapshot.email ?? null,
         name: order.buyerSnapshot.name ?? null,

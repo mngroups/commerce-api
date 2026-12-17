@@ -31,6 +31,21 @@ async function orderAt(
 }
 
 describe("dashboard", () => {
+  it("counts orders waiting for confirmation", async () => {
+    await orderAt("2026-12-10T00:30:00+08:00");
+    const cod = await seedOrder(t.db, SHOP_A);
+    await t.db
+      .update(orders)
+      .set({ status: "awaiting_confirmation", paymentMethod: "cod" })
+      .where(eq(orders.id, cod.id));
+    const summary = await createDashboardService(t.db).summary(caller);
+    expect(summary).toMatchObject({
+      awaiting_confirmation: 1,
+      awaiting_payment: 1,
+      ready_to_ship: 0,
+    });
+  });
+
   it("counts today on the WITA calendar", async () => {
     await orderAt("2026-12-09T23:30:00+08:00");
     await orderAt("2026-12-10T00:30:00+08:00", "paid");

@@ -126,8 +126,8 @@ export function createShippingQuotes(
   return {
     async quote(p: QuoteFor & { now: Date }): Promise<ShippingQuote[]> {
       const { shop, cartId, now } = p;
-      // system: a checkout is not yet any shop's; the query names the shop.
       const phone = normalizePhone(p.destination.phone);
+      // system: a checkout is not yet any shop's; the query names the shop.
       const { account, saved, refused } = await withSystem(db, async (tx) => {
         const found = p.items.length > 0 ? await serving(tx, shop) : null;
         const history =

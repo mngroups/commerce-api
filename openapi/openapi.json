@@ -16216,6 +16216,9 @@
                               "total": {
                                 "type": "number"
                               },
+                              "payment_method": {
+                                "type": "string"
+                              },
                               "created_at": {
                                 "type": "string"
                               }
@@ -16227,6 +16230,7 @@
                               "channel",
                               "buyer_name",
                               "total",
+                              "payment_method",
                               "created_at"
                             ],
                             "additionalProperties": false
@@ -16359,12 +16363,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -16661,8 +16685,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -16797,12 +16823,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -17099,8 +17145,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -17235,12 +17283,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -17537,8 +17605,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -17673,12 +17743,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -17975,8 +18065,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -18136,12 +18228,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -18438,8 +18550,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -18574,12 +18688,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -18876,8 +19010,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -19012,12 +19148,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -19314,8 +19470,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -19450,12 +19608,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -19752,8 +19930,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -19912,12 +20092,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -20214,8 +20414,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -20595,12 +20797,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -20897,8 +21119,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -21031,12 +21255,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -21333,8 +21577,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -21489,12 +21735,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -21791,8 +22057,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -21927,12 +22195,32 @@
                         "total": {
                           "type": "number"
                         },
+                        "payment_method": {
+                          "type": "string"
+                        },
                         "created_at": {
                           "type": "string"
                         },
                         "external_order_id": {
                           "nullable": true,
                           "type": "string"
+                        },
+                        "buyer_history": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "completed": {
+                              "type": "number"
+                            },
+                            "refused": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "completed",
+                            "refused"
+                          ],
+                          "additionalProperties": false
                         },
                         "buyer": {
                           "type": "object",
@@ -22229,8 +22517,10 @@
                         "channel",
                         "buyer_name",
                         "total",
+                        "payment_method",
                         "created_at",
                         "external_order_id",
+                        "buyer_history",
                         "buyer",
                         "address",
                         "subtotal",
@@ -22767,6 +23057,9 @@
                         "awaiting_payment": {
                           "type": "number"
                         },
+                        "awaiting_confirmation": {
+                          "type": "number"
+                        },
                         "ready_to_ship": {
                           "type": "number"
                         },
@@ -22911,6 +23204,7 @@
                       "required": [
                         "orders_today",
                         "awaiting_payment",
+                        "awaiting_confirmation",
                         "ready_to_ship",
                         "revenue_month",
                         "revenue_prev_month",

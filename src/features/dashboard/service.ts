@@ -28,9 +28,10 @@ export function createDashboardService(db: Db) {
         const monthStart = localMonthStart(now);
         const prev = sameDaysLastMonth(now);
         const trendStart = new Date(dayStart.getTime() - (TREND_DAYS - 1) * DAY_MS);
-        const [ordersToday, awaiting, ready, byChannel] = await Promise.all([
+        const [ordersToday, awaiting, toConfirm, ready, byChannel] = await Promise.all([
           repo.ordersBetween(tx, dayStart, new Date(dayStart.getTime() + DAY_MS)),
           repo.ordersIn(tx, ["pending_payment"]),
+          repo.ordersIn(tx, ["awaiting_confirmation"]),
           repo.ordersIn(tx, ["paid", "processing"]),
           repo.revenueByChannel(tx, monthStart),
         ]);
@@ -67,6 +68,7 @@ export function createDashboardService(db: Db) {
           })),
           orders_today: ordersToday,
           awaiting_payment: awaiting,
+          awaiting_confirmation: toConfirm,
           ready_to_ship: ready,
           revenue_month: byChannel.reduce((s, r) => s + r.amount, 0),
           revenue_by_channel: byChannel.map((r) => ({

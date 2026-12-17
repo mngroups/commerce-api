@@ -1,4 +1,4 @@
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { orders, type ShopShippingAccountRow } from "../../db/schema/index.js";
 
@@ -15,6 +15,7 @@ export const MESSAGES_COD = {
   notPaid: "Pesanan COD dibayar saat barang diterima",
   nothingToRefund: "Pesanan COD belum dibayar, jadi tidak ada dana yang dikembalikan",
   courierOnly: "Pesanan COD dikirim lewat kurir yang dipesan di sini",
+  serviceNoCod: "Layanan kurir ini tidak menerima COD",
   completesOnDelivery: "Pesanan COD selesai otomatis saat kurir mengantarnya",
 } as const;
 
@@ -22,9 +23,15 @@ export const MESSAGES_COD = {
 export async function codHistory(
   tx: Db,
   shopId: string,
-  phoneE164: string
+  phoneE164: string,
+  /** The order being looked at, which never counts toward its own history. */
+  exceptOrderId?: string
 ): Promise<{ completed: number; refused: number }> {
-  const mine = and(eq(orders.shopId, shopId), eq(orders.buyerPhoneE164, phoneE164));
+  const mine = and(
+    eq(orders.shopId, shopId),
+    eq(orders.buyerPhoneE164, phoneE164),
+    exceptOrderId ? ne(orders.id, exceptOrderId) : undefined
+  );
   const [done] = await tx
     .select({ n: count() })
     .from(orders)
