@@ -62,8 +62,17 @@ export const pickupContact = (p: Pickup): CourierContact => ({
 /** A seller connects, edits, tries and disconnects the shop's own Biteship account. */
 export function createShippingAccountService(
   db: Db,
-  deps: { aggregator: CourierAggregator; box: SecretBox | null }
+  deps: {
+    aggregator: CourierAggregator;
+    box: SecretBox | null;
+    /** Never in production: lets a test account serve real orders, and so take COD. */
+    sandboxCheckout: boolean;
+  }
 ) {
+  /** COD needs an account whose couriers really come. */
+  const mayTakeCod = (mode: ShopShippingAccountRow["mode"]) =>
+    mode === "live" || deps.sandboxCheckout;
+
   function boxOrFail(): SecretBox {
     if (!deps.box) throw new AppError(503, MESSAGES_SHIPPING.unavailable);
     return deps.box;
@@ -96,6 +105,7 @@ export function createShippingAccountService(
     pickup: row.pickup,
     connected_at: row.createdAt.toISOString(),
     last_webhook_at: row.lastWebhookAt?.toISOString() ?? null,
+    cod: { enabled: row.codEnabled, limit: row.codLimit },
     problem: row.ratesProblem && {
       message: ratesMessage(row.ratesProblem.reason as RatesFailure, row.ratesProblem.code),
       since: row.ratesProblem.since,
@@ -157,13 +167,20 @@ export function createShippingAccountService(
       const box = boxOrFail();
       await deps.aggregator.testKey(body.api_key);
       if (modeOf(body.api_key) === "live") await checkRates(body.api_key, body);
+      const mode = modeOf(body.api_key);
       return withShop(db, caller.shopId, async (tx) => {
+        // A new key keeps the shop's COD choice, unless the new account cannot take COD.
+        const before = await activeShippingAccount(tx, caller.shopId);
         await disconnectActiveShipping(tx, caller.shopId);
         await insertShippingAccount(tx, {
+          ...(before && {
+            codEnabled: before.codEnabled && mayTakeCod(mode),
+            codLimit: before.codLimit,
+          }),
           shopId: caller.shopId,
           credentialsEnc: box.seal(body.api_key),
           webhookSecretEnc: box.seal(newToken().token),
-          mode: modeOf(body.api_key),
+          mode,
           couriers: body.couriers,
           pickup: body.pickup,
         });
@@ -179,7 +196,13 @@ export function createShippingAccountService(
       boxOrFail();
       const saved = await withShop(db, caller.shopId, async (tx) => {
         const account = await connected(tx, caller.shopId);
-        return updateShippingAccount(tx, account.id, body);
+        const { cod, ...rest } = body;
+        if (cod?.enabled && !mayTakeCod(account.mode))
+          throw new AppError(409, MESSAGES_SHIPPING.codLiveOnly);
+        return updateShippingAccount(tx, account.id, {
+          ...rest,
+          ...(cod && { codEnabled: cod.enabled, codLimit: cod.limit }),
+        });
       });
       // Saved either way; a silent Biteship only leaves the last known state.
       await recheck(saved).catch(() => undefined);

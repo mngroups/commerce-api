@@ -10,10 +10,12 @@ import {
   shippingQuotes as t,
 } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
+import { normalizePhone } from "../../lib/phone.js";
 import type { SecretBox } from "../../lib/secret-box.js";
 import { type CourierAggregator, type CourierRate, RatesRefused } from "../../ports/courier.js";
 import type { ShippingProvider } from "../../ports/shipping.js";
 import { keyOf, noteRatesProblem, servingAccount } from "./accounts.js";
+import { codHistory, codOffer } from "./cod.js";
 import { MESSAGES_SHIPPING } from "./messages.js";
 
 const QUOTE_MS = 60 * 60 * 1000;
@@ -36,6 +38,8 @@ export type ChosenQuote = {
   courierCode: string | null;
   serviceCode: string | null;
   cod: boolean;
+  /** The courier account that priced it; null for the shop's flat rate. COD checks its rules. */
+  account: ShopShippingAccountRow | null;
 };
 
 /** Everything a price depends on. Names and street are left out: they do not change it. */
@@ -45,6 +49,8 @@ function fingerprint(account: ShopShippingAccountRow, p: QuoteFor): string {
     account.pickup.postal_code,
     p.destination.postal_code,
     [...account.couriers].sort(),
+    // Asking with a COD amount can change which services answer.
+    account.codEnabled,
     p.items
       .map((i) => [i.variantId, i.qty, i.weightGrams, i.price])
       .sort(([a], [b]) => String(a).localeCompare(String(b))),
@@ -52,15 +58,19 @@ function fingerprint(account: ShopShippingAccountRow, p: QuoteFor): string {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
-const toQuote = (row: ShippingQuoteRow): ShippingQuote => ({
-  option_id: row.id,
-  courier: row.courierName,
-  service: row.serviceName,
-  cost: row.cost,
-  etd_days: row.etdDays,
-  // Cash on delivery comes with its own rules; `cod_available` only says the courier could.
-  cod: false,
-});
+const itemsTotal = (items: QuoteItem[]) => items.reduce((s, i) => s + i.price * i.qty, 0);
+
+/** `cod` follows the shop's rules for this buyer; `cod_available` only says the courier could. */
+const toQuote =
+  (offer: (row: ShippingQuoteRow) => boolean) =>
+  (row: ShippingQuoteRow): ShippingQuote => ({
+    option_id: row.id,
+    courier: row.courierName,
+    service: row.serviceName,
+    cost: row.cost,
+    etd_days: row.etdDays,
+    cod: offer(row),
+  });
 
 /** Two requests at once save every service twice; both stay valid, one is shown. */
 const oncePerService = (rows: ShippingQuoteRow[]) => [
@@ -101,6 +111,7 @@ export function createShippingQuotes(
           qty: i.qty,
           weightGrams: i.weightGrams,
         })),
+        ...(account.codEnabled ? { codAmount: itemsTotal(p.items) } : {}),
       });
       await note(null);
       return rates;
@@ -115,9 +126,12 @@ export function createShippingQuotes(
   return {
     async quote(p: QuoteFor & { now: Date }): Promise<ShippingQuote[]> {
       const { shop, cartId, now } = p;
+      const phone = normalizePhone(p.destination.phone);
       // system: a checkout is not yet any shop's; the query names the shop.
-      const { account, saved } = await withSystem(db, async (tx) => {
+      const { account, saved, refused } = await withSystem(db, async (tx) => {
         const found = p.items.length > 0 ? await serving(tx, shop) : null;
+        const history =
+          found?.codEnabled && phone ? await codHistory(tx, shop.id, phone) : { refused: 0 };
         const rows = found
           ? await tx
               .select()
@@ -133,10 +147,19 @@ export function createShippingQuotes(
               )
               .orderBy(asc(t.cost), asc(t.courierCode), asc(t.serviceCode))
           : [];
-        return { account: found, saved: rows };
+        return { account: found, saved: rows, refused: history.refused };
       });
       if (!account) return deps.flat.quote({ shop, destination: p.destination, items: p.items });
-      if (saved.length > 0) return oncePerService(saved).map(toQuote);
+      // Before any voucher: a voucher only lowers the total, so checkout never allows less.
+      const offer = (row: ShippingQuoteRow) =>
+        codOffer({
+          account,
+          serviceCod: row.codAvailable,
+          total: itemsTotal(p.items) + row.cost,
+          phoneE164: phone,
+          refused,
+        });
+      if (saved.length > 0) return oncePerService(saved).map(toQuote(offer));
 
       const rates = await askCouriers(account, p);
       // Zero means "free" only for a shop that chose it, never because Biteship was down.
@@ -174,7 +197,7 @@ export function createShippingQuotes(
             ];
       // system: as above.
       const rows = await withSystem(db, (tx) => tx.insert(t).values(values).returning());
-      return rows.sort((a, b) => a.cost - b.cost).map(toQuote);
+      return rows.sort((a, b) => a.cost - b.cost).map(toQuote(offer));
     },
 
     /**
@@ -193,7 +216,7 @@ export function createShippingQuotes(
           items: p.items,
         });
         const option = options.find((q) => q.option_id === p.optionId);
-        return option ? { ...option, courierCode: null, serviceCode: null } : null;
+        return option ? { ...option, courierCode: null, serviceCode: null, account: null } : null;
       }
       // Ids are compared in code: a stray `flat` is no uuid and would fail the query.
       const rows = await tx
@@ -217,6 +240,7 @@ export function createShippingQuotes(
         courierCode: flat ? null : row.courierCode,
         serviceCode: flat ? null : row.serviceCode,
         cod: row.codAvailable,
+        account,
       };
     },
   };

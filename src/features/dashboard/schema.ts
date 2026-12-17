@@ -4,6 +4,8 @@ import { z } from "zod";
 export const dashboardSchema = z.object({
   orders_today: z.number(),
   awaiting_payment: z.number(),
+  /** COD orders the seller has to accept or reject. */
+  awaiting_confirmation: z.number(),
   ready_to_ship: z.number(),
   /** Sales net of discounts this WITA month, in rupiah. */
   revenue_month: z.number(),

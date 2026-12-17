@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { SHIPMENT_STATUSES, SHIPPING_MODES } from "../../db/schema/index.js";
+import {
+  COD_LIMIT_MAX,
+  COD_LIMIT_MIN,
+  SHIPMENT_STATUSES,
+  SHIPPING_MODES,
+} from "../../db/schema/index.js";
 import { COURIERS } from "./accounts.js";
 
 const codes = COURIERS.map((c) => c.code);
@@ -27,9 +32,14 @@ export const connectShippingBodySchema = z.object({
   couriers: couriersBody,
   pickup: pickupBody,
 });
+const codBody = z.object({
+  enabled: z.boolean(),
+  limit: z.number().int().min(COD_LIMIT_MIN).max(COD_LIMIT_MAX),
+});
 export const updateShippingBodySchema = z.object({
   couriers: couriersBody.optional(),
   pickup: pickupBody.optional(),
+  cod: codBody.optional(),
 });
 
 const pickupView = z.object({
@@ -46,6 +56,7 @@ export const shippingSettingsSchema = z.object({
       pickup: pickupView,
       connected_at: z.string(),
       last_webhook_at: z.string().nullable(),
+      cod: z.object({ enabled: z.boolean(), limit: z.number() }),
       /** Why buyers cannot get courier prices now, from the last price check that was refused. */
       problem: z.object({ message: z.string(), since: z.string() }).nullable(),
       webhook: z.object({ url: z.string(), header: z.string(), secret: z.string() }),

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { sql } from "drizzle-orm";
 import { ledgerEntries, orders, paymentEvents, vouchers } from "../db/schema/index.js";
 import { createTestDb } from "./db.js";
 import { seedShop } from "./fixtures.js";
@@ -64,6 +66,27 @@ describe("order and money schema", () => {
     await expect(
       t.db.insert(orders).values({ ...order("INV/7", null), paymentMethod: "cash" as "cod" })
     ).rejects.toThrow();
+  });
+
+  it("the backfill gives old orders the buyer's number in one form", async () => {
+    const phones = ["0812-3456-7890", "6281234567890", "+62 0812 3456 7890", "abc", "12"];
+    for (const [i, phone] of phones.entries())
+      await t.db.insert(orders).values({ ...order(`INV/P${i}`, null), address: { phone } });
+    await t.db.insert(orders).values({ ...order("INV/P9", null), address: {} });
+    const dir = new URL("../db/migrations/", import.meta.url);
+    const file = readdirSync(dir).find((f) => f.endsWith("_order_phone_backfill.sql"));
+    const text = readFileSync(new URL(file as string, dir), "utf8");
+    const body = text.slice(text.indexOf("-- backfill:start"), text.indexOf("-- backfill:end"));
+    await t.db.execute(sql.raw(body));
+    const rows = await t.db.select().from(orders).orderBy(orders.number);
+    expect(Object.fromEntries(rows.map((r) => [r.number, r.buyerPhoneE164]))).toEqual({
+      "INV/P0": "+6281234567890",
+      "INV/P1": "+6281234567890",
+      "INV/P2": "+6281234567890",
+      "INV/P3": null,
+      "INV/P4": null,
+      "INV/P9": null,
+    });
   });
 
   it("allows many direct orders but one row per external marketplace order", async () => {

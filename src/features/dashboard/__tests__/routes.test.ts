@@ -15,6 +15,7 @@ describe("GET /v1/dashboard", () => {
     expect(data).toEqual({
       orders_today: 0,
       awaiting_payment: 0,
+      awaiting_confirmation: 0,
       ready_to_ship: 0,
       revenue_month: 0,
       revenue_prev_month: 0,

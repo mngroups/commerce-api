@@ -1,11 +1,13 @@
 import { eq } from "drizzle-orm";
 import { type FakeFailure, startFakeBiteship } from "../../../../scripts/fake-biteship-lib.js";
+import { enableCod, placeCod } from "../../../__tests__/cod.js";
 import { courierClient, courierEnv, PICKUP, TEST_KEY } from "../../../__tests__/couriers.js";
 import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { ADDRESS, storeClient } from "../../../__tests__/store.js";
 import { orders, salesChannels, shipments, variants } from "../../../db/schema/index.js";
+import { MESSAGES_COD } from "../cod.js";
 import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "../messages.js";
 
 const fake = await startFakeBiteship();
@@ -59,7 +61,8 @@ function setup(env: Record<string, string> = {}) {
       .set({ createdAt: new Date(Date.now() - 900_000) });
   const onHand = async () =>
     (await h().db.select().from(variants).where(eq(variants.id, variantId)))[0]!.onHand;
-  return { h, couriers, call, placed, book, detail, bookings, rows, old, onHand };
+  const variant = () => variantId;
+  return { h, couriers, call, placed, book, detail, bookings, rows, old, onHand, variant };
 }
 
 describe("booking a courier", () => {
@@ -452,5 +455,56 @@ describe("booking with a test key on a development server", () => {
     const id = await s.placed();
     await s.couriers.connect({ api_key: TEST_KEY });
     expect((await s.book(id)).json().data.courier.mode).toBe("sandbox");
+  });
+});
+
+describe("booking a COD parcel", () => {
+  const s = setup();
+  /** 2 × 50.000 by JNE (18.500): the courier collects 118.500. */
+  const placed = async () => {
+    await enableCod(s.h);
+    return (await placeCod(s.h, { variantId: s.variant(), price: 50000, qty: 2 })).id;
+  };
+  const accepted = async () => {
+    const id = await placed();
+    expect((await s.call("POST", id, "/accept")).statusCode).toBe(200);
+    return id;
+  };
+
+  it("asks the courier to collect the order total", async () => {
+    const id = await accepted();
+    expect((await s.book(id)).statusCode).toBe(200);
+    expect(s.bookings()[0]?.body).toMatchObject({
+      destination_cash_on_delivery: 118500,
+      destination_cash_on_delivery_type: "7_days",
+    });
+    const [row] = await s.rows();
+    expect(row?.codAmount).toBe(118500);
+  });
+
+  it("offers only COD services for a COD order", async () => {
+    const id = await accepted();
+    const { rates } = (await s.call("GET", id, "/courier/rates")).json().data;
+    expect(rates.map((r: { courier_code: string }) => r.courier_code)).toEqual(["jne"]);
+    const res = await s.book(id, { courier_code: "sicepat", service_code: "reg" });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe(MESSAGES_COD.serviceNoCod);
+    expect(s.bookings()).toHaveLength(0);
+  });
+
+  it("does not book before the seller accepts", async () => {
+    const id = await placed();
+    const res = await s.book(id);
+    expect(res.statusCode).toBe(422);
+    expect(s.bookings()).toHaveLength(0);
+  });
+
+  it("collects nothing on a prepaid order", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    expect(s.bookings()[0]?.body).not.toHaveProperty("destination_cash_on_delivery");
+    const [row] = await s.rows();
+    expect(row?.codAmount).toBe(0);
   });
 });

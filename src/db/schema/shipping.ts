@@ -39,6 +39,11 @@ export type ShipmentProviderKind = (typeof SHIPMENT_PROVIDER_KINDS)[number];
 export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
 export type ShipmentProof = { photo_key?: string; recipient_code?: string };
 
+export const COD_LIMIT_DEFAULT = 1_000_000;
+export const COD_LIMIT_MIN = 10_000;
+/** Biteship's own ceiling for one COD parcel. */
+export const COD_LIMIT_MAX = 15_000_000;
+
 export const SHIPPING_MODES = ["sandbox", "live"] as const;
 export const SHIPPING_ACCOUNT_STATUSES = ["active", "disconnected"] as const;
 /** Where the courier picks parcels up, and whom they call. */
@@ -67,6 +72,10 @@ export const shopShippingAccounts = pgTable(
     status: text("status", { enum: SHIPPING_ACCOUNT_STATUSES }).notNull().default("active"),
     /** The last refused price check; null again after one that works. */
     ratesProblem: jsonb("rates_problem").$type<RatesProblem>(),
+    /** Cash on delivery: off until the seller turns it on, and only on a live account. */
+    codEnabled: boolean("cod_enabled").notNull().default(false),
+    /** The highest order total COD is offered for. */
+    codLimit: money("cod_limit").notNull().default(COD_LIMIT_DEFAULT),
     lastWebhookAt: timestamp("last_webhook_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -76,6 +85,10 @@ export const shopShippingAccounts = pgTable(
     check(
       "shop_shipping_accounts_status_check",
       sql.raw(`status in (${inList(SHIPPING_ACCOUNT_STATUSES)})`)
+    ),
+    check(
+      "shop_shipping_accounts_cod_limit_check",
+      sql.raw(`cod_limit between ${COD_LIMIT_MIN} and ${COD_LIMIT_MAX}`)
     ),
     uniqueIndex("shop_shipping_accounts_one_active")
       .on(t.shopId)

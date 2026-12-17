@@ -24,6 +24,7 @@ import { channelKind } from "../orders/state-machine.js";
 import { shipmentsRepository } from "../shipments/repository.js";
 import { keyOf, servingAccount, shippingAccountById } from "./accounts.js";
 import { applyCourierOrder } from "./apply.js";
+import { MESSAGES_COD } from "./cod.js";
 import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "./messages.js";
 import type { OrderCourier } from "./schema.js";
 import { pickupContact } from "./seller-service.js";
@@ -45,6 +46,9 @@ const bookable = (order: OrderRow, channel: SalesChannelRow | null) =>
 /** A courier is asked for or on its way to the shop: it must be cancelled before anything else. */
 const coming = (s: ShipmentRow | null): s is ShipmentRow =>
   s?.providerKind === "aggregator" && (s.status === "booking" || s.status === "pending");
+
+/** The cash the courier collects at the door; 0 for a prepaid order. */
+const codAmountOf = (order: OrderRow) => (order.paymentMethod === "cod" ? order.total : 0);
 
 function destinationOf(order: OrderRow): CourierContact {
   const a = order.address;
@@ -225,6 +229,19 @@ export function createBookingService(
     );
   }
 
+  /** Prices for the order's route; a COD order sees only services that collect cash. */
+  async function ratesFor(p: Awaited<ReturnType<typeof readyToBook>>): Promise<CourierRate[]> {
+    const codAmount = codAmountOf(p.order);
+    const rates = await deps.aggregator.rates(keyFor(p.account), {
+      origin: p.account.pickup.postal_code,
+      destination: p.destination.postalCode,
+      couriers: [...new Set([...p.account.couriers, p.order.courierCode ?? ""])].filter(Boolean),
+      items: p.items,
+      ...(codAmount > 0 ? { codAmount } : {}),
+    });
+    return (codAmount > 0 ? rates.filter((r) => r.cod) : rates).sort((a, b) => a.cost - b.cost);
+  }
+
   return {
     /** Couriers for this order's route, for the seller who wants another one. */
     async rates(
@@ -232,14 +249,7 @@ export function createBookingService(
       orderId: string
     ): Promise<{ rates: CourierRate[]; order: OrderRow; pickup: Pickup }> {
       const p = await withShop(db, caller.shopId, (tx) => readyToBook(tx, orderId));
-      const rates = await deps.aggregator.rates(keyFor(p.account), {
-        origin: p.account.pickup.postal_code,
-        destination: p.destination.postalCode,
-        couriers: [...new Set([...p.account.couriers, p.order.courierCode ?? ""])].filter(Boolean),
-        items: p.items,
-      });
-      rates.sort((a, b) => a.cost - b.cost);
-      return { rates, order: p.order, pickup: p.account.pickup };
+      return { rates: await ratesFor(p), order: p.order, pickup: p.account.pickup };
     },
 
     async book(
@@ -247,6 +257,14 @@ export function createBookingService(
       orderId: string,
       choice: { courierCode: string; serviceCode: string }
     ): Promise<void> {
+      const first = await withShop(db, caller.shopId, (tx) => readyToBook(tx, orderId));
+      if (codAmountOf(first.order) > 0) {
+        // Checked before anything is written: a service that can't collect cash is never booked.
+        const takes = (await ratesFor(first)).some(
+          (r) => r.courierCode === choice.courierCode && r.serviceCode === choice.serviceCode
+        );
+        if (!takes) throw new AppError(422, MESSAGES_COD.serviceNoCod);
+      }
       const { shipment, ...p } = await withShop(db, caller.shopId, async (tx) => {
         // The order's lock makes a second press wait here, and then find the first one's row.
         await locked(tx, orderId);
@@ -262,7 +280,7 @@ export function createBookingService(
           accountId: ready.account.id,
           ...choice,
           cost: 0,
-          codAmount: 0,
+          codAmount: codAmountOf(ready.order),
         });
         return { ...ready, shipment: row };
       });

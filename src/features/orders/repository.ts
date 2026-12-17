@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type CheckoutRow,
@@ -150,9 +150,42 @@ export const ordersRepository = {
     return tx
       .select({ id: orders.id, shopId: orders.shopId })
       .from(orders)
-      .where(and(eq(orders.status, "pending_payment"), lt(orders.paymentExpiresAt, now)))
+      .where(
+        and(
+          inArray(orders.status, ["pending_payment", "awaiting_confirmation"]),
+          lt(orders.paymentExpiresAt, now)
+        )
+      )
       .orderBy(asc(orders.paymentExpiresAt))
       .limit(limit);
+  },
+
+  /** COD orders that lapse within `before` and whose seller has an address to be reminded at. */
+  async dueCodReminders(
+    tx: Db,
+    now: Date,
+    before: Date,
+    limit: number
+  ): Promise<{ id: string; shopId: string }[]> {
+    return tx
+      .select({ id: orders.id, shopId: orders.shopId })
+      .from(orders)
+      .innerJoin(shops, eq(shops.id, orders.shopId))
+      .where(
+        and(
+          eq(orders.status, "awaiting_confirmation"),
+          isNull(orders.codRemindedAt),
+          gt(orders.paymentExpiresAt, now),
+          lte(orders.paymentExpiresAt, before),
+          isNotNull(shops.billingEmail)
+        )
+      )
+      .orderBy(asc(orders.paymentExpiresAt))
+      .limit(limit);
+  },
+
+  async markCodReminded(tx: Db, id: string, at: Date): Promise<void> {
+    await tx.update(orders).set({ codRemindedAt: at }).where(eq(orders.id, id));
   },
 
   async linesOf(tx: Db, orderIds: string[]): Promise<OrderLineRow[]> {

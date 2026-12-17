@@ -4,6 +4,7 @@ import type { BookFailure } from "../../ports/courier.js";
 export const MESSAGES_SHIPPING = {
   unavailable: "Pengiriman lewat kurir belum tersedia",
   notConnected: "Hubungkan Biteship dulu di Pengaturan",
+  codLiveOnly: "COD hanya bisa dinyalakan dengan kunci live Biteship",
   liveOnly: "Coba ongkir hanya untuk kunci uji coba Biteship",
   cannotQuote: "Ongkir belum bisa dihitung, coba lagi sebentar",
   tooSoon: "Biteship belum menjawab. Tunggu 10 menit sejak kurir dipesan, lalu coba lagi.",

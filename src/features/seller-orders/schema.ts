@@ -20,12 +20,15 @@ export const orderListItemSchema = z.object({
   channel: channelRef,
   buyer_name: z.string(),
   total: z.number(),
+  payment_method: z.string(),
   created_at: z.string(),
 });
 export const orderListSchema = z.object({ items: z.array(orderListItemSchema), total: z.number() });
 
 export const orderDetailSchema = orderListItemSchema.extend({
   external_order_id: z.string().nullable(),
+  /** COD orders only: this buyer's number in this shop, before deciding to accept. */
+  buyer_history: z.object({ completed: z.number(), refused: z.number() }).nullable(),
   buyer: z.object({
     email: z.string().nullable(),
     name: z.string().nullable(),

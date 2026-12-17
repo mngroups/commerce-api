@@ -5,6 +5,7 @@ import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { shipments, shopShippingAccounts, shops } from "../../../db/schema/index.js";
 import { purgeDisconnectedShippingKeys } from "../accounts.js";
+import { MESSAGES_SHIPPING } from "../messages.js";
 
 const fake = await startFakeBiteship();
 afterAll(() => fake.close());
@@ -56,6 +57,7 @@ describe("shipping account", () => {
       pickup: PICKUP,
       connected_at: expect.any(String),
       last_webhook_at: null,
+      cod: { enabled: false, limit: 1_000_000 },
       problem: null,
       webhook: {
         url: `https://api.toko.test/store/v1/shipping/webhook/biteship/${row!.id}`,
@@ -101,6 +103,45 @@ describe("shipping account", () => {
     const res = await couriers.call("PATCH", "", { couriers: ["jnt"], pickup });
     expect(res.json().data.account).toMatchObject({ couriers: ["jnt"], pickup });
     expect(await rows(h().db)).toHaveLength(1);
+  });
+
+  it("has COD off, with a limit of one million", async () => {
+    const res = await couriers.connect();
+    expect(res.json().data.account.cod).toEqual({ enabled: false, limit: 1_000_000 });
+    const on = await couriers.call("PATCH", "", { cod: { enabled: true, limit: 2_500_000 } });
+    expect(on.statusCode).toBe(200);
+    expect(on.json().data.account.cod).toEqual({ enabled: true, limit: 2_500_000 });
+  });
+
+  it.each([9_999, 15_000_001, 10_000.5])("refuses a limit of %d", async (limit) => {
+    await couriers.connect();
+    const res = await couriers.call("PATCH", "", { cod: { enabled: true, limit } });
+    expect(res.statusCode).toBe(422);
+  });
+
+  it("refuses COD on a sandbox account", async () => {
+    await couriers.connect({ api_key: TEST_KEY });
+    const res = await couriers.call("PATCH", "", { cod: { enabled: true, limit: 1_000_000 } });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe(MESSAGES_SHIPPING.codLiveOnly);
+    // Turning it off, or changing the limit while off, is always fine.
+    const off = await couriers.call("PATCH", "", { cod: { enabled: false, limit: 500_000 } });
+    expect(off.json().data.account.cod).toEqual({ enabled: false, limit: 500_000 });
+  });
+
+  it("keeps the COD setting when the key is replaced, but not for a sandbox key", async () => {
+    await couriers.connect();
+    await couriers.call("PATCH", "", { cod: { enabled: true, limit: 2_000_000 } });
+    await couriers.connect({ api_key: "biteship_live.two" });
+    expect((await couriers.get()).json().data.account.cod).toEqual({
+      enabled: true,
+      limit: 2_000_000,
+    });
+    await couriers.connect({ api_key: TEST_KEY });
+    expect((await couriers.get()).json().data.account.cod).toEqual({
+      enabled: false,
+      limit: 2_000_000,
+    });
   });
 
   it("has nothing to change or try before connecting", async () => {
@@ -224,6 +265,23 @@ describe("shipping account", () => {
     expect(await purgeDisconnectedShippingKeys(h().db)).toBe(1);
     expect((await rows(h().db))[0]?.credentialsEnc).toBe("");
     expect(await purgeDisconnectedShippingKeys(h().db)).toBe(0);
+  });
+});
+
+describe("COD with a test key on a development server", () => {
+  const h = setupApp({ ...courierEnv(fake), SHIPPING_SANDBOX_CHECKOUT: "true" });
+  const couriers = courierClient(h);
+  beforeEach(async () => {
+    fake.reset();
+    await seedShop(h().db, SHOP_A);
+  });
+
+  it("can be turned on, and stays on when the test key is replaced", async () => {
+    await couriers.connect({ api_key: TEST_KEY });
+    const on = await couriers.call("PATCH", "", { cod: { enabled: true, limit: 1_000_000 } });
+    expect(on.json().data.account.cod.enabled).toBe(true);
+    await couriers.connect({ api_key: "biteship_test.two" });
+    expect((await couriers.get()).json().data.account.cod.enabled).toBe(true);
   });
 });
 

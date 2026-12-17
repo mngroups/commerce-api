@@ -8,6 +8,7 @@ import {
   type ShipmentStatus,
 } from "../../db/schema/index.js";
 import type { CourierOrder } from "../../ports/courier.js";
+import { recordIncome } from "../orders/confirm.js";
 import { postLedger } from "../orders/ledger.js";
 import { ordersRepository } from "../orders/repository.js";
 import { transitionOrder } from "../orders/service.js";
@@ -171,7 +172,39 @@ export async function applyCourierOrder(
   const source = p.source ?? "system";
   for (const to of ORDER_STEPS[status] ?? []) {
     if (!canTransition(kind, order.status, to, source)) continue;
-    order = await transitionOrder(tx, { order, to, source, actor: p.actor ?? "biteship" });
+    const cashIn = to === "completed" && order.paymentMethod === "cod";
+    const now = new Date();
+    order = await transitionOrder(tx, {
+      order,
+      to,
+      source,
+      actor: p.actor ?? "biteship",
+      ...(cashIn ? { patch: { paidAt: now } } : {}),
+    });
+    if (cashIn) {
+      // The courier handed over the cash: the only moment a COD order's income is posted.
+      const codFee = answer.codFee || shipment.codFee;
+      await recordIncome(
+        tx,
+        order,
+        now,
+        codFee > 0
+          ? [
+              {
+                shopId: order.shopId,
+                orderId: order.id,
+                channelId: order.channelId,
+                type: "cod_fee",
+                amount: -codFee,
+                externalRef: shipment.id,
+                occurredAt: now,
+              },
+            ]
+          : []
+      );
+    }
   }
-  if (collected && answer.price > 0) await postCost(tx, order, shipment.id, answer.price);
+  // Biteship's price for a COD parcel includes the COD fee, which is posted as `cod_fee` on delivery.
+  const shippingPrice = answer.price - (answer.codFee || shipment.codFee);
+  if (collected && shippingPrice > 0) await postCost(tx, order, shipment.id, shippingPrice);
 }

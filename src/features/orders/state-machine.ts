@@ -32,6 +32,11 @@ const BASE: Partial<Record<OrderStatus, Edge[]>> = {
  */
 const DIRECT: Partial<Record<OrderStatus, Edge[]>> = {
   ...BASE,
+  // Cash on delivery: the seller accepts or rejects; the buyer may cancel; 24 hours lapse it.
+  awaiting_confirmation: [
+    { to: "processing", sources: ["seller"] },
+    { to: "cancelled", sources: ["seller", "buyer", "system"] },
+  ],
   paid: [{ to: "processing", sources: ["seller", "system"] }, ...without(BASE.paid, "processing")],
   processing: [
     { to: "shipped", sources: ["seller", "system"] },
