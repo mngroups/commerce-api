@@ -54,7 +54,8 @@ export const orderCourierRoutes: FastifyPluginAsyncZod<{
       });
       const order = await orders.get(caller, id);
       reply.ok(order, {
-        message: order.courier?.status === "booking" ? "Sedang dicek ke Biteship" : "Kurir dipesan",
+        message:
+          order.courier?.status === "booking" ? "Jawaban Biteship belum diterima" : "Kurir dipesan",
       });
     }
   );

@@ -1,0 +1,1 @@
+ALTER TABLE "shop_shipping_accounts" ADD COLUMN "rates_problem" jsonb;

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, ne, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { shipments as t } from "../db/schema/index.js";
 import { withShop, withSystem } from "../db/with-shop.js";
@@ -6,7 +6,6 @@ import { shipmentsRepository } from "../features/shipments/repository.js";
 import { UNFINISHED_SHIPMENTS } from "../features/shipping/accounts.js";
 
 const BATCH = 20;
-const UNANSWERED_MS = 2 * 60_000;
 const QUIET_MS = 6 * 60 * 60_000;
 /** Cron services give a call about 30 s; the rest of the batch waits for the next run. */
 const BUDGET_MS = 20_000;
@@ -31,15 +30,10 @@ export async function recoverShipments(
       .where(
         and(
           eq(t.providerKind, "aggregator"),
-          or(
-            // With a `failure`, it was refused as a duplicate: never sent again.
-            and(eq(t.status, "booking"), isNull(t.failure), lt(t.updatedAt, before(UNANSWERED_MS))),
-            and(
-              ne(t.status, "booking"),
-              inArray(t.status, UNFINISHED_SHIPMENTS),
-              lt(lastHeard, sql`${before(QUIET_MS).toISOString()}::timestamptz`)
-            )
-          )
+          // An unanswered `booking` has no order to ask about, and is never sent again.
+          ne(t.status, "booking"),
+          inArray(t.status, UNFINISHED_SHIPMENTS),
+          lt(lastHeard, sql`${before(QUIET_MS).toISOString()}::timestamptz`)
         )
       )
       .orderBy(asc(lastHeard))

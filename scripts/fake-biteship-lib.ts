@@ -34,7 +34,15 @@ type Parcel = {
 };
 
 /** `timeout` drops the connection; a booking is still made first, as in real life. */
-export type FakeFailure = "timeout" | "garbage" | "server" | "balance" | "limit" | "unavailable";
+export type FakeFailure =
+  | "timeout"
+  | "garbage"
+  | "server"
+  | "balance"
+  | "limit"
+  | "unavailable"
+  | "courierOff"
+  | "refused";
 export type FakeRequest = { method: string; path: string; key: string; body: unknown };
 
 const FAILURES: Record<Exclude<FakeFailure, "timeout" | "garbage">, [number, number]> = {
@@ -42,6 +50,8 @@ const FAILURES: Record<Exclude<FakeFailure, "timeout" | "garbage">, [number, num
   balance: [402, 40200000],
   limit: [422, 42200000],
   unavailable: [400, 40001010],
+  courierOff: [400, 40002070],
+  refused: [400, 40001234],
 };
 
 const rate = (over: Partial<FakeRate>): FakeRate => ({
@@ -105,8 +115,6 @@ export async function startFakeBiteship(port = 0) {
   const webhook: { url?: string; secret?: string } = {};
   let rates = FAKE_RATES;
   let failures: FakeFailure[] = [];
-  /** The docs show the first order's id in a duplicate refusal; the real one leaves it out. */
-  let namesDuplicates = false;
   /** Runs while a call is being answered, e.g. to prove no transaction is open. */
   let during: (() => Promise<unknown>) | null = null;
 
@@ -122,13 +130,13 @@ export async function startFakeBiteship(port = 0) {
     return parcel;
   };
 
-  function book(body: Record<string, unknown>): Parcel | { duplicate: Parcel } {
+  function book(body: Record<string, unknown>): Parcel | null {
     const reference = String(body.reference_id);
     // As the sandbox does it (2026-12-17): a cancelled order frees its reference.
     const before = [...parcels.values()].find(
       (p) => p.reference_id === reference && p.status !== "cancelled"
     );
-    if (before) return { duplicate: before };
+    if (before) return null;
     const priced = rates.find(
       (r) => r.courier_code === body.courier_company && r.courier_service_code === body.courier_type
     );
@@ -202,16 +210,7 @@ export async function startFakeBiteship(port = 0) {
     }
     if (path === "/v1/orders" && req.method === "POST") {
       const result = book(body);
-      return "duplicate" in result
-        ? refuse(
-            res,
-            400,
-            40002060,
-            namesDuplicates
-              ? { order_id: result.duplicate.id, reference_id: result.duplicate.reference_id }
-              : undefined
-          )
-        : send(res, 200, view(result));
+      return result ? send(res, 200, view(result)) : refuse(res, 400, 40002060);
     }
     const one = path.match(/^\/v1\/orders\/([\w-]+)(\/cancel)?$/);
     const parcel = one ? parcels.get(one[1] as string) : undefined;
@@ -241,9 +240,6 @@ export async function startFakeBiteship(port = 0) {
     failNext: (...how: FakeFailure[]) => {
       failures = how;
     },
-    nameDuplicates: () => {
-      namesDuplicates = true;
-    },
     whileAnswering: (fn: (() => Promise<unknown>) | null) => {
       during = fn;
     },
@@ -253,7 +249,6 @@ export async function startFakeBiteship(port = 0) {
       requests.length = 0;
       rates = FAKE_RATES;
       failures = [];
-      namesDuplicates = false;
       during = null;
     },
     close: () =>

@@ -2,6 +2,7 @@ import { and, eq, inArray, ne, notExists, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type Pickup,
+  type RatesProblem,
   type ShipmentStatus,
   type ShopShippingAccountRow,
   shipments,
@@ -9,6 +10,7 @@ import {
 } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import type { SecretBox } from "../../lib/secret-box.js";
+import type { RatesRefused } from "../../ports/courier.js";
 
 /** Couriers that collect from the shop, in Biteship's codes. Instant ones come later. */
 export const COURIERS = [
@@ -83,10 +85,32 @@ export async function insertShippingAccount(
 export async function updateShippingAccount(
   tx: Db,
   id: string,
-  patch: { couriers?: string[]; pickup?: Pickup; lastWebhookAt?: Date }
+  patch: {
+    couriers?: string[];
+    pickup?: Pickup;
+    lastWebhookAt?: Date;
+    ratesProblem?: RatesProblem | null;
+  }
 ): Promise<ShopShippingAccountRow> {
   const [row] = await tx.update(t).set(patch).where(eq(t.id, id)).returning();
   return row as ShopShippingAccountRow;
+}
+
+/** Keeps or clears why prices are refused. Writes only when that changed. */
+export async function noteRatesProblem(
+  tx: Db,
+  account: ShopShippingAccountRow,
+  refused: RatesRefused | null
+): Promise<void> {
+  const before = account.ratesProblem;
+  if (before?.reason === refused?.reason && before?.code === refused?.providerCode) return;
+  await updateShippingAccount(tx, account.id, {
+    ratesProblem: refused && {
+      reason: refused.reason,
+      code: refused.providerCode,
+      since: new Date().toISOString(),
+    },
+  });
 }
 
 export async function disconnectActiveShipping(tx: Db, shopId: string): Promise<void> {
