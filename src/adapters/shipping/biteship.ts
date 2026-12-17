@@ -8,23 +8,32 @@
  * - Orders `POST /v1/orders`, `GET /v1/orders/:id`, `POST /v1/orders/:id/cancel`:
  *   https://biteship.com/id/docs/api/orders/create
  * - Error codes: https://biteship.com/id/docs/api/orders/error. Biteship documents no HTTP
- *   statuses, so the `code` decides. A used `reference_id` answers 40002060; the docs show
- *   `details.order_id`, the sandbox leaves it out (2026-12-17). There is no documented low-balance code for orders; the payment
- *   failures 40009001–40009004 are read as one.
+ *   statuses, so the `code` decides. There is no documented low-balance code for orders; the
+ *   payment failures 40009001–40009004 are read as one.
+ * - Sandbox, 2026-12-17: a used `reference_id` answers 40002060 without naming the order, and is
+ *   accepted again once that order is cancelled. Couriers not switched on in Biteship are left
+ *   out of the prices, or answer 40002070 when none of them is on.
  */
 import { AppError } from "@mono/server-kit";
-import type {
-  BookFailure,
-  CourierAggregator,
-  CourierItem,
-  CourierOrder,
-  CourierRate,
+import {
+  type BookFailure,
+  type CourierAggregator,
+  type CourierItem,
+  type CourierOrder,
+  type CourierRate,
+  type RatesFailure,
+  RatesRefused,
 } from "../../ports/courier.js";
 
 export const MESSAGES_BITESHIP = {
   badKey: "Kunci API Biteship tidak valid",
   unreachable: "Gagal menghubungi Biteship, coba lagi",
   unknownOrder: "Pesanan kurir tidak ditemukan di Biteship",
+  balance: "Saldo Biteship tidak cukup. Isi saldo dulu, lalu coba lagi.",
+  limit: "Batas pesanan bulanan Biteship sudah habis. Naikkan paket Biteship.",
+  plan: "Fitur ini belum ada di paket Biteship toko.",
+  keyRefused: "Kunci Biteship ditolak. Hubungkan ulang di Pengaturan.",
+  courierOff: "Kurir yang dipilih belum aktif di Biteship. Aktifkan di menu Courier Integration.",
   tooLate: "Paket sudah diambil kurir, jadi tidak bisa dibatalkan",
 } as const;
 
@@ -44,6 +53,24 @@ const BOOK_FAILURES = new Map<number, BookFailure>([
   [42200000, "limit"],
   [42200002, "plan"],
 ]);
+
+const COURIER_OFF = 40002070;
+
+/** What the seller reads when Biteship will not quote for their account. */
+export function ratesMessage(reason: RatesFailure, providerCode: number): string {
+  switch (reason) {
+    case "key":
+      return MESSAGES_BITESHIP.keyRefused;
+    case "courier":
+      return MESSAGES_BITESHIP.courierOff;
+    case "limit":
+      return "Batas cek ongkir Biteship sudah habis. Naikkan paket Biteship.";
+    case "refused":
+      return `Biteship menolak cek ongkir (kode ${providerCode}). Periksa saldo dan kurir aktif di dasbor Biteship.`;
+    default:
+      return MESSAGES_BITESHIP[reason];
+  }
+}
 
 type Json = Record<string, unknown>;
 type Answer = { status: number; json: Json | null; code: number | null };
@@ -127,7 +154,27 @@ export function createBiteship(
 ): CourierAggregator {
   const doFetch = opts.fetch ?? fetch;
   const baseUrl = opts.baseUrl ?? "https://api.biteship.com";
-  const unreachable = () => new AppError(502, MESSAGES_BITESHIP.unreachable);
+  /** Carries Biteship's status and code into the log, never its body. */
+  const unreachable = (answer: Answer | null) =>
+    Object.assign(new AppError(502, MESSAGES_BITESHIP.unreachable), {
+      providerStatus: answer?.status ?? null,
+      providerCode: answer?.code ?? null,
+    });
+
+  function ratesRefusal(answer: Answer | null): RatesRefused | null {
+    const code = answer?.code;
+    // No verdict on the account: no answer, an outage, or too many calls.
+    if (!answer || !code || answer.status >= 500 || answer.status === 429) return null;
+    const booking = BOOK_FAILURES.get(code);
+    const reason: RatesFailure = refusedKey(answer)
+      ? "key"
+      : code === COURIER_OFF
+        ? "courier"
+        : booking && booking !== "unavailable"
+          ? booking
+          : "refused";
+    return new RatesRefused(reason, code, ratesMessage(reason, code));
+  }
 
   /** Null when no answer came. Never puts the key or Biteship's body into an error. */
   async function call(
@@ -159,7 +206,7 @@ export function createBiteship(
     async testKey(key) {
       const answer = await call(key, "GET", "/v1/couriers");
       if (answer && refusedKey(answer)) throw new AppError(422, MESSAGES_BITESHIP.badKey);
-      if (!succeeded(answer)) throw unreachable();
+      if (!succeeded(answer)) throw unreachable(answer);
     },
 
     async rates(key, { origin, destination, couriers, items, codAmount }) {
@@ -177,7 +224,8 @@ export function createBiteship(
         RATES_TIMEOUT_MS
       );
       if (answer?.code && NO_COURIER.has(answer.code)) return [];
-      if (!succeeded(answer) || !Array.isArray(answer.json.pricing)) throw unreachable();
+      if (!succeeded(answer) || !Array.isArray(answer.json.pricing))
+        throw ratesRefusal(succeeded(answer) ? null : answer) ?? unreachable(answer);
       return answer.json.pricing.map(toRate).filter((r): r is CourierRate => r !== null);
     },
 
@@ -205,10 +253,8 @@ export function createBiteship(
         return order ? { ok: true, order } : { ok: false, reason: "unknown" };
       }
       if (!answer || answer.status >= 500) return { ok: false, reason: "unknown" };
-      if (answer.code === DUPLICATE) {
-        const orderId = str(obj(answer.json?.details).order_id);
-        return { ok: false, reason: "duplicate", orderId };
-      }
+      // It exists, but Biteship does not say under which id.
+      if (answer.code === DUPLICATE) return { ok: false, reason: "unknown" };
       if (refusedKey(answer)) return { ok: false, reason: "key" };
       // Throttled or unreadable: no verdict on the booking itself.
       if (answer.code === null || answer.status === 429) return { ok: false, reason: "unknown" };
@@ -219,7 +265,7 @@ export function createBiteship(
       const answer = await call(key, "GET", orderPath(id));
       if (answer?.code === NO_ORDER) throw new AppError(404, MESSAGES_BITESHIP.unknownOrder);
       const order = succeeded(answer) ? toOrder(answer.json) : null;
-      if (!order) throw unreachable();
+      if (!order) throw unreachable(answer);
       return order;
     },
 
@@ -229,7 +275,7 @@ export function createBiteship(
         cancellation_reason: "Dibatalkan oleh toko",
       });
       if (answer?.code === ALREADY_MOVING) throw new AppError(409, MESSAGES_BITESHIP.tooLate);
-      if (!succeeded(answer)) throw unreachable();
+      if (!succeeded(answer)) throw unreachable(answer);
     },
   };
 }

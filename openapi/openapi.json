@@ -14787,6 +14787,23 @@
                               "nullable": true,
                               "type": "string"
                             },
+                            "problem": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "message": {
+                                  "type": "string"
+                                },
+                                "since": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "message",
+                                "since"
+                              ],
+                              "additionalProperties": false
+                            },
                             "webhook": {
                               "type": "object",
                               "properties": {
@@ -14814,6 +14831,7 @@
                             "pickup",
                             "connected_at",
                             "last_webhook_at",
+                            "problem",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -15031,6 +15049,23 @@
                               "nullable": true,
                               "type": "string"
                             },
+                            "problem": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "message": {
+                                  "type": "string"
+                                },
+                                "since": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "message",
+                                "since"
+                              ],
+                              "additionalProperties": false
+                            },
                             "webhook": {
                               "type": "object",
                               "properties": {
@@ -15058,6 +15093,7 @@
                             "pickup",
                             "connected_at",
                             "last_webhook_at",
+                            "problem",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -15265,6 +15301,23 @@
                               "nullable": true,
                               "type": "string"
                             },
+                            "problem": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "message": {
+                                  "type": "string"
+                                },
+                                "since": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "message",
+                                "since"
+                              ],
+                              "additionalProperties": false
+                            },
                             "webhook": {
                               "type": "object",
                               "properties": {
@@ -15292,6 +15345,7 @@
                             "pickup",
                             "connected_at",
                             "last_webhook_at",
+                            "problem",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -15439,6 +15493,23 @@
                               "nullable": true,
                               "type": "string"
                             },
+                            "problem": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "message": {
+                                  "type": "string"
+                                },
+                                "since": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "message",
+                                "since"
+                              ],
+                              "additionalProperties": false
+                            },
                             "webhook": {
                               "type": "object",
                               "properties": {
@@ -15466,6 +15537,201 @@
                             "pickup",
                             "connected_at",
                             "last_webhook_at",
+                            "problem",
+                            "webhook"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "suggested_pickup": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "phone": {
+                              "type": "string"
+                            },
+                            "address": {
+                              "type": "string"
+                            },
+                            "postal_code": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "phone",
+                            "address",
+                            "postal_code"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "available_couriers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "account",
+                        "suggested_pickup",
+                        "available_couriers"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/shipping-account/check": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "account": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "sandbox",
+                                "live"
+                              ]
+                            },
+                            "couriers": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "pickup": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "phone": {
+                                  "type": "string"
+                                },
+                                "address": {
+                                  "type": "string"
+                                },
+                                "postal_code": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "phone",
+                                "address",
+                                "postal_code"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "connected_at": {
+                              "type": "string"
+                            },
+                            "last_webhook_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "problem": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "message": {
+                                  "type": "string"
+                                },
+                                "since": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "message",
+                                "since"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "webhook": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string"
+                                },
+                                "header": {
+                                  "type": "string"
+                                },
+                                "secret": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "header",
+                                "secret"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "mode",
+                            "couriers",
+                            "pickup",
+                            "connected_at",
+                            "last_webhook_at",
+                            "problem",
                             "webhook"
                           ],
                           "additionalProperties": false

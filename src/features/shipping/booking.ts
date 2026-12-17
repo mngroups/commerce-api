@@ -29,18 +29,11 @@ import type { OrderCourier } from "./schema.js";
 import { pickupContact } from "./seller-service.js";
 
 /**
- * How long a booking call may still be under way: longer than the aggregator's own timeout.
- * Asking again sooner could book two couriers.
+ * How long Biteship's webhook gets to name an unanswered booking before the seller may give up
+ * on it. Such a booking is never sent again by itself: Biteship's `reference_id` does not stop a
+ * second courier (sandbox, 2026-12-17).
  */
-const IN_FLIGHT_MS = 30_000;
-/** How long an unanswered booking is looked for before the seller may give up on it. */
 const GIVE_UP_MS = 10 * 60_000;
-/**
- * `failure` of a `booking` row refused as a duplicate without an order id: a courier exists, but
- * we cannot name it. Such a booking is never sent again: Biteship frees the reference once that
- * courier is cancelled, so a repeat would send a second, paid one (sandbox, 2026-12-17).
- */
-const DUPLICATE = "duplicate";
 
 type By = { source: "seller" | "system"; actor: string };
 const SYSTEM: By = { source: "system", actor: "biteship" };
@@ -123,7 +116,6 @@ export function createBookingService(
   /** The second half of a booking: what the aggregator answered goes into the database. */
   async function settle(
     shipment: ShipmentRow,
-    key: string,
     result: BookResult,
     askedAt: Date,
     by: By
@@ -131,28 +123,8 @@ export function createBookingService(
     const shopId = shipment.operatorShopId;
     if (result.ok) return apply(shopId, shipment.id, result.order, askedAt, by);
     switch (result.reason) {
-      case "duplicate": {
-        // Booked by an earlier try. Without an id, the webhook or the seller (`link`) names it.
-        const { orderId } = result;
-        // An id is kept even when reading it fails: it can be followed and cancelled from here on.
-        await withShop(db, shopId, async (tx) => {
-          const now = await shipmentsRepository.lockById(tx, shipment.id);
-          if (now?.shipment.status === "booking" && !now.shipment.externalId)
-            await shipmentsRepository.update(
-              tx,
-              shipment.id,
-              orderId ? { externalId: orderId } : { failure: DUPLICATE }
-            );
-        });
-        if (!orderId) {
-          deps.log?.warn({ shipmentId: shipment.id }, "courier booked before, order id unknown");
-          return;
-        }
-        const fetchedAt = new Date();
-        const answer = await deps.aggregator.get(key, orderId);
-        return apply(shopId, shipment.id, answer, fetchedAt, by);
-      }
       case "unknown":
+        // The webhook or the seller (`link`) names it.
         deps.log?.warn({ shipmentId: shipment.id }, "courier booking without an answer");
         return;
       default: {
@@ -183,39 +155,24 @@ export function createBookingService(
       items: p.items,
       ...(shipment.codAmount > 0 ? { codAmount: shipment.codAmount } : {}),
     });
-    await settle(shipment, key, result, askedAt, by);
+    await settle(shipment, result, askedAt, by);
   }
 
   /**
-   * Asks the aggregator how one parcel stands and applies the answer. An unanswered booking is
-   * sent again with the same reference, which either finds the first try or makes the booking.
-   * One already refused as a duplicate is left alone.
+   * Asks the aggregator how one parcel stands and applies the answer. A booking without an
+   * answer has no order id to ask about; see `GIVE_UP_MS`.
    */
   async function sync(shipmentId: string, shopId: string): Promise<void> {
     const todo = await withShop(db, shopId, async (tx) => {
-      const found = await shipmentsRepository.lockById(tx, shipmentId);
+      const shipment = (await shipmentsRepository.lockById(tx, shipmentId))?.shipment;
       const account =
-        found?.shipment.shippingAccountId &&
-        (await shippingAccountById(tx, found.shipment.shippingAccountId));
-      if (!found || !account) return null;
-      const { shipment, order } = found;
-      if (shipment.status !== "booking" || shipment.externalId)
-        return { shipment, account, repeat: null };
-      if (shipment.failure === DUPLICATE) return null;
-      if (Date.now() - shipment.updatedAt.getTime() < IN_FLIGHT_MS) return null;
-      // Claims this try: `updated_at` keeps the next one waiting.
-      await shipmentsRepository.update(tx, shipment.id, { updatedAt: new Date() });
-      const repeat = { destination: destinationOf(order), items: await itemsOf(tx, order.id) };
-      return { shipment, account, repeat };
+        shipment?.shippingAccountId && (await shippingAccountById(tx, shipment.shippingAccountId));
+      return shipment?.externalId && account ? { externalId: shipment.externalId, account } : null;
     });
     if (!todo) return;
-    const { shipment, account, repeat } = todo;
-    if (repeat) return ask(shipment, { account, ...repeat }, SYSTEM);
-    if (!shipment.externalId) return;
-    const key = keyFor(account);
     const fetchedAt = new Date();
-    const answer = await deps.aggregator.get(key, shipment.externalId);
-    await apply(shopId, shipment.id, answer, fetchedAt);
+    const answer = await deps.aggregator.get(keyFor(todo.account), todo.externalId);
+    await apply(shopId, shipmentId, answer, fetchedAt);
   }
 
   /**
@@ -227,9 +184,8 @@ export function createBookingService(
       const now = (await shipmentsRepository.lockById(tx, shipmentId))?.shipment;
       // Answered a moment ago: the seller looks at the new status first.
       if (now?.status !== "booking" || now.externalId)
-        throw new AppError(409, MESSAGES_SHIPPING.checking);
-      const age = (at: Date) => Date.now() - at.getTime();
-      if (age(now.createdAt) < GIVE_UP_MS || age(now.updatedAt) < IN_FLIGHT_MS)
+        throw new AppError(409, MESSAGES_SHIPPING.courierBooked);
+      if (Date.now() - now.createdAt.getTime() < GIVE_UP_MS)
         throw new AppError(409, MESSAGES_SHIPPING.tooSoon);
       await shipmentsRepository.update(tx, now.id, { status: "failed", failure: "unanswered" });
     });

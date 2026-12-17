@@ -1,3 +1,19 @@
+import { AppError } from "@mono/server-kit";
+
+/** Why the aggregator will not quote for this account. `refused`: a code we do not know. */
+export type RatesFailure = "balance" | "limit" | "plan" | "key" | "courier" | "refused";
+
+/** The aggregator answered, and the answer was no. Its own code is kept for the log. */
+export class RatesRefused extends AppError {
+  constructor(
+    readonly reason: RatesFailure,
+    readonly providerCode: number,
+    message: string
+  ) {
+    super(422, message);
+  }
+}
+
 /** Who sends or receives a parcel. */
 export type CourierContact = {
   name: string;
@@ -35,15 +51,13 @@ export type CourierOrder = {
 export type BookFailure = "balance" | "limit" | "plan" | "key" | "unavailable";
 
 /**
- * `duplicate`: this reference was booked before; `orderId` names that booking when known. Never
- * book that reference again: it is free once the first booking is cancelled.
- * `unknown`: no readable answer, so the courier may or may not be booked. Never treat it as a
- * failure: book again with the same reference to find out.
+ * `unknown`: no readable answer, or one saying it was booked before, so a courier may or may not
+ * be on its way. Never book again by yourself: the aggregator frees a reference once its order is
+ * cancelled, and takes the same one twice at the same moment.
  */
 export type BookResult =
   | { ok: true; order: CourierOrder }
   | { ok: false; reason: BookFailure }
-  | { ok: false; reason: "duplicate"; orderId: string | null }
   | { ok: false; reason: "unknown" };
 
 /**
@@ -53,7 +67,7 @@ export type BookResult =
 export interface CourierAggregator {
   /** Free call. AppError 422 for a refused key, 502 when the aggregator can't be reached. */
   testKey(key: string): Promise<void>;
-  /** Empty when no courier serves the route. */
+  /** Empty when no courier serves the route. `RatesRefused` when the account itself is the problem. */
   rates(
     key: string,
     p: {
@@ -67,10 +81,7 @@ export interface CourierAggregator {
   book(
     key: string,
     p: {
-      /**
-       * Our shipment id. The aggregator refuses a second booking while the first is active, but
-       * not at the same moment, nor after a cancel: the caller must keep tries apart.
-       */
+      /** Our shipment id, for finding the order again. It does not stop a second booking. */
       referenceId: string;
       origin: CourierContact;
       destination: CourierContact;

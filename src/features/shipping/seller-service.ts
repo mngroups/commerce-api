@@ -1,13 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { AppError } from "@mono/server-kit";
 import { eq } from "drizzle-orm";
+import { MESSAGES_BITESHIP, ratesMessage } from "../../adapters/shipping/biteship.js";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import { type Pickup, type ShopShippingAccountRow, shops } from "../../db/schema/index.js";
 import { withShop } from "../../db/with-shop.js";
 import type { SecretBox } from "../../lib/secret-box.js";
 import { newToken } from "../../lib/tokens.js";
-import type { CourierAggregator, CourierContact, CourierRate } from "../../ports/courier.js";
+import {
+  type CourierAggregator,
+  type CourierContact,
+  type CourierRate,
+  type RatesFailure,
+  RatesRefused,
+} from "../../ports/courier.js";
 import {
   activeShippingAccount,
   COURIERS,
@@ -15,6 +22,7 @@ import {
   insertShippingAccount,
   keyOf,
   modeOf,
+  noteRatesProblem,
   updateShippingAccount,
 } from "./accounts.js";
 import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "./messages.js";
@@ -30,6 +38,9 @@ export const WEBHOOK_HEADER = "x-omza-webhook-secret";
 
 /** What the trial sends: enough for a price, obviously not a real order. */
 const TRIAL_ITEMS = [{ name: "Uji coba", value: 50_000, qty: 1, weightGrams: 1000 }];
+
+/** Central Jakarta, where every courier delivers: a price check that says whether the account works. */
+const CHECK_POSTAL_CODE = "10110";
 
 export const toRateView = (r: CourierRate) => ({
   courier_code: r.courierCode,
@@ -85,6 +96,10 @@ export function createShippingAccountService(
     pickup: row.pickup,
     connected_at: row.createdAt.toISOString(),
     last_webhook_at: row.lastWebhookAt?.toISOString() ?? null,
+    problem: row.ratesProblem && {
+      message: ratesMessage(row.ratesProblem.reason as RatesFailure, row.ratesProblem.code),
+      since: row.ratesProblem.since,
+    },
     webhook: {
       url: `${base.replace(/\/+$/, "")}/store/v1/shipping/webhook/${row.provider}/${row.id}`,
       header: WEBHOOK_HEADER,
@@ -99,13 +114,41 @@ export function createShippingAccountService(
     return account;
   }
 
+  /**
+   * One real price check, as a checkout does it: a key can be valid while the balance is empty
+   * or the couriers are off. Costs the shop about Rp 5 on a live key.
+   */
+  const checkRates = (key: string, p: { pickup: Pickup; couriers: string[] }) =>
+    deps.aggregator.rates(key, {
+      origin: p.pickup.postal_code,
+      destination: CHECK_POSTAL_CODE,
+      couriers: p.couriers,
+      items: TRIAL_ITEMS,
+    });
+
+  /** Checks a live account and keeps the outcome for the card. Throws when Biteship is silent. */
+  async function recheck(account: ShopShippingAccountRow): Promise<void> {
+    if (account.mode !== "live") return;
+    const refused = await checkRates(keyOf(boxOrFail(), account), account).then(
+      () => null,
+      (err: unknown) => {
+        if (err instanceof RatesRefused) return err;
+        throw err;
+      }
+    );
+    await withShop(db, account.shopId, (tx) => noteRatesProblem(tx, account, refused));
+  }
+
   return {
     async get(caller: ShopCaller, base: string): Promise<ShippingSettings> {
       boxOrFail();
       return withShop(db, caller.shopId, (tx) => settings(tx, caller.shopId, base));
     },
 
-    /** Tests the key with Biteship first; then the new account replaces the active one. */
+    /**
+     * Tests the key with Biteship first; then the new account replaces the active one. A live
+     * key must also get a price, or buyers would be the first to find out that it cannot.
+     */
     async connect(
       caller: ShopCaller,
       body: ConnectShippingBody,
@@ -113,6 +156,7 @@ export function createShippingAccountService(
     ): Promise<ShippingSettings> {
       const box = boxOrFail();
       await deps.aggregator.testKey(body.api_key);
+      if (modeOf(body.api_key) === "live") await checkRates(body.api_key, body);
       return withShop(db, caller.shopId, async (tx) => {
         await disconnectActiveShipping(tx, caller.shopId);
         await insertShippingAccount(tx, {
@@ -133,11 +177,20 @@ export function createShippingAccountService(
       base: string
     ): Promise<ShippingSettings> {
       boxOrFail();
-      return withShop(db, caller.shopId, async (tx) => {
+      const saved = await withShop(db, caller.shopId, async (tx) => {
         const account = await connected(tx, caller.shopId);
-        await updateShippingAccount(tx, account.id, body);
-        return settings(tx, caller.shopId, base);
+        return updateShippingAccount(tx, account.id, body);
       });
+      // Saved either way; a silent Biteship only leaves the last known state.
+      await recheck(saved).catch(() => undefined);
+      return withShop(db, caller.shopId, (tx) => settings(tx, caller.shopId, base));
+    },
+
+    /** "Periksa lagi", after the seller topped up or switched couriers on. */
+    async check(caller: ShopCaller, base: string): Promise<ShippingSettings> {
+      boxOrFail();
+      await recheck(await withShop(db, caller.shopId, (tx) => connected(tx, caller.shopId)));
+      return withShop(db, caller.shopId, (tx) => settings(tx, caller.shopId, base));
     },
 
     /** New checkouts use the flat rate; parcels on their way keep their account. */
@@ -174,13 +227,8 @@ export function createShippingAccountService(
         items: TRIAL_ITEMS,
       });
       if (!result.ok) {
-        const known = result.reason !== "unknown" && result.reason !== "duplicate";
-        throw new AppError(
-          known ? 422 : 502,
-          known
-            ? BOOK_MESSAGES[result.reason as keyof typeof BOOK_MESSAGES]
-            : MESSAGES_SHIPPING.checking
-        );
+        if (result.reason === "unknown") throw new AppError(502, MESSAGES_BITESHIP.unreachable);
+        throw new AppError(422, BOOK_MESSAGES[result.reason]);
       }
       return {
         rates: [],

@@ -11,9 +11,9 @@ import {
 } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import type { SecretBox } from "../../lib/secret-box.js";
-import type { CourierAggregator, CourierRate } from "../../ports/courier.js";
+import { type CourierAggregator, type CourierRate, RatesRefused } from "../../ports/courier.js";
 import type { ShippingProvider } from "../../ports/shipping.js";
-import { keyOf, servingAccount } from "./accounts.js";
+import { keyOf, noteRatesProblem, servingAccount } from "./accounts.js";
 import { MESSAGES_SHIPPING } from "./messages.js";
 
 const QUOTE_MS = 60 * 60 * 1000;
@@ -87,8 +87,11 @@ export function createShippingQuotes(
 
   /** Empty when Biteship cannot answer or no courier serves the route. */
   async function askCouriers(account: ShopShippingAccountRow, p: QuoteFor): Promise<CourierRate[]> {
+    const note = (refused: RatesRefused | null) =>
+      // system: the account names its shop, and only its own row is touched.
+      withSystem(db, (tx) => noteRatesProblem(tx, account, refused));
     try {
-      return await deps.aggregator.rates(keyOf(deps.box as SecretBox, account), {
+      const rates = await deps.aggregator.rates(keyOf(deps.box as SecretBox, account), {
         origin: account.pickup.postal_code,
         destination: p.destination.postal_code,
         couriers: account.couriers,
@@ -99,7 +102,11 @@ export function createShippingQuotes(
           weightGrams: i.weightGrams,
         })),
       });
+      await note(null);
+      return rates;
     } catch (err) {
+      // The seller sees it on the Pengiriman card; a silent Biteship is not their problem.
+      if (err instanceof RatesRefused) await note(err);
       deps.log?.warn({ err, shopId: p.shop.id }, "courier prices not available");
       return [];
     }

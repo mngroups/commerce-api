@@ -80,13 +80,34 @@ describe("rates", () => {
   it("answers no rates when no courier serves the route", async () => {
     expect(await api.rates(KEY, { ...RATE, couriers: ["tiki"] })).toEqual([]);
   });
-  it.each(["timeout", "garbage", "server", "balance", "limit"] as const)(
-    "fails as a 502 on %s",
-    async (how) => {
-      fake.failNext(how);
-      await expect(api.rates(KEY, RATE)).rejects.toMatchObject({ code: 502 });
-    }
-  );
+  it.each(["timeout", "garbage", "server"] as const)("fails as a 502 on %s", async (how) => {
+    fake.failNext(how);
+    await expect(api.rates(KEY, RATE)).rejects.toMatchObject({ code: 502 });
+  });
+  it.each([
+    ["balance", 40200000, "Saldo Biteship tidak cukup"],
+    ["limit", 42200000, "Batas cek ongkir"],
+    ["courierOff", 40002070, "belum aktif di Biteship"],
+    ["refused", 40001234, "kode 40001234"],
+  ] as const)("says why it is refused on %s", async (how, providerCode, copy) => {
+    fake.failNext(how);
+    const reason = how === "courierOff" ? "courier" : how;
+    await expect(api.rates(KEY, RATE)).rejects.toMatchObject({
+      code: 422,
+      reason,
+      providerCode,
+      message: expect.stringContaining(copy),
+    });
+  });
+  it("blames the key when it is refused, and nobody when it is throttled", async () => {
+    await expect(api.rates("biteship_live.bad", RATE)).rejects.toMatchObject({ reason: "key" });
+    const fetch = async () => Response.json({ code: 42900001 }, { status: 429 });
+    await expect(createBiteship({ fetch }).rates(KEY, RATE)).rejects.toMatchObject({
+      code: 502,
+      providerStatus: 429,
+      providerCode: 42900001,
+    });
+  });
   it("gives up on rates after 5 seconds and on other calls after 15", async () => {
     const spy = vi.spyOn(AbortSignal, "timeout");
     await api.rates(KEY, RATE);
@@ -129,20 +150,9 @@ describe("booking", () => {
       destination_cash_on_delivery_type: "7_days",
     });
   });
-  it("reports a used reference even when Biteship names no order", async () => {
+  it("calls a used reference unknown: a courier exists, but Biteship does not name it", async () => {
     await api.book(KEY, BOOK);
-    expect(await api.book(KEY, BOOK)).toEqual({ ok: false, reason: "duplicate", orderId: null });
-    expect(fake.parcels.size).toBe(1);
-  });
-  it("names the earlier order when the reference was used before", async () => {
-    fake.nameDuplicates();
-    const first = await api.book(KEY, BOOK);
-    const again = await api.book(KEY, BOOK);
-    expect(again).toEqual({
-      ok: false,
-      reason: "duplicate",
-      orderId: first.ok ? first.order.id : "none",
-    });
+    expect(await api.book(KEY, BOOK)).toEqual({ ok: false, reason: "unknown" });
     expect(fake.parcels.size).toBe(1);
   });
   it.each(["balance", "limit", "unavailable"] as const)("tells %s apart", async (reason) => {

@@ -51,7 +51,13 @@ function setup(env: Record<string, string> = {}) {
       expected_total: total,
       extra: { shipping: { [SHOP_A]: { option_id } }, ...extra },
     });
-  const priceCalls = () => fake.requests.filter((r) => r.path === "/v1/rates/couriers").length;
+  /** Prices asked for buyers: connecting a live key asks once for central Jakarta. */
+  const priceCalls = () =>
+    fake.requests.filter(
+      (r) =>
+        r.path === "/v1/rates/couriers" &&
+        (r.body as { destination_postal_code: number }).destination_postal_code !== 10110
+    ).length;
   return { ...ctx, ctx, flat, cartWith, ask, quotes, order, priceCalls };
 }
 
@@ -183,6 +189,20 @@ describe("courier prices at checkout", () => {
       await s.couriers.call("DELETE", "");
       await refused(cart, option, 68500);
     });
+  });
+
+  it("tells the seller why buyers get no courier prices, until one works again", async () => {
+    await s.couriers.connect();
+    const problem = async () => (await s.couriers.get()).json().data.account.problem;
+    const cart = await s.cartWith();
+    fake.failNext("timeout");
+    await s.quotes(cart, { postal_code: "40131" });
+    expect(await problem()).toBeNull();
+    fake.failNext("refused");
+    await s.quotes(cart, { postal_code: "40132" });
+    expect((await problem()).message).toContain("kode 40001234");
+    await s.quotes(cart, { postal_code: "40133" });
+    expect(await problem()).toBeNull();
   });
 
   it.each(["timeout", "server", "balance", "limit", "unavailable"] as const)(

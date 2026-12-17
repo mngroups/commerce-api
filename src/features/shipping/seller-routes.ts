@@ -56,6 +56,14 @@ export const shippingAccountRoutes: FastifyPluginAsyncZod<{
   });
 
   app.post(
+    `${PATH}/check`,
+    { preHandler: manage, schema: { response } },
+    async (request, reply) => {
+      reply.ok(await service.check(shopCallerOf(request.user), baseOf(request)));
+    }
+  );
+
+  app.post(
     `${PATH}/try`,
     {
       preHandler: manage,

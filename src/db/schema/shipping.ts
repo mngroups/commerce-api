@@ -44,6 +44,9 @@ export const SHIPPING_ACCOUNT_STATUSES = ["active", "disconnected"] as const;
 /** Where the courier picks parcels up, and whom they call. */
 export type Pickup = { name: string; phone: string; address: string; postal_code: string };
 
+/** `code` is the aggregator's own; `since` is when it was first seen. */
+export type RatesProblem = { reason: string; code: number; since: string };
+
 /**
  * A shop's own aggregator account (Biteship), like `shop_payment_accounts`: sealed with
  * `PAYMENT_CREDENTIALS_KEY`, and a new key adds a row, so parcels on their way keep the account
@@ -62,6 +65,8 @@ export const shopShippingAccounts = pgTable(
     couriers: text("couriers").array().notNull(),
     pickup: jsonb("pickup").$type<Pickup>().notNull(),
     status: text("status", { enum: SHIPPING_ACCOUNT_STATUSES }).notNull().default("active"),
+    /** The last refused price check; null again after one that works. */
+    ratesProblem: jsonb("rates_problem").$type<RatesProblem>(),
     lastWebhookAt: timestamp("last_webhook_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -138,10 +143,7 @@ export const shipments = pgTable(
     shippingAccountId: uuid("shipping_account_id").references(() => shopShippingAccounts.id),
     externalId: varchar("external_id", { length: 80 }),
     trackingUrl: text("tracking_url"),
-    /**
-     * Why the booking failed: a `BookFailure`, or the aggregator's own status. `duplicate` on a
-     * `booking` row: booked before, order id unknown, never to be sent again.
-     */
+    /** Why the booking failed: a `BookFailure`, or the aggregator's own status. */
     failure: varchar("failure", { length: 40 }),
     /** When the last applied answer was asked for; an older answer is ignored. */
     syncedAt: timestamp("synced_at", { withTimezone: true }),

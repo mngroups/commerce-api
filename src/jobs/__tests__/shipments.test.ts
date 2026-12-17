@@ -53,15 +53,14 @@ async function parcel(over: Partial<typeof shipments.$inferInsert>, shop = SHOP_
 
 describe("recovering couriers the webhook missed", () => {
   it("picks exactly the due ones, oldest first, each with its own shop", async () => {
-    const booking = await parcel({ status: "booking", updatedAt: ago(3) }, SHOP_B);
-    await parcel({ status: "booking", updatedAt: ago(1) });
-    // Refused as a duplicate: it exists and must never be sent again.
-    await parcel({ status: "booking", failure: "duplicate", updatedAt: ago(30) });
-    const due: string[] = [];
+    // Never answered: there is no order to ask about, and it must not be sent again.
+    await parcel({ status: "booking", updatedAt: ago(48 * HOURS) });
+    const due: [string, string][] = [];
     for (const [i, status] of (
       ["pending", "picked_up", "in_transit", "returning"] as const
     ).entries()) {
-      due.push(await parcel({ status, syncedAt: ago(6 * HOURS + 10 - i) }));
+      const shop = i === 0 ? SHOP_B : SHOP_A;
+      due.push([await parcel({ status, syncedAt: ago(6 * HOURS + 10 - i) }, shop), shop]);
       await parcel({ status, syncedAt: ago(6 * HOURS - 1) });
     }
     for (const status of ["delivered", "returned", "failed"] as const)
@@ -74,8 +73,8 @@ describe("recovering couriers the webhook missed", () => {
     });
     const asked: [string, string][] = [];
     const done = await recoverShipments(t.db, async (id, shop) => void asked.push([id, shop]), now);
-    expect(done).toBe(5);
-    expect(asked).toEqual([...due.map((id) => [id, SHOP_A]), [booking, SHOP_B]]);
+    expect(done).toBe(4);
+    expect(asked).toEqual(due);
   });
 
   it("goes on after a failure, and tries that parcel last next time", async () => {

@@ -46,6 +46,8 @@ export const shippingSettingsSchema = z.object({
       pickup: pickupView,
       connected_at: z.string(),
       last_webhook_at: z.string().nullable(),
+      /** Why buyers cannot get courier prices now, from the last price check that was refused. */
+      problem: z.object({ message: z.string(), since: z.string() }).nullable(),
       webhook: z.object({ url: z.string(), header: z.string(), secret: z.string() }),
     })
     .nullable(),
@@ -90,10 +92,7 @@ export const orderCourierSchema = z.object({
   service_code: z.string(),
   cost: z.number(),
   tracking_url: z.string().nullable(),
-  /**
-   * A `BookFailure`, or the courier's own last word (`cancelled`, `disposed`, …). `duplicate`
-   * while `booking`: the courier exists in Biteship, but its order id is still to be named.
-   */
+  /** A `BookFailure`, or the courier's own last word (`cancelled`, `disposed`, …). */
   failure: z.string().nullable(),
   mode: z.enum(SHIPPING_MODES),
 });

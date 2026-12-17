@@ -48,7 +48,7 @@ describe("shipping account", () => {
   it("tests the key, then never shows or stores it in plain text", async () => {
     const res = await couriers.connect();
     expect(res.statusCode).toBe(200);
-    expect(fake.requests.map((r) => r.path)).toEqual(["/v1/couriers"]);
+    expect(fake.requests.map((r) => r.path)).toEqual(["/v1/couriers", "/v1/rates/couriers"]);
     const [row] = await rows(h().db);
     expect(res.json().data.account).toEqual({
       mode: "live",
@@ -56,6 +56,7 @@ describe("shipping account", () => {
       pickup: PICKUP,
       connected_at: expect.any(String),
       last_webhook_at: null,
+      problem: null,
       webhook: {
         url: `https://api.toko.test/store/v1/shipping/webhook/biteship/${row!.id}`,
         header: "x-omza-webhook-secret",
@@ -113,6 +114,50 @@ describe("shipping account", () => {
     expect((await rows(h().db)).map((r) => r.status)).toEqual(["disconnected", "active"]);
     await couriers.call("DELETE", "");
     expect((await couriers.get()).json().data.account).toBeNull();
+  });
+
+  it("refuses a live key that cannot get a price, and keeps the account in use", async () => {
+    await couriers.connect();
+    const live = { api_key: "biteship_live.two" };
+    for (const how of ["balance", "courierOff", "server"] as const) {
+      // The free key test passes; only the price check fails.
+      let calls = 0;
+      fake.whileAnswering(async () => {
+        if (++calls === 2) fake.failNext(how);
+      });
+      const res = await couriers.connect(live);
+      expect(res.statusCode).toBe(how === "server" ? 502 : 422);
+      if (how === "balance") expect(res.json().message).toContain("Saldo Biteship tidak cukup");
+      if (how === "courierOff") expect(res.json().message).toContain("belum aktif di Biteship");
+    }
+    fake.whileAnswering(null);
+    expect((await rows(h().db)).map((r) => r.status)).toEqual(["active"]);
+  });
+
+  it("does not price-check a test key", async () => {
+    await couriers.connect({ api_key: TEST_KEY });
+    expect(fake.requests.map((r) => r.path)).toEqual(["/v1/couriers"]);
+    await couriers.call("POST", "/check");
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  it("saves edits although prices are refused, says why, and clears it once they work", async () => {
+    await couriers.connect();
+    fake.failNext("courierOff");
+    const saved = (await couriers.call("PATCH", "", { couriers: ["jnt"] })).json().data.account;
+    expect(saved).toMatchObject({
+      couriers: ["jnt"],
+      problem: { message: expect.stringContaining("belum aktif"), since: expect.any(String) },
+    });
+    // Silence is no verdict: what was known stays.
+    fake.failNext("timeout");
+    expect((await couriers.call("POST", "/check")).statusCode).toBe(502);
+    fake.failNext("courierOff");
+    const same = (await couriers.call("POST", "/check")).json().data.account.problem;
+    expect(same).toEqual(saved.problem);
+    expect((await couriers.call("POST", "/check")).json().data.account.problem).toBeNull();
+    fake.failNext("timeout");
+    expect((await couriers.call("PATCH", "", { couriers: ["jne"] })).statusCode).toBe(200);
   });
 
   it("belongs to one shop and needs the settings permission", async () => {
