@@ -66,6 +66,8 @@ export const envSchema = z
 
     // Bearer secret Vercel Cron sends to /internal/cron/*.
     CRON_SECRET: z.string().min(16),
+    // Bearer secret Monexa Insight sends to /internal/reports/*. Unset → no report routes.
+    REPORTS_SECRET: z.string().min(32).optional(),
     // Docker worker: how often it sweeps expired orders and drains the outbox.
     WORKER_INTERVAL_MS: int(5000),
     // Docker worker: how often the billing job (drafts + overdue rules) runs.
