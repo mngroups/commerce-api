@@ -7,8 +7,10 @@ import { MESSAGES_BILLING } from "./build.js";
 import { applyBillingEvent } from "./paid.js";
 
 /**
- * Xendit callbacks for MN's own account (Omza invoices). Public to the staff JWT hook and
- * not rate-limited; the platform callback token verifies the call before anything is written.
+ * Gateway callbacks for MN's own account (Omza invoices), at
+ * `/v1/platform/billing/webhook/<provider>`; only the configured provider's path answers.
+ * Public to the staff JWT hook and not rate-limited; MN's own keys verify the call before
+ * anything is written.
  */
 export const billingWebhookRoutes: FastifyPluginAsyncZod<{
   db: Db;
@@ -16,11 +18,12 @@ export const billingWebhookRoutes: FastifyPluginAsyncZod<{
   credentials: GatewayCredentials | null;
 }> = async (app, { db, gateway, credentials }) => {
   app.post(
-    "/v1/platform/billing/webhook/xendit",
+    "/v1/platform/billing/webhook/:provider",
     {
       config: { public: true, rateLimit: false as const },
       schema: {
         hide: true,
+        params: z.object({ provider: z.string().min(1).max(40) }),
         response: {
           200: envelopeSchema(z.object({ duplicate: z.boolean(), ignored: z.boolean() })),
         },
@@ -28,10 +31,17 @@ export const billingWebhookRoutes: FastifyPluginAsyncZod<{
     },
     async (request, reply) => {
       const verified =
-        credentials && gateway?.verifyWebhook?.(request.headers, credentials) === true;
+        credentials &&
+        gateway?.method === request.params.provider &&
+        gateway.verifyWebhook?.(request.headers, credentials, request.body) === true;
       if (!verified || !gateway) throw new AppError(401, MESSAGES_BILLING.badWebhook);
       const event = gateway.parseWebhook?.(request.body) ?? null;
-      reply.ok(await applyBillingEvent(db, event, request.body, new Date(), request.log));
+      reply.ok(
+        await applyBillingEvent(db, event, request.body, new Date(), {
+          provider: gateway.method,
+          log: request.log,
+        })
+      );
     }
   );
 };

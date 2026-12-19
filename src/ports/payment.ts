@@ -15,12 +15,14 @@ export type GatewayPayment = {
   redirectUrl?: string;
   instructions?: string;
   status: "pending" | "paid" | "expired";
+  /** Set when the gateway caps the asked expiry (Midtrans: 7 days); the link dies then. */
+  expiresAt?: Date;
 };
 
 export type WebhookEvent = {
   /** Our id for what is paid (the order id). */
   payableId: string;
-  /** The gateway's id for the payment (e.g. Xendit invoice id). */
+  /** The gateway's id for the payment (Xendit invoice id, Midtrans order_id). */
   externalRef: string;
   status: "paid" | "failed" | "expired";
   amount: number;
@@ -32,7 +34,7 @@ export type WebhookEvent = {
  * account), and a webhook is verified against those credentials before it is parsed.
  */
 export interface PaymentGateway {
-  readonly method: "manual_transfer" | "xendit";
+  readonly method: "manual_transfer" | "xendit" | "midtrans";
   createPayment(input: {
     credentials: GatewayCredentials | null;
     shop: Pick<ShopRow, "id" | "name" | "bankTransfer">;
@@ -51,7 +53,12 @@ export interface PaymentGateway {
   /** The gateway's current view of a payment (the seller's "check"); null while pending. */
   fetchStatus?(credentials: GatewayCredentials, externalRef: string): Promise<WebhookEvent | null>;
   expirePayment?(credentials: GatewayCredentials, externalRef: string): Promise<void>;
-  verifyWebhook?(headers: Record<string, unknown>, credentials: GatewayCredentials): boolean;
+  /** Xendit checks a header token; Midtrans a signature inside the body. */
+  verifyWebhook?(
+    headers: Record<string, unknown>,
+    credentials: GatewayCredentials,
+    body: unknown
+  ): boolean;
   /** Null: not a payment event this app acts on. */
   parseWebhook?(body: unknown): WebhookEvent | null;
   /** Throws when the gateway rejects the keys. */

@@ -32,7 +32,7 @@ const REFUSED = Symbol("refused");
  * 1. the account's own token verifies the call before anything is written, so a forged
  *    delivery can never take the idempotency slot of the real one;
  * 2. an event that is not a payment of this account's orders is acknowledged and ignored
- *    (Xendit's dashboard "test callback" included);
+ *    (a gateway dashboard's "test callback" included);
  * 3. first write wins on `(provider, external_ref, event)`: a redelivery is `duplicate`;
  * 4. a paid event confirms the order. An expected refusal (wrong amount, order cancelled or
  *    too late, stock gone) keeps the event on record for a manual refund (spec §7) and answers
@@ -70,7 +70,8 @@ export const paymentRoutes: FastifyPluginAsyncZod<{
       const credentials =
         account && box && account.provider === name ? openedOrNull(box, account) : null;
       const verified =
-        credentials && gateway?.verifyWebhook?.(request.headers, credentials) === true;
+        credentials &&
+        gateway?.verifyWebhook?.(request.headers, credentials, request.body) === true;
       if (!verified || !account || !gateway) throw new AppError(401, MESSAGES_PAYMENTS.badWebhook);
 
       // system: the account names its shop; every query below checks it.

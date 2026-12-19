@@ -8,15 +8,25 @@ import type { GatewayRegistry } from "../../ports/payment.js";
 import { activeAccount, disconnectActive, insertAccount, sealCredentials } from "./accounts.js";
 import { MESSAGES_PAYMENTS } from "./ensure.js";
 
+export type PaymentProvider = "xendit" | "midtrans";
+
 export type PaymentAccountView = {
-  provider: "xendit";
+  provider: PaymentProvider;
   status: "active";
   connected_at: string;
   last_webhook_at: string | null;
   webhook_url: string;
 };
 
-export type ConnectBody = { provider: "xendit"; secret_key: string; callback_token: string };
+export type ConnectBody =
+  | { provider: "xendit"; secret_key: string; callback_token: string }
+  | { provider: "midtrans"; server_key: string };
+
+/** Midtrans signs notifications with the server key itself: no separate token. */
+const credentialsOfBody = (body: ConnectBody) =>
+  body.provider === "midtrans"
+    ? { secretKey: body.server_key, callbackToken: "" }
+    : { secretKey: body.secret_key, callbackToken: body.callback_token };
 
 /** A seller connects, views and disconnects the shop's own gateway account (spec §5). */
 export function createPaymentAccountService(
@@ -29,7 +39,7 @@ export function createPaymentAccountService(
   }
 
   const view = (row: ShopPaymentAccountRow, base: string): PaymentAccountView => ({
-    provider: "xendit",
+    provider: row.provider as PaymentProvider,
     status: "active",
     connected_at: row.createdAt.toISOString(),
     last_webhook_at: row.lastWebhookAt?.toISOString() ?? null,
@@ -52,7 +62,7 @@ export function createPaymentAccountService(
       const box = boxOrFail();
       const gateway = deps.gateways[body.provider];
       if (!gateway) throw new AppError(503, MESSAGES_PAYMENTS.unavailable);
-      const credentials = { secretKey: body.secret_key, callbackToken: body.callback_token };
+      const credentials = credentialsOfBody(body);
       await gateway.testCredentials?.(credentials);
       const row = await withShop(db, caller.shopId, async (tx) => {
         await disconnectActive(tx, caller.shopId);

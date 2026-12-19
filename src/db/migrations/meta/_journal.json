@@ -253,6 +253,13 @@
       "when": 1797492101122,
       "tag": "0035_order_phone_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797652729301,
+      "tag": "0036_orders_midtrans_method",
+      "breakpoints": true
     }
   ]
 }

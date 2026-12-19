@@ -34,7 +34,7 @@ export const platformInvoices = pgTable(
     issuedAt: timestamp("issued_at", { withTimezone: true }),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     voidedAt: timestamp("voided_at", { withTimezone: true }),
-    /** MN's Xendit invoice id and hosted page, once created. */
+    /** MN's gateway payment id (Xendit invoice id, Midtrans order_id) and hosted page. */
     paymentRef: varchar("payment_ref", { length: 120 }),
     paymentUrl: text("payment_url"),
     /** When the payment link stops working; past it, issuing again makes a fresh link. */

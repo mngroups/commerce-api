@@ -24,6 +24,7 @@ export const PAYMENT_METHODS = [
   "manual_transfer",
   "marketplace",
   "xendit",
+  "midtrans",
   "cod",
   "seller_credit",
 ] as const;
