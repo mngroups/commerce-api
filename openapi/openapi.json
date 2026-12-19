@@ -732,6 +732,9 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "is_sandbox": {
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -749,6 +752,7 @@
                         "has_revalidate_secret",
                         "timezone",
                         "billing_email",
+                        "is_sandbox",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -897,6 +901,9 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "is_sandbox": {
+                                "type": "boolean"
+                              },
                               "created_at": {
                                 "type": "string"
                               }
@@ -914,6 +921,7 @@
                               "has_revalidate_secret",
                               "timezone",
                               "billing_email",
+                              "is_sandbox",
                               "created_at"
                             ],
                             "additionalProperties": false
@@ -1058,6 +1066,9 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "is_sandbox": {
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1075,6 +1086,179 @@
                         "has_revalidate_secret",
                         "timezone",
                         "billing_email",
+                        "is_sandbox",
+                        "created_at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/shops/{id}/sandbox": {
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sandbox": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "sandbox"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "domain": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active",
+                            "suspended"
+                          ]
+                        },
+                        "order_expiry_hours": {
+                          "type": "number"
+                        },
+                        "bank_transfer": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "bank": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "account_number": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "account_name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            }
+                          },
+                          "required": [
+                            "bank",
+                            "account_number",
+                            "account_name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "flat_shipping_cost": {
+                          "type": "number"
+                        },
+                        "storefront_revalidate_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "has_revalidate_secret": {
+                          "type": "boolean"
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
+                        },
+                        "billing_email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "is_sandbox": {
+                          "type": "boolean"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "slug",
+                        "name",
+                        "domain",
+                        "status",
+                        "order_expiry_hours",
+                        "bank_transfer",
+                        "flat_shipping_cost",
+                        "storefront_revalidate_url",
+                        "has_revalidate_secret",
+                        "timezone",
+                        "billing_email",
+                        "is_sandbox",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1196,6 +1380,9 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "is_sandbox": {
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1213,6 +1400,7 @@
                         "has_revalidate_secret",
                         "timezone",
                         "billing_email",
+                        "is_sandbox",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1408,6 +1596,9 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "is_sandbox": {
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1425,6 +1616,7 @@
                         "has_revalidate_secret",
                         "timezone",
                         "billing_email",
+                        "is_sandbox",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -25691,6 +25883,10 @@
                             },
                             "is_demo": {
                               "type": "boolean"
+                            },
+                            "is_sandbox": {
+                              "default": false,
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -25698,7 +25894,8 @@
                             "name",
                             "slug",
                             "canonical_host",
-                            "is_demo"
+                            "is_demo",
+                            "is_sandbox"
                           ],
                           "additionalProperties": false
                         },

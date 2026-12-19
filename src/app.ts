@@ -233,6 +233,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     fetch: opts.fetch ?? globalThis.fetch,
     storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
   });
+  const gateways: GatewayRegistry = {
+    manual_transfer: createManualTransferProvider(),
+    xendit: createXendit({ fetch: opts.fetch, baseUrl: env.XENDIT_BASE_URL }),
+    midtrans: createMidtrans({ fetch: opts.fetch, baseUrl: env.MIDTRANS_BASE_URL }),
+    ...opts.gateways,
+  };
+  const box = env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null;
   const storefront = createStorefrontService(opts.db, {
     singleShopId: env.SINGLE_SHOP_ID,
     previewSecret: env.STOREFRONT_PREVIEW_SECRET,
@@ -241,6 +248,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     // Short: the seller is waiting on "Terbitkan".
     revalidateNow: (shopId) => revalidate(shopId, ["config"], { timeoutMs: 2000 }),
     log: app.log,
+    payments: { gateways, box },
   });
   await app.register(storefrontRoutes, { service: storefront });
   await app.register(platformThemeRoutes, {
@@ -257,13 +265,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
   await app.register(stockRoutes, { service: createStockService(opts.db) });
 
-  const gateways: GatewayRegistry = {
-    manual_transfer: createManualTransferProvider(),
-    xendit: createXendit({ fetch: opts.fetch, baseUrl: env.XENDIT_BASE_URL }),
-    midtrans: createMidtrans({ fetch: opts.fetch, baseUrl: env.MIDTRANS_BASE_URL }),
-    ...opts.gateways,
-  };
-  const box = env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null;
   const payments = createPaymentService(opts.db, {
     gateways,
     box,

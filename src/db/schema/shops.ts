@@ -31,6 +31,11 @@ export const shops = pgTable(
     status: text("status", { enum: SHOP_STATUSES }).notNull().default("active"),
     /** The showcase shop: takes no orders, never in the mall. Set by the seed, not by sellers. */
     isDemo: boolean("is_demo").notNull().default(false),
+    /**
+     * Mode uji: set by operators only. Payment and courier keys must be sandbox/test keys,
+     * manual transfer and COD are off, and the shop stays out of the mall, reports and billing.
+     */
+    isSandbox: boolean("is_sandbox").notNull().default(false),
     orderExpiryHours: integer("order_expiry_hours").notNull().default(24),
     bankTransfer: jsonb("bank_transfer").$type<BankTransfer>(),
     flatShippingCost: money("flat_shipping_cost").notNull().default(0),

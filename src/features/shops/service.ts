@@ -3,6 +3,7 @@ import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import type { SalesChannelRow, ShopRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
+import { enqueue } from "../../jobs/outbox.js";
 import { isPublicHttpsUrl } from "../../lib/public-url.js";
 import { assertCanUseDomain, startSubscription } from "../plans/service.js";
 import type { ShopsRepository } from "./repository.js";
@@ -28,6 +29,7 @@ export const toSettings = (row: ShopRow): ShopSettings => ({
   has_revalidate_secret: Boolean(row.storefrontRevalidateSecret),
   timezone: row.timezone,
   billing_email: row.billingEmail,
+  is_sandbox: row.isSandbox,
   created_at: row.createdAt.toISOString(),
 });
 
@@ -94,6 +96,26 @@ export function createShopsService(
       // system: an operator reads any shop; the query names it.
       const row = await withSystem(db, (tx) => repo.findShop(tx, id));
       if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
+      return toSettings(row);
+    },
+
+    /**
+     * Mode uji on or off. Only the flag changes: a payment or shipping account whose key no
+     * longer fits simply stops serving checkout until the seller connects one that does.
+     */
+    async setSandbox(id: string, sandbox: boolean): Promise<ShopSettings> {
+      // system: an operator changes any shop; the query names it.
+      const row = await withSystem(db, async (tx) => {
+        if (!(await repo.findShop(tx, id))) throw new AppError(404, MESSAGES_SHOPS.notFound);
+        const updated = await repo.updateShop(tx, id, { isSandbox: sandbox });
+        // The storefront caches the shop view; its banner and payment methods follow the flag.
+        await enqueue(tx, {
+          shopId: id,
+          topic: "storefront.changed",
+          payload: { tags: ["config"] },
+        });
+        return updated;
+      });
       return toSettings(row);
     },
 

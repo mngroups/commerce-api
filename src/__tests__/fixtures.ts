@@ -32,6 +32,11 @@ export async function seedShop(db: Db, id = SHOP_A, slug = id === SHOP_B ? "toko
   return { shop: shop!, ownStore: ownStore!, mall: mall! };
 }
 
+/** Mode uji: the shop runs on sandbox payment and test courier keys only. */
+export async function markSandbox(db: Db, shopId = SHOP_A, sandbox = true) {
+  await db.update(shops).set({ isSandbox: sandbox }).where(eq(shops.id, shopId));
+}
+
 export async function seedProduct(
   db: Db,
   shopId: string,

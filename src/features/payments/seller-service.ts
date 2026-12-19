@@ -7,6 +7,7 @@ import type { SecretBox } from "../../lib/secret-box.js";
 import type { GatewayRegistry } from "../../ports/payment.js";
 import { activeAccount, disconnectActive, insertAccount, sealCredentials } from "./accounts.js";
 import { MESSAGES_PAYMENTS } from "./ensure.js";
+import { assertKeyFitsShop, paymentKeyMode } from "./key-mode.js";
 
 export type PaymentProvider = "xendit" | "midtrans";
 
@@ -63,6 +64,9 @@ export function createPaymentAccountService(
       const gateway = deps.gateways[body.provider];
       if (!gateway) throw new AppError(503, MESSAGES_PAYMENTS.unavailable);
       const credentials = credentialsOfBody(body);
+      await withShop(db, caller.shopId, (tx) =>
+        assertKeyFitsShop(tx, caller.shopId, paymentKeyMode(body.provider, credentials))
+      );
       await gateway.testCredentials?.(credentials);
       const row = await withShop(db, caller.shopId, async (tx) => {
         await disconnectActive(tx, caller.shopId);

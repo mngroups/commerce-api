@@ -43,6 +43,8 @@ export function listedOnMall(tx: Db): SQL {
     ),
     eq(shops.status, "active"),
     eq(shops.isDemo, false),
+    // A sandbox shop (mode uji) sells nothing real.
+    eq(shops.isSandbox, false),
     exists(
       tx
         .select({ id: shopSubscriptions.id })

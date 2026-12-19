@@ -15,6 +15,7 @@ import {
   type RatesFailure,
   RatesRefused,
 } from "../../ports/courier.js";
+import { assertKeyFitsShop } from "../payments/key-mode.js";
 import {
   activeShippingAccount,
   COURIERS,
@@ -165,9 +166,13 @@ export function createShippingAccountService(
       base: string
     ): Promise<ShippingSettings> {
       const box = boxOrFail();
-      await deps.aggregator.testKey(body.api_key);
-      if (modeOf(body.api_key) === "live") await checkRates(body.api_key, body);
       const mode = modeOf(body.api_key);
+      // A development server (`sandboxCheckout`) also lets a normal shop try a test key.
+      if (!(deps.sandboxCheckout && mode === "sandbox")) {
+        await withShop(db, caller.shopId, (tx) => assertKeyFitsShop(tx, caller.shopId, mode));
+      }
+      await deps.aggregator.testKey(body.api_key);
+      if (mode === "live") await checkRates(body.api_key, body);
       return withShop(db, caller.shopId, async (tx) => {
         // A new key keeps the shop's COD choice, unless the new account cannot take COD.
         const before = await activeShippingAccount(tx, caller.shopId);

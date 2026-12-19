@@ -7,6 +7,7 @@ import {
   channelListSchema,
   createShopBodySchema,
   pageQuerySchema,
+  sandboxBodySchema,
   settingsPatchSchema,
   shopListSchema,
   shopSettingsSchema,
@@ -50,6 +51,22 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
     },
     async (request, reply) => {
       reply.ok(await service.getPlatform(request.params.id));
+    }
+  );
+
+  app.put(
+    "/v1/platform/shops/:id/sandbox",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.platformShopManage),
+      schema: {
+        params: shopIdParamsSchema,
+        body: sandboxBodySchema,
+        response: { 200: envelopeSchema(shopSettingsSchema) },
+      },
+    },
+    async (request, reply) => {
+      const shop = await service.setSandbox(request.params.id, request.body.sandbox);
+      reply.ok(shop, { message: shop.is_sandbox ? "Mode uji dinyalakan" : "Mode uji dimatikan" });
     }
   );
 

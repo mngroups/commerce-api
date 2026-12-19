@@ -68,6 +68,15 @@ describe("GET /internal/reports/platform", () => {
     ]);
   });
 
+  it("leaves out sandbox shops (mode uji) and their invoices", async () => {
+    await h().db.update(shops).set({ isSandbox: true }).where(eq(shops.id, SHOP_B));
+    await seedInvoice(SHOP_A, "2026-11", "paid");
+    await seedInvoice(SHOP_B, "2026-11", "paid");
+    const { data } = (await report()).json();
+    expect(data.shops.map((s: { id: string }) => s.id)).toEqual([SHOP_A]);
+    expect(data.platform_invoices.map((i: { shop_id: string }) => i.shop_id)).toEqual([SHOP_A]);
+  });
+
   it("leaves out draft and void invoices", async () => {
     await seedInvoice(SHOP_A, "2026-10", "void");
     await seedInvoice(SHOP_A, "2026-11", "issued");

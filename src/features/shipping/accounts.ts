@@ -6,6 +6,7 @@ import {
   type ShipmentStatus,
   type ShopShippingAccountRow,
   shipments,
+  shops,
   shopShippingAccounts as t,
 } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
@@ -59,8 +60,9 @@ export async function shippingAccountById(
 }
 
 /**
- * The account that may serve real orders: the active one, if live. `sandboxCheckout` (never in
- * production) lets a test account serve them too.
+ * The account that may serve this shop's orders: a live one in a normal shop, a test one in a
+ * sandbox shop (mode uji), whose orders are simulated too. `sandboxCheckout` (never in
+ * production) lets a test account serve a normal shop as well, for local e2e.
  */
 export async function servingAccount(
   tx: Db,
@@ -68,7 +70,14 @@ export async function servingAccount(
   sandboxCheckout: boolean
 ): Promise<ShopShippingAccountRow | null> {
   const account = await activeShippingAccount(tx, shopId);
-  return account && (account.mode === "live" || sandboxCheckout) ? account : null;
+  if (!account) return null;
+  const [shop] = await tx
+    .select({ isSandbox: shops.isSandbox })
+    .from(shops)
+    .where(eq(shops.id, shopId));
+  const sandboxShop = Boolean(shop?.isSandbox);
+  if (account.mode === "live") return sandboxShop ? null : account;
+  return sandboxShop || sandboxCheckout ? account : null;
 }
 
 export async function insertShippingAccount(

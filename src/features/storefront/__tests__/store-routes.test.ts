@@ -1,14 +1,20 @@
+import { randomBytes } from "node:crypto";
 import { defaultStorefrontConfig, type StorefrontConfig } from "@mono/commerce";
 import { eq } from "drizzle-orm";
-import { seedShop } from "../../../__tests__/fixtures.js";
+import { markSandbox, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { shopPaymentAccounts, shops, storefrontConfigs } from "../../../db/schema/index.js";
 import { signPreviewToken } from "../../../lib/preview-token.js";
+import { createSecretBox } from "../../../lib/secret-box.js";
+import { sealCredentials } from "../../payments/accounts.js";
 import { defaultFor } from "../service.js";
 
 const SECRET = "p".repeat(32);
+const BOX_KEY = randomBytes(32).toString("base64");
+const box = createSecretBox(BOX_KEY);
 const h = setupApp({
+  PAYMENT_CREDENTIALS_KEY: BOX_KEY,
   PLATFORM_HOST_SUFFIX: ".omza.mngroup.id",
   STOREFRONT_PREVIEW_SECRET: SECRET,
   MEDIA_BASE_URL: "https://cdn.test/media",
@@ -100,15 +106,35 @@ describe("GET /store/v1/storefront", () => {
     expect((await view()).json().data.shop.canonical_host).toBe("tokoani.id");
   });
 
-  it("lists manual transfer and the active gateway as payment methods", async () => {
+  const withGateway = async (secretKey: string) => {
     await h()
       .db.update(shops)
       .set({ bankTransfer: { bank: "BCA", account_number: "1", account_name: "Ani" } })
       .where(eq(shops.id, SHOP_A));
     await h()
       .db.insert(shopPaymentAccounts)
-      .values({ shopId: SHOP_A, provider: "xendit", credentialsEnc: "x", status: "active" });
-    expect((await view()).json().data.payment_methods).toEqual(["manual_transfer", "xendit"]);
+      .values({
+        shopId: SHOP_A,
+        provider: "xendit",
+        credentialsEnc: sealCredentials(box, { secretKey, callbackToken: "cb" }),
+        status: "active",
+      });
+  };
+
+  it("lists manual transfer and the active gateway as payment methods", async () => {
+    await withGateway("xnd_production_a");
+    const { shop, payment_methods } = (await view()).json().data;
+    expect(payment_methods).toEqual(["manual_transfer", "xendit"]);
+    expect(shop.is_sandbox).toBe(false);
+  });
+
+  it("names only a gateway whose key fits the shop, and no bank transfer in mode uji", async () => {
+    await withGateway("xnd_development_a");
+    expect((await view()).json().data.payment_methods).toEqual(["manual_transfer"]);
+    await markSandbox(h().db);
+    const { shop, payment_methods } = (await view()).json().data;
+    expect(payment_methods).toEqual(["xendit"]);
+    expect(shop.is_sandbox).toBe(true);
   });
 
   it("keeps a long-named shop's default config valid (final review: critical)", async () => {

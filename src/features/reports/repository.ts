@@ -15,29 +15,32 @@ const BILLED = ["issued", "paid"] as const;
 export const reportsRepository = {
   /** Every real shop with its current subscription, if any (at most one by a unique index). */
   shops(tx: Db) {
-    return tx
-      .select({
-        id: shops.id,
-        name: shops.name,
-        status: shops.status,
-        createdAt: shops.createdAt,
-        planCode: shopSubscriptions.planCode,
-        subscriptionStatus: shopSubscriptions.status,
-        monthlyPrice: plans.monthlyPrice,
-        periodEnd: shopSubscriptions.currentPeriodEnd,
-        activatedAt: shopSubscriptions.activatedAt,
-      })
-      .from(shops)
-      .leftJoin(
-        shopSubscriptions,
-        and(
-          eq(shopSubscriptions.shopId, shops.id),
-          inArray(shopSubscriptions.status, [...CURRENT_SUBSCRIPTION_STATUSES])
+    return (
+      tx
+        .select({
+          id: shops.id,
+          name: shops.name,
+          status: shops.status,
+          createdAt: shops.createdAt,
+          planCode: shopSubscriptions.planCode,
+          subscriptionStatus: shopSubscriptions.status,
+          monthlyPrice: plans.monthlyPrice,
+          periodEnd: shopSubscriptions.currentPeriodEnd,
+          activatedAt: shopSubscriptions.activatedAt,
+        })
+        .from(shops)
+        .leftJoin(
+          shopSubscriptions,
+          and(
+            eq(shopSubscriptions.shopId, shops.id),
+            inArray(shopSubscriptions.status, [...CURRENT_SUBSCRIPTION_STATUSES])
+          )
         )
-      )
-      .leftJoin(plans, eq(plans.code, shopSubscriptions.planCode))
-      .where(eq(shops.isDemo, false))
-      .orderBy(asc(shops.createdAt), asc(shops.id));
+        .leftJoin(plans, eq(plans.code, shopSubscriptions.planCode))
+        // Sandbox shops (mode uji) are tests, not revenue.
+        .where(and(eq(shops.isDemo, false), eq(shops.isSandbox, false)))
+        .orderBy(asc(shops.createdAt), asc(shops.id))
+    );
   },
 
   invoices(tx: Db) {
@@ -55,7 +58,13 @@ export const reportsRepository = {
       })
       .from(platformInvoices)
       .innerJoin(shops, eq(shops.id, platformInvoices.shopId))
-      .where(and(eq(shops.isDemo, false), inArray(platformInvoices.status, [...BILLED])))
+      .where(
+        and(
+          eq(shops.isDemo, false),
+          eq(shops.isSandbox, false),
+          inArray(platformInvoices.status, [...BILLED])
+        )
+      )
       .orderBy(asc(platformInvoices.period), asc(platformInvoices.number));
   },
 };
