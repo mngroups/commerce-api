@@ -7,6 +7,8 @@
  * - Rates `POST /v1/rates/couriers`: https://biteship.com/id/docs/api/rates/retrieve
  * - Orders `POST /v1/orders`, `GET /v1/orders/:id`, `POST /v1/orders/:id/cancel`:
  *   https://biteship.com/id/docs/api/orders/create
+ * - Labels `GET /v1/orders/:id/shipping_labels` (Grow plan and up; 42200002 below it, 50300000
+ *   while it is made): https://biteship.com/id/docs/api/shipping_labels/retrieve
  * - Error codes: https://biteship.com/id/docs/api/orders/error. Biteship documents no HTTP
  *   statuses, so the `code` decides. There is no documented low-balance code for orders; the
  *   payment failures 40009001–40009004 are read as one.
@@ -35,6 +37,7 @@ export const MESSAGES_BITESHIP = {
   keyRefused: "Kunci Biteship ditolak. Hubungkan ulang di Pengaturan.",
   courierOff: "Kurir yang dipilih belum aktif di Biteship. Aktifkan di menu Courier Integration.",
   tooLate: "Paket sudah diambil kurir, jadi tidak bisa dibatalkan",
+  labelBusy: "Label sedang dibuat Biteship. Coba lagi sebentar lagi.",
 } as const;
 
 const RATES_TIMEOUT_MS = 5_000;
@@ -43,6 +46,8 @@ const NO_COURIER = new Set([40001001, 40001010]);
 const DUPLICATE = 40002060;
 const ALREADY_MOVING = 40002053;
 const NO_ORDER = 40002057;
+const NO_LABEL_PLAN = 42200002;
+const LABEL_BUSY = 50300000;
 
 const BOOK_FAILURES = new Map<number, BookFailure>([
   [40200000, "balance"],
@@ -276,6 +281,18 @@ export function createBiteship(
       });
       if (answer?.code === ALREADY_MOVING) throw new AppError(409, MESSAGES_BITESHIP.tooLate);
       if (!succeeded(answer)) throw unreachable(answer);
+    },
+
+    async label(key, id) {
+      const answer = await call(key, "GET", `${orderPath(id)}/shipping_labels?paper_size=10x15cm`);
+      if (answer?.code === NO_LABEL_PLAN) return null;
+      if (answer?.code === LABEL_BUSY) throw new AppError(503, MESSAGES_BITESHIP.labelBusy);
+      if (answer?.code === NO_ORDER) throw new AppError(404, MESSAGES_BITESHIP.unknownOrder);
+      const url = succeeded(answer)
+        ? (answer.json.shipping_label as { file_url?: unknown } | undefined)?.file_url
+        : undefined;
+      if (typeof url !== "string" || !url) throw unreachable(answer);
+      return url;
     },
   };
 }

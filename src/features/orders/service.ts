@@ -13,6 +13,7 @@ import { enqueue } from "../../jobs/outbox.js";
 import { newToken } from "../../lib/tokens.js";
 import { variantLabel } from "../cart/service.js";
 import { type MailContent, mailPayload } from "../mail/content.js";
+import { clientKeyMode } from "../payments/key-mode.js";
 import { MESSAGES_STOCK, recordMovement } from "../stock/service.js";
 import { formatRupiah } from "../vouchers/service.js";
 import { postLedger } from "./ledger.js";
@@ -282,12 +283,36 @@ export function maskAddress(address: Record<string, string>): string {
   return [first, address.city, masked].filter(Boolean).join(", ");
 }
 
-/** The Store API view of an order. `statusToken` only in the checkout result. */
+/**
+ * Midtrans Snap in a popup: the Snap token ends the hosted page's URL
+ * (`…/snap/v4/redirection/<token>`), so the stored link is enough. Only for an open payment
+ * of an account with a Client Key; anything else keeps the hosted page.
+ */
+export function snapPopup(
+  order: OrderRow,
+  clientKey: string | null
+): StoreOrder["payment"]["popup"] {
+  if (order.paymentMethod !== "midtrans" || order.status !== "pending_payment") return null;
+  const token = order.paymentUrl?.match(/\/snap\/v\d+\/redirection\/([^/?#]+)/)?.[1];
+  if (!token || !clientKey) return null;
+  return {
+    provider: "midtrans",
+    token,
+    client_key: clientKey,
+    sandbox: clientKeyMode(clientKey) === "sandbox",
+  };
+}
+
+/**
+ * The Store API view of an order. `statusToken` only in the checkout result; `clientKey` (the
+ * order's gateway account's) only where the buyer pays.
+ */
 export function toStoreOrder(
   order: OrderRow,
   lines: OrderLineRow[],
   shop: Pick<ShopRow, "name" | "bankTransfer">,
-  statusToken: string | null = null
+  statusToken: string | null = null,
+  clientKey: string | null = null
 ): StoreOrder {
   const awaiting = order.status === "pending_payment" && order.paymentMethod === "manual_transfer";
   return {
@@ -318,6 +343,7 @@ export function toStoreOrder(
       instructions: awaiting ? transferInstructions(shop.bankTransfer, order.total) : null,
       expires_at: order.paymentExpiresAt?.toISOString() ?? null,
       url: order.paymentUrl ?? null,
+      popup: snapPopup(order, clientKey),
     },
     shipment: {
       courier: order.courier,

@@ -95,4 +95,9 @@ export interface CourierAggregator {
   get(key: string, id: string): Promise<CourierOrder>;
   /** AppError 409 once the parcel was picked up. */
   cancel(key: string, id: string): Promise<void>;
+  /**
+   * The aggregator's own printable label (a PDF link) for a booked order; null when the
+   * account's plan has no label API. AppError 503 while it is still being made, 502 otherwise.
+   */
+  label(key: string, id: string): Promise<string | null>;
 }

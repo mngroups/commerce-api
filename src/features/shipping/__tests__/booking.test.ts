@@ -448,6 +448,89 @@ describe("booking a courier", () => {
   });
 });
 
+describe("shipping label", () => {
+  const s = setup();
+  const label = (id: string, perms = ["shop.order:view"]) =>
+    s.call("GET", id, "/courier/label", undefined, { perms });
+
+  it("hands over Biteship's own label for a booked parcel", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    const res = await label(id);
+    expect(res.statusCode).toBe(200);
+    const [booked] = await s.rows();
+    expect(res.json().data).toEqual({
+      source: "biteship",
+      url: `https://label.test/${booked?.externalId}.pdf`,
+    });
+  });
+
+  it("prints its own label when the shop's Biteship plan has no label API", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    fake.failNext("noLabelPlan");
+    const { data } = (await label(id)).json();
+    expect(data.source).toBe("omza");
+    expect(data.label).toMatchObject({
+      shop_name: "Toko toko-a",
+      tracking_number: "WYB-1",
+      courier: "jne",
+      service: "reg",
+      sender: { name: PICKUP.name, phone: PICKUP.phone, postal_code: PICKUP.postal_code },
+      receiver: {
+        name: ADDRESS.recipient,
+        phone: ADDRESS.phone,
+        address: "Jl. Mawar 1, Tebet, Jakarta Selatan, DKI Jakarta",
+        postal_code: "12810",
+      },
+      items: [{ name: expect.stringContaining("Kaos"), qty: 2 }],
+      cod_amount: 0,
+    });
+    expect(data.label.weight_grams).toBeGreaterThan(0);
+  });
+
+  it("falls back to its own label when Biteship cannot be reached", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    fake.failNext("server");
+    expect((await label(id)).json().data.source).toBe("omza");
+  });
+
+  it("says when Biteship is still making the label", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    fake.failNext("labelBusy");
+    const res = await label(id);
+    expect(res.statusCode).toBe(503);
+    expect(res.json().message).toContain("Label sedang dibuat");
+  });
+
+  it("prints a label for a parcel sent by hand, from the shop's own name", async () => {
+    const id = await s.placed();
+    await s.call("POST", id, "/ship", { tracking_number: "JNT-9" });
+    const { data } = (await label(id)).json();
+    expect(data.source).toBe("omza");
+    expect(data.label).toMatchObject({ tracking_number: "JNT-9", sender: { name: "Toko toko-a" } });
+  });
+
+  it("needs a waybill first, and the order to be the shop's own", async () => {
+    const id = await s.placed();
+    const res = await label(id);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe(MESSAGES_SHIPPING.noLabel);
+    const other = await s.call("GET", id, "/courier/label", undefined, {
+      perms: ["shop.order:view"],
+      orgId: SHOP_B,
+    });
+    expect(other.statusCode).toBe(404);
+    expect((await label(id, ["shop.settings:manage"])).statusCode).toBe(403);
+  });
+});
+
 describe("booking with a test key on a development server", () => {
   const s = setup({ SHIPPING_SANDBOX_CHECKOUT: "true" });
 

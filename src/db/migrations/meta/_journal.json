@@ -267,6 +267,13 @@
       "when": 1797674422691,
       "tag": "0037_shops_is_sandbox",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797678453595,
+      "tag": "0038_payment_accounts_client_key",
+      "breakpoints": true
     }
   ]
 }

@@ -80,6 +80,38 @@ export const courierRateSchema = serviceChoiceSchema.extend({
   cod: z.boolean(),
 });
 
+const labelPartySchema = z.object({
+  name: z.string(),
+  phone: z.string(),
+  address: z.string(),
+  postal_code: z.string(),
+});
+
+/**
+ * A shipping label: Biteship's own PDF when the shop's plan has the label API, otherwise what
+ * the admin prints itself (the waybill as a barcode, sender, receiver, contents, COD).
+ */
+export const shippingLabelSchema = z.discriminatedUnion("source", [
+  z.object({ source: z.literal("biteship"), url: z.string() }),
+  z.object({
+    source: z.literal("omza"),
+    label: z.object({
+      shop_name: z.string(),
+      order_number: z.string(),
+      tracking_number: z.string(),
+      courier: z.string(),
+      service: z.string(),
+      sender: labelPartySchema,
+      receiver: labelPartySchema,
+      items: z.array(z.object({ name: z.string(), qty: z.number() })),
+      weight_grams: z.number(),
+      cod_amount: z.number(),
+      note: z.string().nullable(),
+    }),
+  }),
+]);
+export type ShippingLabel = z.infer<typeof shippingLabelSchema>;
+
 /** What the seller picks from when booking: the buyer's own choice is `chosen`. */
 export const orderRatesSchema = z.object({
   rates: z.array(courierRateSchema),

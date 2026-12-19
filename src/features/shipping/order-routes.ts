@@ -5,7 +5,12 @@ import { PERMISSIONS } from "../../permissions.js";
 import { orderDetailSchema, orderIdParamsSchema } from "../seller-orders/schema.js";
 import type { SellerOrdersService } from "../seller-orders/service.js";
 import type { BookingService } from "./booking.js";
-import { linkCourierBodySchema, orderRatesSchema, serviceChoiceSchema } from "./schema.js";
+import {
+  linkCourierBodySchema,
+  orderRatesSchema,
+  serviceChoiceSchema,
+  shippingLabelSchema,
+} from "./schema.js";
 import { toRateView } from "./seller-service.js";
 
 const PATH = "/v1/orders/:id/courier";
@@ -73,6 +78,18 @@ export const orderCourierRoutes: FastifyPluginAsyncZod<{
       const caller = shopCallerOf(request.user);
       await booking.link(caller, request.params.id, request.body.external_id);
       reply.ok(await orders.get(caller, request.params.id), { message: "Kurir ditemukan" });
+    }
+  );
+
+  // Printing is part of packing: anyone who may view the order may print its label.
+  app.get(
+    `${PATH}/label`,
+    {
+      preHandler: app.requirePermission(PERMISSIONS.orderView),
+      schema: { params, response: { 200: envelopeSchema(shippingLabelSchema) } },
+    },
+    async (request, reply) => {
+      reply.ok(await booking.label(shopCallerOf(request.user), request.params.id));
     }
   );
 
