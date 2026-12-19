@@ -25,6 +25,8 @@ export const connectBodySchema = z.discriminatedUnion("provider", [
   z.object({
     provider: z.literal("midtrans"),
     server_key: z.string().trim().min(1).max(200),
+    // Signs notifications since 2026-10-28 (Settings → Access Keys → Signature Secret Key).
+    signature_key: z.string().trim().min(1).max(200),
   }),
 ]);
 

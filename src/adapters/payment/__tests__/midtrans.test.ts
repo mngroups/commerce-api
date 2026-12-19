@@ -203,7 +203,13 @@ describe("midtrans notifications", () => {
     transaction_status: "settlement",
   };
 
-  it("verifies the signature with the account's server key", () => {
+  it("verifies the signature with the account's Signature Secret Key (Midtrans since 2026-10-28)", () => {
+    const keys = { secretKey: "SB-Mid-server-KEY", callbackToken: "sig-secret-1" };
+    expect(m.verifyWebhook?.({}, keys, signed(base, "sig-secret-1"))).toBe(true);
+    expect(m.verifyWebhook?.({}, keys, signed(base, "SB-Mid-server-KEY"))).toBe(false);
+  });
+
+  it("falls back to the server key for an account connected without a Signature Secret Key", () => {
     expect(m.verifyWebhook?.({}, sandbox, signed(base))).toBe(true);
     expect(m.verifyWebhook?.({}, sandbox, signed(base, "SB-Mid-server-OTHER"))).toBe(false);
     expect(m.verifyWebhook?.({}, sandbox, { ...signed(base), gross_amount: "1.00" })).toBe(false);

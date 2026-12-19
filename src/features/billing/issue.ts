@@ -29,6 +29,7 @@ export function platformPayment(
     | "PLATFORM_XENDIT_SECRET_KEY"
     | "PLATFORM_XENDIT_CALLBACK_TOKEN"
     | "PLATFORM_MIDTRANS_SERVER_KEY"
+    | "PLATFORM_MIDTRANS_SIGNATURE_KEY"
   >,
   gateways: GatewayRegistry
 ): { gateway?: PaymentGateway; credentials: GatewayCredentials | null } {
@@ -37,7 +38,10 @@ export function platformPayment(
     return {
       gateway,
       credentials: env.PLATFORM_MIDTRANS_SERVER_KEY
-        ? { secretKey: env.PLATFORM_MIDTRANS_SERVER_KEY, callbackToken: "" }
+        ? {
+            secretKey: env.PLATFORM_MIDTRANS_SERVER_KEY,
+            callbackToken: env.PLATFORM_MIDTRANS_SIGNATURE_KEY ?? "",
+          }
         : null,
     };
   }

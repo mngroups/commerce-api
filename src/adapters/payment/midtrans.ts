@@ -1,7 +1,10 @@
 /**
  * Midtrans Snap (hosted payment page) behind the gateway-neutral port. Each shop uses its own
- * Midtrans account: the server key authenticates API calls (Basic, key + ":") and signs each
- * notification. A key starting `SB-` is a sandbox key and goes to the sandbox hosts.
+ * Midtrans account: the server key (`secretKey`) authenticates API calls (Basic, key + ":"), and
+ * the Signature Secret Key (`callbackToken`) signs each notification. Before 2026-10-28 Midtrans
+ * signed with the server key, so an account stored without a signature key falls back to it
+ * (https://docs.midtrans.com/docs/access-keys). A server key starting `SB-` is a sandbox key and
+ * goes to the sandbox hosts.
  *
  * Field mapping (checked 2026-12-19 against docs.midtrans.com):
  * - Create `POST {app}/snap/v1/transactions` (transaction_details.order_id ≤ 50 chars and
@@ -13,7 +16,8 @@
  *   https://docs.midtrans.com/reference/get-transaction-status,
  *   https://docs.midtrans.com/reference/expire-transaction
  * - Notification (order_id, status_code, gross_amount "10000.00", transaction_status,
- *   fraud_status, signature_key = SHA512(order_id + status_code + gross_amount + server key)):
+ *   fraud_status, signature_key = SHA512(order_id + status_code + gross_amount + Signature
+ *   Secret Key)):
  *   https://docs.midtrans.com/docs/https-notification-webhooks
  *   Notifications carry no fee: no `gateway_fee` entry for Midtrans payments.
  *
@@ -220,9 +224,8 @@ export function createMidtrans(
         typeof n.signature_key !== "string"
       )
         return false;
-      const want = Buffer.from(
-        sha512(`${n.order_id}${n.status_code}${n.gross_amount}${credentials.secretKey}`)
-      );
+      const key = credentials.callbackToken || credentials.secretKey;
+      const want = Buffer.from(sha512(`${n.order_id}${n.status_code}${n.gross_amount}${key}`));
       const got = Buffer.from(n.signature_key.toLowerCase());
       return want.length === got.length && timingSafeEqual(want, got);
     },

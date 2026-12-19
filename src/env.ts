@@ -127,6 +127,8 @@ export const envSchema = z
     PLATFORM_PAYMENT_PROVIDER: z.enum(["xendit", "midtrans"]).default("xendit"),
     // MN's own Midtrans account (server key; `SB-` = sandbox), when the provider is midtrans.
     PLATFORM_MIDTRANS_SERVER_KEY: z.string().min(1).optional(),
+    // Its Signature Secret Key (Settings → Access Keys): Midtrans signs notifications with it.
+    PLATFORM_MIDTRANS_SIGNATURE_KEY: z.string().min(1).optional(),
     // Midtrans API origin (Snap and Core API both); set to a local fake for e2e.
     MIDTRANS_BASE_URL: z.url().optional(),
     // MN's own Xendit account, for invoices to shops (Omza billing). Set both or neither.

@@ -9,6 +9,7 @@ import { orders, paymentEvents, shopPaymentAccounts } from "../../../db/schema/i
 
 const KEY = randomBytes(32).toString("base64");
 const SERVER_KEY = "SB-Mid-server-SHOP";
+const SIGNATURE_KEY = "sig-secret-shop";
 const SETTINGS = ["shop.settings:manage"];
 
 /** A fake Midtrans: key check by server key, Snap create records its body. */
@@ -46,7 +47,7 @@ const connect = async (serverKey = SERVER_KEY) =>
     method: "PUT",
     url: "/v1/shop/payment-account",
     headers: await h().as(SETTINGS),
-    payload: { provider: "midtrans", server_key: serverKey },
+    payload: { provider: "midtrans", server_key: serverKey, signature_key: SIGNATURE_KEY },
   });
 
 async function placeOrder() {
@@ -57,7 +58,7 @@ async function placeOrder() {
   return res.json().data.orders[0] as { id: string; payment: { method: string } };
 }
 
-const notification = (orderId: string, over: Record<string, string> = {}, key = SERVER_KEY) => {
+const notification = (orderId: string, over: Record<string, string> = {}, key = SIGNATURE_KEY) => {
   const n = {
     order_id: orderId,
     status_code: "200",
@@ -79,6 +80,7 @@ describe("Midtrans as a shop's gateway", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().message).toBe("Midtrans terhubung");
     expect(JSON.stringify(res.json())).not.toContain(SERVER_KEY);
+    expect(JSON.stringify(res.json())).not.toContain(SIGNATURE_KEY);
     const [row] = await h().db.select().from(shopPaymentAccounts);
     expect(res.json().data).toMatchObject({
       provider: "midtrans",
@@ -95,6 +97,16 @@ describe("Midtrans as a shop's gateway", () => {
       headers: await h().as(SETTINGS),
     });
     expect(off.json().message).toBe("Pembayaran online diputuskan");
+  });
+
+  it("refuses a Midtrans connect without the Signature Secret Key", async () => {
+    const res = await h().app.inject({
+      method: "PUT",
+      url: "/v1/shop/payment-account",
+      headers: await h().as(SETTINGS),
+      payload: { provider: "midtrans", server_key: SERVER_KEY },
+    });
+    expect(res.statusCode).toBe(422);
   });
 
   it("refuses a Midtrans connect without the server key", async () => {
@@ -124,6 +136,13 @@ describe("Midtrans as a shop's gateway", () => {
       payload: notification(String(snap?.order_id), {}, "SB-Mid-server-OTHER"),
     });
     expect(forged.statusCode).toBe(401);
+    // Since 2026-10-28 Midtrans no longer signs with the server key.
+    const serverSigned = await h().app.inject({
+      method: "POST",
+      url: path,
+      payload: notification(String(snap?.order_id), {}, SERVER_KEY),
+    });
+    expect(serverSigned.statusCode).toBe(401);
 
     const ok = await h().app.inject({
       method: "POST",
