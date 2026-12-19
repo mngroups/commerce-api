@@ -33,7 +33,13 @@ import type { ChosenQuote, QuoteItem, ShippingQuotes } from "../shipping/quotes.
 import { releaseReservation, reserve } from "../stock/service.js";
 import { calcDiscount } from "../vouchers/calc.js";
 import { vouchersRepository } from "../vouchers/repository.js";
-import { formatRupiah, MESSAGES_VOUCHERS, redeem, releaseRedemption } from "../vouchers/service.js";
+import {
+  formatRupiah,
+  redeem,
+  refusalOf,
+  releaseRedemption,
+  voucherRefused,
+} from "../vouchers/service.js";
 
 export const MESSAGES_CHECKOUT = {
   emptyCart: "Keranjang kosong",
@@ -143,7 +149,7 @@ export function createCheckoutService(
       if (code) {
         const v = await vouchersRepository.findByCode(tx, shopId, code);
         const result = v ? calcDiscount(v, subtotal, now) : null;
-        if (!result?.ok) throw new AppError(422, MESSAGES_VOUCHERS.invalid);
+        if (!result?.ok) throw voucherRefused(refusalOf(v, result));
         discount = result.amount;
       }
       const chosen = input.shipping[shopId]?.option_id;
@@ -361,12 +367,23 @@ export function createCheckoutService(
     return { result: { checkout_id: checkout.id, orders: placed }, gatewayOrders };
   }
 
-  /** After commit: create each gateway order's payment; a gateway failure leaves url null. */
-  async function attachPayments(result: CheckoutResult, ids: string[]): Promise<CheckoutResult> {
+  /**
+   * After commit: create each gateway order's payment; a gateway failure leaves url null.
+   * `host`: a storefront checkout, whose buyer the hosted page sends back to the order page.
+   */
+  async function attachPayments(
+    result: CheckoutResult,
+    ids: string[],
+    host: string | undefined
+  ): Promise<CheckoutResult> {
     for (const id of ids) {
       const view = result.orders.find((o) => o.id === id);
+      const token = view?.status_token;
       try {
-        const order = await deps.payments.ensurePayment(id, { fresh: true });
+        const order = await deps.payments.ensurePayment(id, {
+          fresh: true,
+          ...(host !== undefined && token && { returnTo: { token, host } }),
+        });
         if (view) view.payment.url = order.paymentUrl ?? null;
       } catch (err) {
         deps.log?.warn({ err, orderId: id }, "payment link not created at checkout");
@@ -382,12 +399,18 @@ export function createCheckoutService(
      */
     async place(
       input: CheckoutInput,
-      ctx: { buyer: BuyerRow | null; now: Date; channel: SurfaceChannel }
+      ctx: {
+        buyer: BuyerRow | null;
+        now: Date;
+        channel: SurfaceChannel;
+        /** The storefront host the buyer shops on (own store only; "" when not sent). */
+        host?: string;
+      }
     ): Promise<CheckoutResult> {
       try {
         // system: a checkout is not yet any shop's; every lookup names its shop explicitly.
         const { result, gatewayOrders } = await withSystem(db, (tx) => placeIn(tx, input, ctx));
-        return await attachPayments(result, gatewayOrders);
+        return await attachPayments(result, gatewayOrders, ctx.host);
       } catch (err) {
         if (!(err instanceof PriceChanged)) throw err;
         const cart = await deps.carts.get(input.cart_token);
@@ -424,11 +447,13 @@ export function createCheckoutService(
      * The buyer's "pay now": a gateway order gets (or keeps) its hosted payment link; a
      * manual-transfer order answers its transfer instructions.
      */
-    async pay(token: string): Promise<StoreOrder> {
+    async pay(token: string, host?: string): Promise<StoreOrder> {
       // system: a guest token names no shop until its order is found.
       const found = await withSystem(db, (tx) => orders.byTokenHash(tx, hashToken(token)));
       if (!found) throw new AppError(404, MESSAGES_ORDERS.notFound);
-      const order = found.paymentAccountId ? await deps.payments.ensurePayment(found.id) : found;
+      const order = found.paymentAccountId
+        ? await deps.payments.ensurePayment(found.id, { returnTo: { token, host } })
+        : found;
       // system: as above; the order names its shop.
       return withSystem(db, async (tx) => {
         const shop = (await orders.shop(tx, order.shopId)) as ShopRow;

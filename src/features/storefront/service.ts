@@ -61,6 +61,12 @@ export type StorefrontOptions = {
   /** `.omza.mngroup.id`: a shop without its own domain lives at `<slug><suffix>`. */
   hostSuffix?: string;
   mediaBaseUrl?: string;
+  /**
+   * Asks the storefront to drop its cached config right after a publish, so the seller who
+   * opens the store at once sees it. Best effort: the outbox event delivers it anyway.
+   */
+  revalidateNow?: (shopId: string) => Promise<void>;
+  log?: { warn(obj: object, msg: string): void };
 };
 
 export function createStorefrontService(db: Db, opts: StorefrontOptions) {
@@ -197,8 +203,8 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
       });
     },
 
-    publish(caller: ShopCaller, actor: string): Promise<StorefrontSellerView> {
-      return withShop(db, caller.shopId, async (tx) => {
+    async publish(caller: ShopCaller, actor: string): Promise<StorefrontSellerView> {
+      const published = await withShop(db, caller.shopId, async (tx) => {
         const row = await repo.find(tx, caller.shopId);
         if (!row) throw new AppError(409, MESSAGES_STOREFRONT.nothingToPublish);
         await assertAllowed(tx, caller.shopId, row.draft, { row, publishing: true });
@@ -210,6 +216,14 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
         });
         return view(tx, caller.shopId);
       });
+      // After the commit, never inside it: the storefront reads the new published config.
+      await opts.revalidateNow?.(caller.shopId).catch((err) => {
+        opts.log?.warn(
+          { err, shopId: caller.shopId },
+          "storefront revalidate after publish failed"
+        );
+      });
+      return published;
     },
   };
 }

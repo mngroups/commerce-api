@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
-import { shopSubscriptions } from "../../../db/schema/index.js";
+import { shopSubscriptions, vouchers } from "../../../db/schema/index.js";
 import { startSubscription } from "../../plans/service.js";
 
 const h = setupApp();
@@ -112,6 +112,13 @@ describe("store voucher check", () => {
     await create(body({ code: "BONLY" }), SHOP_B);
     const res = await check(SHOP_A, "BONLY", 150000);
     expect(res.json().data).toEqual({ valid: false, amount: 0, message: "Voucher tidak berlaku" });
+  });
+
+  it("explains a used-up quota", async () => {
+    await create(body({ quota: 1 }));
+    await h().db.update(vouchers).set({ usedCount: 1 });
+    const res = await check(SHOP_A, "HEMAT10", 150000);
+    expect(res.json().data).toMatchObject({ valid: false, message: "Kuota voucher sudah habis" });
   });
 
   it("explains a minimum spend", async () => {

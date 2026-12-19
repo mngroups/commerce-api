@@ -1,6 +1,4 @@
-import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { shops } from "../db/schema/index.js";
 import type { MailContent } from "../features/mail/content.js";
 import { loadLook, OMZA_LOOK } from "../features/mail/look.js";
 import { renderMail } from "../features/mail/render.js";
@@ -8,6 +6,7 @@ import { deliverStaffLimit } from "../features/plans/staff-limit.js";
 import type { AuthService } from "../integrations/auth-service.js";
 import type { Notification, NotificationSender } from "../ports/notifications.js";
 import type { OutboxContext, OutboxHandlers, OutboxPayload } from "./outbox.js";
+import { createRevalidator } from "./revalidate.js";
 
 const ids = (payload: OutboxPayload, key: string): string[] =>
   Array.isArray(payload[key]) ? (payload[key] as string[]) : [];
@@ -26,29 +25,11 @@ export function createHandlers(deps: {
 }): OutboxHandlers {
   const { db, auth, log } = deps;
   /** Tells the shop's storefront which cache tags went stale; no URL, nothing to do. */
-  async function revalidate(shopId: string | null, tags: string[]): Promise<void> {
-    if (!shopId) return;
-    const [shop] = await deps.db
-      .select({ url: shops.storefrontRevalidateUrl, secret: shops.storefrontRevalidateSecret })
-      .from(shops)
-      .where(eq(shops.id, shopId));
-    if (!shop) return;
-    const target = shop.url
-      ? { url: shop.url, secret: shop.secret }
-      : { url: deps.storefront?.url, secret: deps.storefront?.secret };
-    if (!target.url) return;
-    const res = await deps.fetch(target.url, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        ...(target.secret ? { authorization: `Bearer ${target.secret}` } : {}),
-      },
-      body: JSON.stringify({ shop_id: shopId, tags }),
-      // A storefront that hangs must not hold the outbox batch (and its row locks).
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!res.ok) throw new Error(`storefront revalidate failed: ${res.status}`);
-  }
+  const revalidate = createRevalidator({
+    db: deps.db,
+    fetch: deps.fetch,
+    storefront: deps.storefront,
+  });
 
   /**
    * Dresses a mail in its shop's look. A look that fails to load or render never costs the

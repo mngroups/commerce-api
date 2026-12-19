@@ -11,6 +11,19 @@ export const TZ_OFFSET_HOURS: Record<ShopTimezone, number> = {
   "Asia/Jayapura": 9,
 };
 
+/** What Indonesians call each zone. */
+export const TZ_LABEL: Record<ShopTimezone, string> = {
+  "Asia/Jakarta": "WIB",
+  "Asia/Makassar": "WITA",
+  "Asia/Jayapura": "WIT",
+};
+
+/** `YYYY-MM-DD HH:mm` in the shop's zone: a value spreadsheets read as a date and time. */
+export function localDateTime(at: Date, tz: ShopTimezone): string {
+  const local = new Date(at.getTime() + TZ_OFFSET_HOURS[tz] * 60 * 60 * 1000);
+  return local.toISOString().slice(0, 16).replace("T", " ");
+}
+
 const OFFSET_MS = 8 * 60 * 60 * 1000;
 
 const shifted = (now: Date) => new Date(now.getTime() + OFFSET_MS);

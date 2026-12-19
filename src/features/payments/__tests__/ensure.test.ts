@@ -10,6 +10,7 @@ import {
   orders,
   outbox,
   shopPaymentAccounts,
+  shops,
   stockReservations,
 } from "../../../db/schema/index.js";
 import { createSecretBox } from "../../../lib/secret-box.js";
@@ -29,12 +30,14 @@ function fakeXendit() {
     lose: false,
     noLink: false,
     expired: [] as string[],
+    returnUrls: [] as (string | undefined)[],
     /** Runs inside createPayment: lets a test change the order while the call is in flight. */
     onCreate: null as null | ((payableId: string) => Promise<void>),
   };
   const gateway: PaymentGateway = {
     method: "xendit",
-    async createPayment({ payable, amount, credentials }) {
+    async createPayment({ payable, amount, credentials, returnUrl }) {
+      state.returnUrls.push(returnUrl);
       if (state.down) throw new AppError(502, "Gagal menghubungi Xendit, coba lagi");
       expect(credentials?.secretKey).toBe("xnd_test");
       state.created += 1;
@@ -69,7 +72,10 @@ function fakeXendit() {
 }
 
 const x = fakeXendit();
-const h = setupApp({ PAYMENT_CREDENTIALS_KEY: KEY }, { gateways: { xendit: x.gateway } });
+const h = setupApp(
+  { PAYMENT_CREDENTIALS_KEY: KEY, PLATFORM_HOST_SUFFIX: ".omza.test" },
+  { gateways: { xendit: x.gateway } }
+);
 const store = storeClient(h);
 
 beforeEach(async () => {
@@ -81,6 +87,7 @@ beforeEach(async () => {
     lose: false,
     noLink: false,
     expired: [],
+    returnUrls: [],
     onCreate: null,
   });
   await seedShop(h().db, SHOP_A);
@@ -91,11 +98,11 @@ beforeEach(async () => {
   });
 });
 
-async function checkout() {
+async function checkout(headers: Record<string, string> = {}) {
   const { variant } = await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 });
   const cart = await store.newCart();
   await store.add(cart, variant.id, 1);
-  const res = await store.checkout(cart, { expected_total: 50000, shops: [SHOP_A] });
+  const res = await store.checkout(cart, { expected_total: 50000, shops: [SHOP_A], headers });
   expect(res.statusCode).toBe(201);
   return res.json().data.orders[0] as {
     id: string;
@@ -103,8 +110,8 @@ async function checkout() {
     payment: { method: string; url: string | null; instructions: string | null };
   };
 }
-const pay = (token: string) =>
-  h().app.inject({ method: "POST", url: `/store/v1/orders/${token}/pay` });
+const pay = (token: string, headers: Record<string, string> = {}) =>
+  h().app.inject({ method: "POST", url: `/store/v1/orders/${token}/pay`, headers });
 const mails = async () =>
   (await h().db.select().from(outbox)).filter((r) => r.topic === "notification.send");
 
@@ -136,6 +143,29 @@ describe("checkout with xendit", () => {
     expect(order.payment.url).toBeNull();
     expect(await h().db.select().from(stockReservations)).toHaveLength(1);
     expect(await mails()).toHaveLength(0);
+  });
+});
+
+describe("return to the order page", () => {
+  it("sends the buyer back to the order page on the host they shop on", async () => {
+    await h().db.update(shops).set({ domain: "tokoku.test" }).where(eq(shops.id, SHOP_A));
+    const order = await checkout({ "x-shop-host": "TOKOKU.test:443" });
+    expect(x.state.returnUrls).toEqual([`https://tokoku.test/pesanan/${order.status_token}`]);
+  });
+
+  it("falls back to the platform host when the asked host is not the shop's", async () => {
+    const order = await checkout({ "x-shop-host": "evil.test" });
+    expect(x.state.returnUrls).toEqual([`https://toko-a.omza.test/pesanan/${order.status_token}`]);
+  });
+
+  it("pay later sends the same order page", async () => {
+    x.state.down = true;
+    const order = await checkout({ "x-shop-host": "toko-a.omza.test" });
+    x.state.down = false;
+    await pay(order.status_token, { "x-shop-host": "toko-a.omza.test" });
+    expect(x.state.returnUrls.at(-1)).toBe(
+      `https://toko-a.omza.test/pesanan/${order.status_token}`
+    );
   });
 });
 

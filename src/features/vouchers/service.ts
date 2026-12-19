@@ -5,7 +5,7 @@ import type { VoucherRow } from "../../db/schema/index.js";
 import { withShop } from "../../db/with-shop.js";
 import { isUniqueViolation } from "../../lib/db-errors.js";
 import { assertCanEditVouchers, assertCanUseVouchers } from "../plans/service.js";
-import { calcDiscount } from "./calc.js";
+import { calcDiscount, type DiscountResult } from "./calc.js";
 import { vouchersRepository as repo } from "./repository.js";
 import type { Voucher, VoucherCheck, VoucherInput, VoucherPatch } from "./schema.js";
 
@@ -14,9 +14,34 @@ export const MESSAGES_VOUCHERS = {
   notFound: "Voucher tidak ditemukan",
   invalid: "Voucher tidak berlaku",
   valid: "Voucher berlaku",
+  notStarted: "Voucher belum berlaku",
+  ended: "Voucher sudah berakhir",
+  quota: "Kuota voucher sudah habis",
+  usedByBuyer: "Voucher ini sudah kamu pakai",
   dates: "Tanggal berakhir harus setelah tanggal mulai",
   percent: "Persentase diskon maksimal 100",
 } as const;
+
+/** Why a voucher cannot be used, in the buyer's words; unknown and inactive codes stay vague. */
+export function refusalOf(v: VoucherRow | null | undefined, result: DiscountResult | null): string {
+  if (!v || !result || result.ok) return MESSAGES_VOUCHERS.invalid;
+  switch (result.reason) {
+    case "min_spend":
+      return `Minimal belanja ${formatRupiah(v.minSpend)}`;
+    case "quota":
+      return MESSAGES_VOUCHERS.quota;
+    case "ended":
+      return MESSAGES_VOUCHERS.ended;
+    case "not_started":
+      return MESSAGES_VOUCHERS.notStarted;
+    default:
+      return MESSAGES_VOUCHERS.invalid;
+  }
+}
+
+/** A checkout's refused voucher: `field` lets the storefront drop the discount it showed. */
+export const voucherRefused = (message: string) =>
+  new AppError(422, message, { data: { field: "voucher" } });
 
 export function toVoucher(v: VoucherRow): Voucher {
   return {
@@ -77,9 +102,9 @@ export async function redeem(
   const email = p.buyerEmail.trim().toLowerCase();
   const v = await repo.findByCode(tx, p.shopId, p.code.trim().toUpperCase(), { lock: true });
   const result = v ? calcDiscount(v, p.subtotal, p.now) : null;
-  if (!v || !result?.ok || (await repo.buyerUses(tx, v.id, email)) >= v.perBuyerLimit) {
-    throw new AppError(422, MESSAGES_VOUCHERS.invalid);
-  }
+  if (!v || !result?.ok) throw voucherRefused(refusalOf(v, result));
+  if ((await repo.buyerUses(tx, v.id, email)) >= v.perBuyerLimit)
+    throw voucherRefused(MESSAGES_VOUCHERS.usedByBuyer);
   await repo.redeem(tx, {
     shopId: p.shopId,
     voucherId: v.id,
@@ -190,11 +215,7 @@ export function createVouchersService(db: Db, opts: { singleShopId?: string }) {
         const result = v ? calcDiscount(v, p.subtotal, new Date()) : null;
         if (result?.ok)
           return { valid: true, amount: result.amount, message: MESSAGES_VOUCHERS.valid };
-        const message =
-          v && result?.reason === "min_spend"
-            ? `Minimal belanja ${formatRupiah(v.minSpend)}`
-            : MESSAGES_VOUCHERS.invalid;
-        return { valid: false, amount: 0, message };
+        return { valid: false, amount: 0, message: refusalOf(v, result) };
       });
     },
   };
