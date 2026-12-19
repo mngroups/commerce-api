@@ -17,6 +17,7 @@ import { confirmPaid } from "../orders/confirm.js";
 import { ordersRepository as orders } from "../orders/repository.js";
 import { formatRupiah } from "../vouchers/service.js";
 import { accountById, credentialsOf } from "./accounts.js";
+import { orderPageUrl } from "./return-url.js";
 
 export const MESSAGES_PAYMENTS = {
   badWebhook: "Webhook tidak sah",
@@ -40,7 +41,13 @@ export type PaymentService = ReturnType<typeof createPaymentService>;
 
 export function createPaymentService(
   db: Db,
-  deps: { gateways: GatewayRegistry; box: SecretBox | null; now?: () => Date }
+  deps: {
+    gateways: GatewayRegistry;
+    box: SecretBox | null;
+    now?: () => Date;
+    /** `PLATFORM_HOST_SUFFIX`: builds the order page a paid buyer returns to. */
+    platformHostSuffix?: string;
+  }
 ) {
   const now = deps.now ?? (() => new Date());
 
@@ -136,7 +143,14 @@ export function createPaymentService(
    * calls run outside any transaction. `fresh` (checkout, the order was just placed) skips the
    * lookup: no payment can exist yet, and one gateway call keeps checkout within its budget.
    */
-  async function ensurePayment(orderId: string, opts: { fresh?: boolean } = {}): Promise<OrderRow> {
+  async function ensurePayment(
+    orderId: string,
+    opts: {
+      fresh?: boolean;
+      /** A storefront buyer: the hosted page sends them back to this order's page. */
+      returnTo?: { token: string; host?: string };
+    } = {}
+  ): Promise<OrderRow> {
     // system: called from the Store API and checkout, which name no shop; locked by order id.
     const ctx = await withSystem(db, async (tx): Promise<Context | OrderRow> => {
       const order = await orders.lock(tx, orderId);
@@ -173,6 +187,12 @@ export function createPaymentService(
         amount: order.total,
         buyer: { email: order.buyerSnapshot.email ?? "" },
         expiresAt: order.paymentExpiresAt ?? now(),
+        returnUrl:
+          opts.returnTo &&
+          orderPageUrl(shop, opts.returnTo.token, {
+            suffix: deps.platformHostSuffix,
+            host: opts.returnTo.host,
+          }),
       }));
     return store(ctx, payment);
   }

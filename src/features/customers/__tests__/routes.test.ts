@@ -3,7 +3,7 @@ import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixt
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { storeClient } from "../../../__tests__/store.js";
-import { buyers, shopCustomers } from "../../../db/schema/index.js";
+import { buyers, shopCustomers, shops } from "../../../db/schema/index.js";
 import { withShop } from "../../../db/with-shop.js";
 import { createOrderFromChannel } from "../../orders/service.js";
 
@@ -117,11 +117,33 @@ describe("customers", () => {
     expect([...res.rawPayload.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const lines = res.body.trim().split(/\r\n/);
     expect(lines[0]).toBe(
-      "Nama,Email,Telepon,Jumlah Pesanan,Total Belanja,Pesanan Terakhir,Setuju Promosi"
+      "Nama,Email,Telepon,Jumlah Pesanan,Total Belanja,Pesanan Terakhir (WITA),Setuju Promosi"
     );
     expect(lines[1]).toMatch(
-      /^'=SUM\(1\),budi@x\.com,'\+62812,1,50000,\d{4}-\d\d-\d\dT[^,]+,Tidak$/
+      /^'=SUM\(1\),budi@x\.com,'\+62812,1,50000,\d{4}-\d\d-\d\d \d\d:\d\d,Tidak$/
     );
+  });
+
+  it("exports phones Excel keeps whole and times in the shop's zone", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "tumbuh" });
+    await buy("budi@x.com", [[SHOP_A, a, 50000]]);
+    await h()
+      .db.update(buyers)
+      .set({ name: "Budi", phone: "0812 3456 7890", phoneE164: null })
+      .where(eq(buyers.email, "budi@x.com"));
+    await h()
+      .db.update(shopCustomers)
+      .set({ lastOrderAt: new Date("2026-12-18T22:06:37Z") })
+      .where(eq(shopCustomers.shopId, SHOP_A));
+    await h().db.update(shops).set({ timezone: "Asia/Jakarta" }).where(eq(shops.id, SHOP_A));
+    const res = await h().app.inject({
+      url: "/v1/customers/export",
+      headers: await h().as(["shop.customer:export"]),
+    });
+    const lines = res.body.trim().split(/\r\n/);
+    expect(lines[0]).toContain(",Pesanan Terakhir (WIB),");
+    // A leading 0 would be dropped by Excel; `'+62…` stays text, like E.164 numbers already do.
+    expect(lines[1]).toBe("Budi,budi@x.com,'+6281234567890,1,50000,2026-12-19 05:06,Tidak");
   });
 
   it("refuses the export on a plan without it, but still lists customers", async () => {

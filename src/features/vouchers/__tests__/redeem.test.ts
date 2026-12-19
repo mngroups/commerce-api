@@ -36,7 +36,7 @@ describe("redeem", () => {
     expect(await run(await order(), "A@x.com")).toMatchObject({ amount: 10000 });
     await expect(run(await order())).rejects.toMatchObject({
       code: 422,
-      message: "Voucher tidak berlaku",
+      message: "Voucher ini sudah kamu pakai",
     });
     expect(await t.db.select().from(voucherRedemptions)).toHaveLength(1);
     expect((await t.db.select().from(vouchers))[0]?.usedCount).toBe(1);
@@ -45,10 +45,24 @@ describe("redeem", () => {
   it("enforces the quota", async () => {
     await voucher({ quota: 1, perBuyerLimit: 5 });
     await run(await order(), "a@x.com");
-    await expect(run(await order(), "b@x.com")).rejects.toMatchObject({ code: 422 });
+    await expect(run(await order(), "b@x.com")).rejects.toMatchObject({
+      code: 422,
+      message: "Kuota voucher sudah habis",
+    });
+  });
+
+  it("says when a voucher has ended", async () => {
+    await voucher({ endsAt: new Date(now.getTime() - 1000) });
+    await expect(run(await order())).rejects.toMatchObject({
+      code: 422,
+      message: "Voucher sudah berakhir",
+    });
   });
 
   it("refuses an unknown code", async () => {
-    await expect(run(await order())).rejects.toMatchObject({ code: 422 });
+    await expect(run(await order())).rejects.toMatchObject({
+      code: 422,
+      message: "Voucher tidak berlaku",
+    });
   });
 });

@@ -76,6 +76,7 @@ import {
   authServiceFromEnv,
   syncsStaffLimits,
 } from "./integrations/auth-service.js";
+import { createRevalidator } from "./jobs/revalidate.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
 import { createSecretBox } from "./lib/secret-box.js";
 import type { NotificationSender } from "./ports/notifications.js";
@@ -226,11 +227,19 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
   await app.register(staffRoutes, { service: createStaffService(authService, app.log) });
 
+  const revalidate = createRevalidator({
+    db: opts.db,
+    fetch: opts.fetch ?? globalThis.fetch,
+    storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
+  });
   const storefront = createStorefrontService(opts.db, {
     singleShopId: env.SINGLE_SHOP_ID,
     previewSecret: env.STOREFRONT_PREVIEW_SECRET,
     hostSuffix: env.PLATFORM_HOST_SUFFIX,
     mediaBaseUrl: env.MEDIA_BASE_URL,
+    // Short: the seller is waiting on "Terbitkan".
+    revalidateNow: (shopId) => revalidate(shopId, ["config"], { timeoutMs: 2000 }),
+    log: app.log,
   });
   await app.register(storefrontRoutes, { service: storefront });
   await app.register(platformThemeRoutes, {
@@ -253,7 +262,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     ...opts.gateways,
   };
   const box = env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null;
-  const payments = createPaymentService(opts.db, { gateways, box });
+  const payments = createPaymentService(opts.db, {
+    gateways,
+    box,
+    platformHostSuffix: env.PLATFORM_HOST_SUFFIX,
+  });
   const platformXendit = { gateway: gateways.xendit, credentials: platformCredentials(env) };
   await app.register(billingRoutes, {
     service: createBillingService(opts.db, { ...platformXendit, log: app.log }),

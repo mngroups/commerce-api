@@ -24,6 +24,12 @@ export const checkoutRateLimit = {
   },
 };
 
+/** The storefront forwards the buyer's host; "" when absent (the platform host is used). */
+const shopHost = (request: FastifyRequest): string => {
+  const host = request.headers["x-shop-host"];
+  return typeof host === "string" ? host : "";
+};
+
 /** Each new address costs the shop a paid price check. */
 const quoteRateLimit = { ...checkoutRateLimit, max: 20 };
 
@@ -48,6 +54,7 @@ export const checkoutRoutes: FastifyPluginAsyncZod<{
         now: new Date(),
         // A storefront: own-store traffic never pays a mall fee.
         channel: "own_store",
+        host: shopHost(request),
       });
       reply.ok(result, { code: 201, message: "Pesanan dibuat" });
     }
@@ -63,7 +70,7 @@ export const checkoutRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request, reply) => {
-      reply.ok(await service.pay(request.params.token));
+      reply.ok(await service.pay(request.params.token, shopHost(request)));
     }
   );
 

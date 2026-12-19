@@ -308,7 +308,9 @@ describe("checkout", () => {
     await store.add(cart, a, 1);
     const res = await store.checkout(cart, { ...p, headers: buyer });
     expect(res.statusCode).toBe(422);
-    expect(res.json().message).toBe("Voucher tidak berlaku");
+    expect(res.json().message).toBe("Voucher ini sudah kamu pakai");
+    // The storefront drops the discount it showed when the voucher is what was refused.
+    expect(res.json().data).toEqual({ field: "voucher" });
   });
 
   it("refuses a voucher from another shop", async () => {

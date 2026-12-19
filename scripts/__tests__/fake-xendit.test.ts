@@ -59,6 +59,28 @@ describe("fake xendit", () => {
     expect(list.map((i: { id: string }) => i.id)).toEqual([inv.id]);
   });
 
+  it("after paying, links back to the invoice's success_redirect_url", async () => {
+    const inv = await body(
+      fetch(`${base}/v2/invoices`, {
+        method: "POST",
+        headers: auth("xnd_dev"),
+        body: JSON.stringify({
+          external_id: "order-9",
+          amount: 1000,
+          success_redirect_url: "https://toko.test/pesanan/t?a=1&b=2",
+        }),
+      })
+    );
+    const page = await fetch(`${base}/pay/${inv.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "",
+    });
+    const html = await page.text();
+    expect(html).toContain('href="https://toko.test/pesanan/t?a=1&amp;b=2"');
+    expect(html).toContain('http-equiv="refresh"');
+  });
+
   it("rejects the bad key and a missing key", async () => {
     expect((await fetch(`${base}/balance`, { headers: auth("xnd_bad") })).status).toBe(401);
     expect((await fetch(`${base}/balance`)).status).toBe(401);

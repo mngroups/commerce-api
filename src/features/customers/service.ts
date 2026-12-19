@@ -2,19 +2,22 @@ import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import { withShop } from "../../db/with-shop.js";
+import { localDateTime, type ShopTimezone, TZ_LABEL } from "../../lib/local-time.js";
+import { normalizePhone } from "../../lib/phone.js";
 import { assertCanExportCustomers } from "../plans/service.js";
 import { type CustomerRow, customersRepository as repo } from "./repository.js";
 import type { Customer, CustomerDetail, CustomerListQuery } from "./schema.js";
 
 export const MESSAGES_CUSTOMERS = { notFound: "Pelanggan tidak ditemukan" } as const;
 
-export const CSV_HEADER = [
+/** The header names the shop's zone: the times below are in it. */
+export const csvHeader = (tz: ShopTimezone) => [
   "Nama",
   "Email",
   "Telepon",
   "Jumlah Pesanan",
   "Total Belanja",
-  "Pesanan Terakhir",
+  `Pesanan Terakhir (${TZ_LABEL[tz]})`,
   "Setuju Promosi",
 ];
 const EXPORT_PAGE = 500;
@@ -96,7 +99,8 @@ export function createCustomersService(db: Db, opts: { singleShopId?: string }) 
 
     /** The CSV, a page of 500 customers at a time (one short transaction per page). */
     async *exportCsv(caller: ShopCaller): AsyncGenerator<string> {
-      yield `﻿${csvRow(CSV_HEADER)}`;
+      const tz = await scoped(caller, (tx) => repo.timezoneOf(tx, caller.shopId));
+      yield `﻿${csvRow(csvHeader(tz))}`;
       for (let offset = 0; ; offset += EXPORT_PAGE) {
         const { rows } = await scoped(caller, (tx) =>
           repo.list(tx, { offset, limit: EXPORT_PAGE, order: "stable" })
@@ -108,10 +112,11 @@ export function createCustomersService(db: Db, opts: { singleShopId?: string }) 
               csvRow([
                 c.name,
                 c.email,
-                c.phone,
+                // `+62…`, never `08…`: a spreadsheet drops a leading 0 as if it were a number.
+                c.phone && (normalizePhone(c.phone) ?? c.phone),
                 c.order_count,
                 c.total_spent,
-                c.last_order_at,
+                localDateTime(new Date(c.last_order_at), tz),
                 c.marketing_consent ? "Ya" : "Tidak",
               ])
             )

@@ -126,7 +126,9 @@ export function createXendit(
   return {
     method: "xendit",
 
-    async createPayment({ credentials, shop, payable, amount, buyer, expiresAt, description }) {
+    async createPayment(input) {
+      const { credentials, shop, payable, amount, buyer, expiresAt, description, returnUrl } =
+        input;
       if (!credentials) throw new AppError(502, MESSAGES_XENDIT.unreachable);
       const seconds = Math.max(60, Math.floor((expiresAt.getTime() - now().getTime()) / 1000));
       const inv = (await ok(credentials, "POST", "/v2/invoices", {
@@ -136,6 +138,8 @@ export function createXendit(
         payer_email: buyer.email,
         description: description ?? `${shop.name} — pesanan ${payable.number}`,
         invoice_duration: seconds,
+        // Without these Xendit's page is a dead end: the buyer cannot get back to the shop.
+        ...(returnUrl && { success_redirect_url: returnUrl, failure_redirect_url: returnUrl }),
       })) as Invoice;
       return toPayment(inv);
     },

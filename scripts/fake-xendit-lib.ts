@@ -14,6 +14,8 @@ type Invoice = {
   payer_email?: string;
   description?: string;
   invoice_url: string;
+  /** Where the hosted page sends the buyer after paying, as Xendit does. */
+  success_redirect_url?: string;
   paid_amount?: number;
   fees_paid_amount?: number;
   paid_at?: string;
@@ -93,10 +95,13 @@ export function createFakeXendit(initial: FakeXenditConfig = {}): Server {
         const form = new URLSearchParams(await readBody(req));
         const note =
           inv.status === "PENDING" ? await pay(inv, form.get("callback") === "1") : inv.status;
+        const back = inv.success_redirect_url
+          ? `<meta http-equiv="refresh" content="2;url=${esc(inv.success_redirect_url)}"><p><a href="${esc(inv.success_redirect_url)}">Kembali ke toko</a></p>`
+          : "";
         return send(
           res,
           200,
-          html("Pembayaran", `<h1>Pembayaran berhasil (simulasi)</h1><p>${esc(note)}</p>`),
+          html("Pembayaran", `<h1>Pembayaran berhasil (simulasi)</h1><p>${esc(note)}</p>${back}`),
           "text/html"
         );
       }
@@ -129,6 +134,9 @@ export function createFakeXendit(initial: FakeXenditConfig = {}): Server {
         payer_email: body.payer_email,
         description: body.description,
         invoice_url: `${origin}/pay/${id}`,
+        ...(body.success_redirect_url && {
+          success_redirect_url: String(body.success_redirect_url),
+        }),
       };
       invoices.set(id, inv);
       return send(res, 200, inv);

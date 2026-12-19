@@ -67,6 +67,23 @@ describe("xendit createPayment", () => {
     });
   });
 
+  it("sends the buyer back to the given page after paying or failing", async () => {
+    const f = fakeFetch({ "POST /v2/invoices": { json: invoice("PENDING") } });
+    await create(f.fn).createPayment({
+      credentials: creds,
+      shop: { id: "s", name: "Toko Contoh", bankTransfer: null },
+      payable,
+      amount: 50000,
+      buyer: { email: "a@x.com" },
+      expiresAt: new Date(now.getTime() + 3600 * 1000),
+      returnUrl: "https://contoh.omza.test/pesanan/tok",
+    });
+    expect(f.calls[0]?.body).toMatchObject({
+      success_redirect_url: "https://contoh.omza.test/pesanan/tok",
+      failure_redirect_url: "https://contoh.omza.test/pesanan/tok",
+    });
+  });
+
   it("uses a given description instead of the order's", async () => {
     const f = fakeFetch({ "POST /v2/invoices": { json: invoice("PENDING") } });
     await create(f.fn).createPayment({
