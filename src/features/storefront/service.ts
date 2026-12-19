@@ -16,7 +16,9 @@ import { type PlanLimits, shops } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { signPreviewToken, verifyPreviewToken } from "../../lib/preview-token.js";
-import { activeAccount } from "../payments/accounts.js";
+import type { SecretBox } from "../../lib/secret-box.js";
+import type { GatewayRegistry } from "../../ports/payment.js";
+import { activeAccount, servingPaymentAccount } from "../payments/accounts.js";
 import { limitsFor } from "../plans/service.js";
 import { storefrontRepository as repo } from "./repository.js";
 import type { PreviewToken, StorefrontSellerView } from "./schema.js";
@@ -67,6 +69,11 @@ export type StorefrontOptions = {
    */
   revalidateNow?: (shopId: string) => Promise<void>;
   log?: { warn(obj: object, msg: string): void };
+  /**
+   * To name only a gateway that would take the order: one whose key fits the shop's mode.
+   * Without it, the active account is named as is.
+   */
+  payments?: { gateways: GatewayRegistry; box: SecretBox | null };
 };
 
 export function createStorefrontService(db: Db, opts: StorefrontOptions) {
@@ -165,7 +172,10 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
         const stored =
           readable(preview && !trying ? row?.draft : row?.published) ?? defaultFor(shop.name);
         const config = tried ? { ...stored, theme: { ...stored.theme, preset: tried.id } } : stored;
-        const gateway = await activeAccount(tx, shopId);
+        const gateway = opts.payments
+          ? (await servingPaymentAccount(tx, shop, opts.payments.gateways, opts.payments.box))
+              ?.account
+          : await activeAccount(tx, shopId);
         return {
           shop: {
             id: shop.id,
@@ -173,12 +183,14 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
             slug: shop.slug,
             canonical_host: shop.domain ?? `${shop.slug}${opts.hostSuffix ?? ""}`,
             is_demo: shop.isDemo,
+            is_sandbox: shop.isSandbox,
           },
           config,
           theme: tried ?? (await themeFor(tx, config.theme.preset)),
           media: Object.fromEntries(configMediaKeys(config).map((k) => [k, mediaUrl(k)])),
           payment_methods: [
-            ...(shop.bankTransfer ? ["manual_transfer"] : []),
+            // A sandbox shop takes no real money, so never a bank transfer.
+            ...(shop.bankTransfer && !shop.isSandbox ? ["manual_transfer"] : []),
             ...(gateway ? [gateway.provider] : []),
           ],
           preview,

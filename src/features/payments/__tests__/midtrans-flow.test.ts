@@ -1,14 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { markSandbox, seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { storeClient } from "../../../__tests__/store.js";
 import { createMidtrans } from "../../../adapters/payment/midtrans.js";
 import { orders, paymentEvents, shopPaymentAccounts } from "../../../db/schema/index.js";
+import { MESSAGES_KEY_MODE } from "../key-mode.js";
 
 const KEY = randomBytes(32).toString("base64");
-const SERVER_KEY = "SB-Mid-server-SHOP";
+const SERVER_KEY = "Mid-server-SHOP";
+const SANDBOX_KEY = "SB-Mid-server-SHOP";
 const SIGNATURE_KEY = "sig-secret-shop";
 const SETTINGS = ["shop.settings:manage"];
 
@@ -18,7 +20,7 @@ const fakeFetch = (async (input: string | URL, init: RequestInit = {}) => {
   const url = new URL(String(input));
   const auth = String((init.headers as Record<string, string>).authorization);
   const key = Buffer.from(auth.replace("Basic ", ""), "base64").toString().replace(/:$/, "");
-  if (key !== SERVER_KEY)
+  if (key !== SERVER_KEY && key !== SANDBOX_KEY)
     return Response.json({ status_code: "401", status_message: "unauthorized" }, { status: 401 });
   if (url.pathname === "/snap/v1/transactions") {
     const body = JSON.parse(String(init.body));
@@ -87,7 +89,7 @@ describe("Midtrans as a shop's gateway", () => {
       webhook_url: `https://api.toko.test/store/v1/payments/webhook/midtrans/${row?.id}`,
     });
 
-    const bad = await connect("SB-Mid-server-WRONG");
+    const bad = await connect("Mid-server-WRONG");
     expect(bad.statusCode).toBe(422);
     expect(bad.json().message).toBe("Server key Midtrans tidak valid");
 
@@ -133,7 +135,7 @@ describe("Midtrans as a shop's gateway", () => {
     const forged = await h().app.inject({
       method: "POST",
       url: path,
-      payload: notification(String(snap?.order_id), {}, "SB-Mid-server-OTHER"),
+      payload: notification(String(snap?.order_id), {}, "sig-secret-OTHER"),
     });
     expect(forged.statusCode).toBe(401);
     // Since 2026-10-28 Midtrans no longer signs with the server key.
@@ -155,5 +157,29 @@ describe("Midtrans as a shop's gateway", () => {
     expect(after?.status).toBe("paid");
     const [event] = await h().db.select().from(paymentEvents);
     expect(event).toMatchObject({ provider: "midtrans", externalRef: snap?.order_id });
+  });
+
+  it("takes a sandbox key only in mode uji, where it serves checkout", async () => {
+    const live = await connect(SANDBOX_KEY);
+    expect(live.statusCode).toBe(422);
+    expect(live.json().message).toBe(MESSAGES_KEY_MODE.liveShop);
+
+    await markSandbox(h().db);
+    const sandbox = await connect(SERVER_KEY);
+    expect(sandbox.statusCode).toBe(422);
+    expect(sandbox.json().message).toBe(MESSAGES_KEY_MODE.sandboxShop);
+    expect((await connect(SANDBOX_KEY)).statusCode).toBe(200);
+    expect((await placeOrder()).payment.method).toBe("midtrans");
+  });
+
+  it("takes no order in mode uji without a sandbox gateway: no real money", async () => {
+    await connect();
+    await markSandbox(h().db);
+    const { variant } = await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 });
+    const cart = await store.newCart();
+    await store.add(cart, variant.id, 1);
+    const res = await store.checkout(cart, { expected_total: 50000, shops: [SHOP_A] });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe(MESSAGES_KEY_MODE.noSandboxPayment);
   });
 });

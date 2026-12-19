@@ -63,8 +63,12 @@ export const shopSettingsSchema = z.object({
   has_revalidate_secret: z.boolean(),
   timezone: z.enum(SHOP_TIMEZONES),
   billing_email: z.string().nullable(),
+  /** Mode uji: payments and shipping are simulations. Only operators switch it. */
+  is_sandbox: z.boolean(),
   created_at: z.string(),
 });
+
+export const sandboxBodySchema = z.object({ sandbox: z.boolean() });
 
 export const shopListSchema = z.object({ items: z.array(shopSettingsSchema), total: z.number() });
 
@@ -84,5 +88,6 @@ export const channelListSchema = z.object({ items: z.array(channelSchema) });
 
 export type CreateShopBody = z.infer<typeof createShopBodySchema>;
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
+export type SandboxBody = z.infer<typeof sandboxBodySchema>;
 export type ShopSettings = z.infer<typeof shopSettingsSchema>;
 export type Channel = z.infer<typeof channelSchema>;

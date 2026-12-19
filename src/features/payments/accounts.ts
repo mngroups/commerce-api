@@ -1,8 +1,10 @@
+import { AppError } from "@mono/server-kit";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { type ShopPaymentAccountRow, shopPaymentAccounts } from "../../db/schema/index.js";
 import type { SecretBox } from "../../lib/secret-box.js";
 import type { GatewayCredentials, GatewayRegistry, PaymentGateway } from "../../ports/payment.js";
+import { keyServesShop, MESSAGES_KEY_MODE, paymentKeyMode } from "./key-mode.js";
 
 /** The shop's connected gateway account, if any. */
 export async function activeAccount(tx: Db, shopId: string): Promise<ShopPaymentAccountRow | null> {
@@ -50,19 +52,43 @@ export function credentialsOf(box: SecretBox, row: ShopPaymentAccountRow): Gatew
 }
 
 /**
- * The gateway a new order of this shop uses: its active account's gateway when that gateway is
- * registered and credentials can be opened (`box`), otherwise manual transfer.
+ * The shop's active account when it may take this shop's orders: its gateway is registered, its
+ * keys open (`box`), and their mode fits the shop (sandbox keys only in a sandbox shop).
+ */
+export async function servingPaymentAccount(
+  tx: Db,
+  shop: { id: string; isSandbox: boolean },
+  registry: GatewayRegistry,
+  box: SecretBox | null
+): Promise<{ gateway: PaymentGateway; account: ShopPaymentAccountRow } | null> {
+  if (!box) return null;
+  const account = await activeAccount(tx, shop.id);
+  const gateway = account ? registry[account.provider as PaymentGateway["method"]] : undefined;
+  if (!account || !gateway || !account.credentialsEnc) return null;
+  let credentials: GatewayCredentials;
+  try {
+    credentials = credentialsOf(box, account);
+  } catch {
+    return null;
+  }
+  return keyServesShop(paymentKeyMode(account.provider, credentials), shop)
+    ? { gateway, account }
+    : null;
+}
+
+/**
+ * The gateway a new order of this shop uses: its serving account's gateway, otherwise manual
+ * transfer. A sandbox shop never falls back to manual transfer: its buyers must not send real
+ * money, so without a sandbox account it takes no orders.
  */
 export async function resolveGateway(
   tx: Db,
-  shopId: string,
+  shop: { id: string; isSandbox: boolean },
   registry: GatewayRegistry,
   box: SecretBox | null
 ): Promise<{ gateway: PaymentGateway; accountId: string | null }> {
-  const manual = registry.manual_transfer as PaymentGateway;
-  if (!box) return { gateway: manual, accountId: null };
-  const account = await activeAccount(tx, shopId);
-  const gateway = account ? registry[account.provider as PaymentGateway["method"]] : undefined;
-  if (!account || !gateway) return { gateway: manual, accountId: null };
-  return { gateway, accountId: account.id };
+  const serving = await servingPaymentAccount(tx, shop, registry, box);
+  if (serving) return { gateway: serving.gateway, accountId: serving.account.id };
+  if (shop.isSandbox) throw new AppError(422, MESSAGES_KEY_MODE.noSandboxPayment);
+  return { gateway: registry.manual_transfer as PaymentGateway, accountId: null };
 }

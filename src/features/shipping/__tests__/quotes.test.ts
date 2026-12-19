@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { startFakeBiteship } from "../../../../scripts/fake-biteship-lib.js";
 import { courierClient, courierEnv, TEST_KEY } from "../../../__tests__/couriers.js";
-import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { markSandbox, seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { ADDRESS, storeClient } from "../../../__tests__/store.js";
@@ -256,8 +256,18 @@ describe("courier prices at checkout", () => {
   });
 
   it("keeps buyers on the flat rate while the shop only has a test key", async () => {
+    await markSandbox(s.h().db);
     await s.couriers.connect({ api_key: TEST_KEY });
+    await markSandbox(s.h().db, SHOP_A, false);
     expect((await s.quotes(await s.cartWith()))[0]?.option_id).toBe("flat");
+  });
+
+  it("serves a sandbox shop from its test key, never from a live one", async () => {
+    await s.couriers.connect();
+    await markSandbox(s.h().db);
+    expect((await s.quotes(await s.cartWith()))[0]?.option_id).toBe("flat");
+    await s.couriers.connect({ api_key: TEST_KEY });
+    expect((await s.quotes(await s.cartWith())).map((q) => q.courier)).toEqual(["SiCepat", "JNE"]);
   });
 
   it("keeps the demo shop on the flat rate", async () => {
@@ -304,5 +314,13 @@ describe("with SHIPPING_SANDBOX_CHECKOUT", () => {
   it("lets a test key serve the checkout", async () => {
     await s.couriers.connect({ api_key: TEST_KEY });
     expect((await s.quotes(await s.cartWith())).map((q) => q.courier)).toEqual(["SiCepat", "JNE"]);
+  });
+
+  it("offers no COD in a sandbox shop: no courier really collects", async () => {
+    await s.couriers.connect({ api_key: TEST_KEY });
+    await s.couriers.call("PATCH", "", { cod: { enabled: true, limit: 1_000_000 } });
+    expect((await s.quotes(await s.cartWith())).some((q) => q.cod)).toBe(true);
+    await markSandbox(s.h().db);
+    expect((await s.quotes(await s.cartWith())).some((q) => q.cod)).toBe(false);
   });
 });

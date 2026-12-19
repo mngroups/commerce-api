@@ -260,6 +260,13 @@
       "when": 1797652729301,
       "tag": "0036_orders_midtrans_method",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797674422691,
+      "tag": "0037_shops_is_sandbox",
+      "breakpoints": true
     }
   ]
 }

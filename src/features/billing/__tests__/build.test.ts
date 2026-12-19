@@ -127,6 +127,14 @@ describe("buildDrafts", () => {
     expect((await invoiceOf())?.total).toBe(2500);
   });
 
+  it("never bills a sandbox shop (mode uji)", async () => {
+    await seedSubscription(t.db, SHOP_A, { plan: "tumbuh", status: "trial" });
+    await fee(SHOP_A, -3000, "2026-12-10T03:00:00Z");
+    await t.db.update(shops).set({ isSandbox: true }).where(eq(shops.id, SHOP_A));
+    await buildDrafts(t.db, NOW);
+    expect(await invoiceOf()).toBeNull();
+  });
+
   it("a zero total creates nothing; a negative total is kept as a draft", async () => {
     await seedSubscription(t.db, SHOP_A, { status: "trial" });
     expect(await buildDrafts(t.db, NOW)).toMatchObject({ created: 0, skipped: 1 });

@@ -1,9 +1,10 @@
 import { startFakeBiteship } from "../../../../scripts/fake-biteship-lib.js";
 import { courierClient, courierEnv, PICKUP, TEST_KEY } from "../../../__tests__/couriers.js";
-import { seedShop } from "../../../__tests__/fixtures.js";
+import { markSandbox, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { shipments, shopShippingAccounts, shops } from "../../../db/schema/index.js";
+import { MESSAGES_KEY_MODE } from "../../payments/key-mode.js";
 import { purgeDisconnectedShippingKeys } from "../accounts.js";
 import { MESSAGES_SHIPPING } from "../messages.js";
 
@@ -83,6 +84,7 @@ describe("shipping account", () => {
     ["biteship_test.x", "sandbox"],
     ["something-else", "sandbox"],
   ])("takes %s as a %s key", async (api_key, mode) => {
+    await markSandbox(h().db, SHOP_A, mode === "sandbox");
     expect((await couriers.connect({ api_key })).json().data.account.mode).toBe(mode);
   });
 
@@ -120,6 +122,7 @@ describe("shipping account", () => {
   });
 
   it("refuses COD on a sandbox account", async () => {
+    await markSandbox(h().db);
     await couriers.connect({ api_key: TEST_KEY });
     const res = await couriers.call("PATCH", "", { cod: { enabled: true, limit: 1_000_000 } });
     expect(res.statusCode).toBe(409);
@@ -129,7 +132,7 @@ describe("shipping account", () => {
     expect(off.json().data.account.cod).toEqual({ enabled: false, limit: 500_000 });
   });
 
-  it("keeps the COD setting when the key is replaced, but not for a sandbox key", async () => {
+  it("keeps the COD setting when the key is replaced", async () => {
     await couriers.connect();
     await couriers.call("PATCH", "", { cod: { enabled: true, limit: 2_000_000 } });
     await couriers.connect({ api_key: "biteship_live.two" });
@@ -137,11 +140,20 @@ describe("shipping account", () => {
       enabled: true,
       limit: 2_000_000,
     });
-    await couriers.connect({ api_key: TEST_KEY });
-    expect((await couriers.get()).json().data.account.cod).toEqual({
-      enabled: false,
-      limit: 2_000_000,
-    });
+  });
+
+  it("takes test keys only in a sandbox shop, and live keys only outside one", async () => {
+    await couriers.connect();
+    const test = await couriers.connect({ api_key: TEST_KEY });
+    expect(test.statusCode).toBe(422);
+    expect(test.json().message).toBe(MESSAGES_KEY_MODE.liveShop);
+    await markSandbox(h().db);
+    const live = await couriers.connect({ api_key: "biteship_live.two" });
+    expect(live.statusCode).toBe(422);
+    expect(live.json().message).toBe(MESSAGES_KEY_MODE.sandboxShop);
+    // Neither key was tried, and the first account stays.
+    expect(fake.requests.filter((r) => r.path === "/v1/couriers")).toHaveLength(1);
+    expect((await rows(h().db)).map((r) => r.status)).toEqual(["active"]);
   });
 
   it("has nothing to change or try before connecting", async () => {
@@ -176,6 +188,7 @@ describe("shipping account", () => {
   });
 
   it("does not price-check a test key", async () => {
+    await markSandbox(h().db);
     await couriers.connect({ api_key: TEST_KEY });
     expect(fake.requests.map((r) => r.path)).toEqual(["/v1/couriers"]);
     await couriers.call("POST", "/check");
@@ -209,6 +222,7 @@ describe("shipping account", () => {
   });
 
   it("tries prices and a booking in sandbox, touching no shipment", async () => {
+    await markSandbox(h().db);
     await couriers.connect({ api_key: TEST_KEY });
     const priced = await couriers.call("POST", "/try", { postal_code: "12810" });
     expect(priced.json().data).toEqual({
@@ -227,6 +241,7 @@ describe("shipping account", () => {
   });
 
   it("says why a trial booking failed", async () => {
+    await markSandbox(h().db);
     await couriers.connect({ api_key: TEST_KEY });
     fake.failNext("balance");
     const res = await couriers.call("POST", "/try", {

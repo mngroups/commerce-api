@@ -193,6 +193,9 @@ export function createCheckoutService(
     const plans = await plan(tx, input, cart.id, items, ctx.now);
     if (plans.some((p) => p.shop.isDemo)) throw new AppError(409, MESSAGES_CHECKOUT.demoShop);
     const cod = input.payment === "cod";
+    // Mode uji: a sandbox shop's money is simulated, and COD would be real cash.
+    if (cod && plans.some((p) => p.shop.isSandbox))
+      throw new AppError(422, MESSAGES_CHECKOUT.codUnavailable);
     const phoneE164 = normalizePhone(input.address.phone);
     if (cod) {
       // The quote's promise is checked again on the final total, after any voucher.
@@ -260,7 +263,7 @@ export function createCheckoutService(
       );
       const { method, accountId } = cod
         ? { method: "cod" as const, accountId: null }
-        : await resolveGateway(tx, p.shop.id, deps.gateways, deps.box).then((r) => ({
+        : await resolveGateway(tx, p.shop, deps.gateways, deps.box).then((r) => ({
             method: r.gateway.method,
             accountId: r.accountId,
           }));

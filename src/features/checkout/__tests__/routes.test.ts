@@ -1,5 +1,10 @@
 import { eq } from "drizzle-orm";
-import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import {
+  markSandbox,
+  seedProduct,
+  seedShop,
+  seedSubscription,
+} from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { ADDRESS, storeClient } from "../../../__tests__/store.js";
@@ -382,5 +387,18 @@ describe("shipping quote", () => {
     expect(res.statusCode).toBe(422);
     expect(res.json().message).toBe("COD tidak tersedia untuk pesanan ini");
     expect(await h().db.select().from(orders)).toEqual([]);
+  });
+
+  it("refuses cash on delivery in a sandbox shop before anything else", async () => {
+    await markSandbox(h().db);
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    const res = await store.checkout(cart, {
+      shops: [SHOP_A],
+      expected_total: 60000,
+      extra: { payment: "cod" },
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("COD tidak tersedia untuk pesanan ini");
   });
 });

@@ -76,6 +76,7 @@ export function createShopsRepository() {
           and(
             eq(shops.status, "active"),
             eq(shops.isDemo, false),
+            eq(shops.isSandbox, false),
             isNotNull(shops.lat),
             between(shops.lat, p.lat - dLat, p.lat + dLat),
             between(shops.lng, p.lng - dLng, p.lng + dLng),

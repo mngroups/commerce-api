@@ -1,0 +1,1 @@
+ALTER TABLE "shops" ADD COLUMN "is_sandbox" boolean DEFAULT false NOT NULL;

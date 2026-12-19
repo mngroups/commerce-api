@@ -97,7 +97,8 @@ All template variables (auth, S3, rate limits) are documented in the README. The
 1. Create the shop: `pnpm shop:create ...` (operator users can also use `POST /v1/platform/shops`).
 2. In the back-office settings, set the bank transfer details, the flat shipping cost, the order expiry, and the storefront revalidation URL and secret.
 3. Online payment (optional, per shop): in "Pembayaran online", the seller picks Xendit or Midtrans. Xendit: paste the secret API key and callback verification token, then copy the shown webhook URL into Xendit → Settings → Callbacks → "Invoices paid". Midtrans: paste the server key (`SB-…` for sandbox) and the Signature Secret Key (Settings → Access Keys; Midtrans signs notifications with it since 2026-10-28), then copy the webhook URL into Midtrans → Settings → Payment → Notification URL. "Webhook terakhir diterima" fills in once the gateway's test notification arrives. Midtrans notifications carry no fee, so Midtrans orders post no gateway fee entry.
-4. Smoke test: `GET /health`, `GET /ready`, `GET /store/v1/products?shop=<slug>`.
+4. Sandbox shop (mode uji), to try payments and couriers with no real money: an operator turns it on in admin (Toko → detail → "Mode uji", or `PUT /v1/platform/shops/:id/sandbox` `{"sandbox": true}`). Such a shop takes only sandbox keys (Midtrans `SB-…`, Xendit `xnd_development_…`, Biteship `biteship_test.…`), offers no bank transfer or COD, shows a banner on every storefront page, and is left out of the mall, reports and billing. Any other shop refuses those keys, and an account connected earlier with one stops serving checkout (manual transfer instead). Turning the mode off or on deletes no account. On a development server `SHIPPING_SANDBOX_CHECKOUT` still lets a normal shop use a Biteship test key.
+5. Smoke test: `GET /health`, `GET /ready`, `GET /store/v1/products?shop=<slug>`.
 
 ## 6. Business prerequisites (start early, outside engineering)
 

@@ -81,6 +81,7 @@ describe("mall catalog", () => {
         () => h().db.update(shops).set({ status: "suspended" }).where(eq(shops.id, SHOP_A)),
       ],
       ["demo", () => h().db.update(shops).set({ isDemo: true }).where(eq(shops.id, SHOP_A))],
+      ["sandbox", () => h().db.update(shops).set({ isSandbox: true }).where(eq(shops.id, SHOP_A))],
       [
         "cancelled",
         () =>

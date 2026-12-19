@@ -96,6 +96,7 @@ describe("shops near a point", () => {
     e: "00000000-0000-4000-8000-0000000000e1",
     f: "00000000-0000-4000-8000-0000000000f1",
     g: "00000000-0000-4000-8000-0000000000a2",
+    h: "00000000-0000-4000-8000-0000000000a3",
   };
   const at = (id: string, lat: number, lng: number, extra: object = {}) =>
     h()
@@ -112,6 +113,7 @@ describe("shops near a point", () => {
     await at(ids.c, -8.569, 115.216); // ~9 km north
     await at(ids.e, -8.65, 115.216, { status: "suspended" });
     await at(ids.f, -8.65, 115.216, { isDemo: true });
+    await at(ids.h, -8.65, 115.216, { isSandbox: true });
   });
 
   it("returns active shops inside the radius, nearest first", async () => {

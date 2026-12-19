@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
-import { salesChannels } from "../../../db/schema/index.js";
+import { outbox, salesChannels } from "../../../db/schema/index.js";
 
 const h = setupApp();
 const OPERATOR = ["platform:all"];
@@ -87,6 +87,34 @@ describe("platform shops", () => {
     });
     expect(unknown.statusCode).toBe(404);
     expect(unknown.json().message).toBe("Toko tidak ditemukan");
+  });
+
+  it("an operator turns mode uji on and off; the storefront is told; sellers cannot", async () => {
+    await createShop(SHOP_A, "toko-a");
+    const sandbox = async (id: string, on: boolean, perms = OPERATOR) =>
+      h().app.inject({
+        method: "PUT",
+        url: `/v1/platform/shops/${id}/sandbox`,
+        headers: await h().as(perms),
+        payload: { sandbox: on },
+      });
+    const on = await sandbox(SHOP_A, true);
+    expect(on.statusCode).toBe(200);
+    expect(on.json()).toMatchObject({ message: "Mode uji dinyalakan", data: { is_sandbox: true } });
+    const events = await h().db.select().from(outbox).where(eq(outbox.topic, "storefront.changed"));
+    expect(events.map((e) => e.shopId)).toEqual([SHOP_A]);
+    const settings = await h().app.inject({
+      url: "/v1/shop/settings",
+      headers: await h().as(["shop.settings:manage"]),
+    });
+    expect(settings.json().data.is_sandbox).toBe(true);
+    const off = await sandbox(SHOP_A, false);
+    expect(off.json()).toMatchObject({
+      message: "Mode uji dimatikan",
+      data: { is_sandbox: false },
+    });
+    expect((await sandbox(SHOP_A, true, ["shop:all"])).statusCode).toBe(403);
+    expect((await sandbox(SHOP_B, true)).statusCode).toBe(404);
   });
 });
 

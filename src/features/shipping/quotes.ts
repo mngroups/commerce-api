@@ -151,7 +151,9 @@ export function createShippingQuotes(
       });
       if (!account) return deps.flat.quote({ shop, destination: p.destination, items: p.items });
       // Before any voucher: a voucher only lowers the total, so checkout never allows less.
+      // A sandbox shop (mode uji) never offers COD: no courier would really collect the cash.
       const offer = (row: ShippingQuoteRow) =>
+        !shop.isSandbox &&
         codOffer({
           account,
           serviceCod: row.codAvailable,

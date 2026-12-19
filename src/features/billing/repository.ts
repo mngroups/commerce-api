@@ -38,12 +38,20 @@ export type SystemLine = Pick<
 export const billingRepository = {
   /** Every current subscription with its plan and shop (the billing job's work list). */
   billable(tx: Db): Promise<{ sub: ShopSubscriptionRow; plan: PlanRow; shop: ShopRow }[]> {
-    return tx
-      .select({ sub: shopSubscriptions, plan: plans, shop: shops })
-      .from(shopSubscriptions)
-      .innerJoin(plans, eq(plans.code, shopSubscriptions.planCode))
-      .innerJoin(shops, eq(shops.id, shopSubscriptions.shopId))
-      .where(inArray(shopSubscriptions.status, [...CURRENT_SUBSCRIPTION_STATUSES]));
+    return (
+      tx
+        .select({ sub: shopSubscriptions, plan: plans, shop: shops })
+        .from(shopSubscriptions)
+        .innerJoin(plans, eq(plans.code, shopSubscriptions.planCode))
+        .innerJoin(shops, eq(shops.id, shopSubscriptions.shopId))
+        // A sandbox shop (mode uji) is never billed: nothing it sells is real.
+        .where(
+          and(
+            inArray(shopSubscriptions.status, [...CURRENT_SUBSCRIPTION_STATUSES]),
+            eq(shops.isSandbox, false)
+          )
+        )
+    );
   },
 
   /** What the shop owes MN in mall fees over `[start, end)`: fees minus reversals. */
