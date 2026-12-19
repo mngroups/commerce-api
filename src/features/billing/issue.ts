@@ -5,7 +5,7 @@ import { withSystem } from "../../db/with-shop.js";
 import type { Env } from "../../env.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { formatLocal } from "../../lib/local-time.js";
-import type { GatewayCredentials, PaymentGateway } from "../../ports/payment.js";
+import type { GatewayCredentials, GatewayRegistry, PaymentGateway } from "../../ports/payment.js";
 import { type MailContent, mailPayload } from "../mail/content.js";
 import { formatRupiah } from "../vouchers/service.js";
 import { MESSAGES_BILLING } from "./build.js";
@@ -15,19 +15,42 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const DUE_DAYS = 14;
 /** The payment link outlives the due date until the suspension point. */
 const LINK_DAYS_AFTER_DUE = 30;
-/** Xendit wants a payer email; used when the shop has no billing email yet. */
+/** Gateways want a payer email; used when the shop has no billing email yet. */
 const FALLBACK_PAYER = "billing@monexa.id";
 
-/** MN's own Xendit keys (env), or null when billing payments are not configured. */
-export function platformCredentials(
-  env: Pick<Env, "PLATFORM_XENDIT_SECRET_KEY" | "PLATFORM_XENDIT_CALLBACK_TOKEN">
-): GatewayCredentials | null {
-  return env.PLATFORM_XENDIT_SECRET_KEY && env.PLATFORM_XENDIT_CALLBACK_TOKEN
-    ? {
-        secretKey: env.PLATFORM_XENDIT_SECRET_KEY,
-        callbackToken: env.PLATFORM_XENDIT_CALLBACK_TOKEN,
-      }
-    : null;
+/**
+ * MN's own gateway for invoices to shops (`PLATFORM_PAYMENT_PROVIDER`) and its keys (env);
+ * credentials are null when that provider's keys are not set.
+ */
+export function platformPayment(
+  env: Pick<
+    Env,
+    | "PLATFORM_PAYMENT_PROVIDER"
+    | "PLATFORM_XENDIT_SECRET_KEY"
+    | "PLATFORM_XENDIT_CALLBACK_TOKEN"
+    | "PLATFORM_MIDTRANS_SERVER_KEY"
+  >,
+  gateways: GatewayRegistry
+): { gateway?: PaymentGateway; credentials: GatewayCredentials | null } {
+  const gateway = gateways[env.PLATFORM_PAYMENT_PROVIDER];
+  if (env.PLATFORM_PAYMENT_PROVIDER === "midtrans") {
+    return {
+      gateway,
+      credentials: env.PLATFORM_MIDTRANS_SERVER_KEY
+        ? { secretKey: env.PLATFORM_MIDTRANS_SERVER_KEY, callbackToken: "" }
+        : null,
+    };
+  }
+  return {
+    gateway,
+    credentials:
+      env.PLATFORM_XENDIT_SECRET_KEY && env.PLATFORM_XENDIT_CALLBACK_TOKEN
+        ? {
+            secretKey: env.PLATFORM_XENDIT_SECRET_KEY,
+            callbackToken: env.PLATFORM_XENDIT_CALLBACK_TOKEN,
+          }
+        : null,
+  };
 }
 
 export type IssueDeps = {
@@ -97,7 +120,8 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
     await repo.updateInvoice(tx, inv.id, {
       paymentRef: payment.externalRef,
       paymentUrl: payment.redirectUrl ?? null,
-      paymentExpiresAt: expiresAt,
+      // A gateway that caps the expiry (Midtrans: 7 days) wins; issuing again renews it.
+      paymentExpiresAt: payment.expiresAt ?? expiresAt,
     });
     if (payment.redirectUrl && shop.billingEmail) {
       await enqueue(tx, {

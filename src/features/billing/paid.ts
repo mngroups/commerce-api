@@ -25,8 +25,9 @@ export async function applyBillingEvent(
   event: WebhookEvent | null,
   payload: unknown,
   now: Date,
-  log?: { warn(obj: object, msg: string): void }
+  opts: { provider: string; log?: { warn(obj: object, msg: string): void } }
 ): Promise<PaidOutcome> {
+  const { provider, log } = opts;
   // system: a webhook names no shop; the invoice it names carries its shop.
   return withSystem(db, async (tx) => {
     if (!event || !z.uuid().safeParse(event.payableId).success) return IGNORED;
@@ -35,7 +36,7 @@ export async function applyBillingEvent(
     try {
       await tx.transaction(async (sp) => {
         await sp.insert(paymentEvents).values({
-          provider: "xendit",
+          provider,
           externalRef: event.externalRef,
           event: event.status,
           payload: payload ?? {},

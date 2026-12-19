@@ -14480,7 +14480,8 @@
                         "provider": {
                           "type": "string",
                           "enum": [
-                            "xendit"
+                            "xendit",
+                            "midtrans"
                           ]
                         },
                         "status": {
@@ -14529,29 +14530,53 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "provider": {
-                    "type": "string",
-                    "enum": [
-                      "xendit"
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "enum": [
+                          "xendit"
+                        ]
+                      },
+                      "secret_key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "callback_token": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "secret_key",
+                      "callback_token"
                     ]
                   },
-                  "secret_key": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "callback_token": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
+                  {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "enum": [
+                          "midtrans"
+                        ]
+                      },
+                      "server_key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "server_key"
+                    ]
                   }
-                },
-                "required": [
-                  "provider",
-                  "secret_key",
-                  "callback_token"
                 ]
               }
             }
@@ -14589,7 +14614,8 @@
                         "provider": {
                           "type": "string",
                           "enum": [
-                            "xendit"
+                            "xendit",
+                            "midtrans"
                           ]
                         },
                         "status": {
@@ -14665,7 +14691,8 @@
                         "provider": {
                           "type": "string",
                           "enum": [
-                            "xendit"
+                            "xendit",
+                            "midtrans"
                           ]
                         },
                         "status": {

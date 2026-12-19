@@ -8,7 +8,7 @@ import type { PaymentAccountService } from "./seller-service.js";
 
 export const paymentAccountSchema = z
   .object({
-    provider: z.literal("xendit"),
+    provider: z.enum(["xendit", "midtrans"]),
     status: z.literal("active"),
     connected_at: z.string(),
     last_webhook_at: z.string().nullable(),
@@ -16,11 +16,19 @@ export const paymentAccountSchema = z
   })
   .nullable();
 
-export const connectBodySchema = z.object({
-  provider: z.literal("xendit"),
-  secret_key: z.string().trim().min(1).max(200),
-  callback_token: z.string().trim().min(1).max(200),
-});
+export const connectBodySchema = z.discriminatedUnion("provider", [
+  z.object({
+    provider: z.literal("xendit"),
+    secret_key: z.string().trim().min(1).max(200),
+    callback_token: z.string().trim().min(1).max(200),
+  }),
+  z.object({
+    provider: z.literal("midtrans"),
+    server_key: z.string().trim().min(1).max(200),
+  }),
+]);
+
+const PROVIDER_NAMES = { xendit: "Xendit", midtrans: "Midtrans" } as const;
 
 /** Seller API: the shop's own gateway account. Secrets are write-only. */
 export const paymentAccountRoutes: FastifyPluginAsyncZod<{
@@ -46,7 +54,7 @@ export const paymentAccountRoutes: FastifyPluginAsyncZod<{
     { preHandler: manage, schema: { body: connectBodySchema, response } },
     async (request, reply) => {
       reply.ok(await service.connect(shopCallerOf(request.user), request.body, baseOf(request)), {
-        message: "Xendit terhubung",
+        message: `${PROVIDER_NAMES[request.body.provider]} terhubung`,
       });
     }
   );
@@ -56,7 +64,7 @@ export const paymentAccountRoutes: FastifyPluginAsyncZod<{
     { preHandler: manage, schema: { response } },
     async (request, reply) => {
       reply.ok(await service.disconnect(shopCallerOf(request.user)), {
-        message: "Xendit diputuskan",
+        message: "Pembayaran online diputuskan",
       });
     }
   );

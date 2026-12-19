@@ -123,6 +123,12 @@ export const envSchema = z
       .optional(),
     // Public origin of this API, for the webhook URLs sellers paste into their gateway.
     PUBLIC_API_URL: z.url().optional(),
+    // Which of MN's own gateway accounts takes invoices to shops (Omza billing).
+    PLATFORM_PAYMENT_PROVIDER: z.enum(["xendit", "midtrans"]).default("xendit"),
+    // MN's own Midtrans account (server key; `SB-` = sandbox), when the provider is midtrans.
+    PLATFORM_MIDTRANS_SERVER_KEY: z.string().min(1).optional(),
+    // Midtrans API origin (Snap and Core API both); set to a local fake for e2e.
+    MIDTRANS_BASE_URL: z.url().optional(),
     // MN's own Xendit account, for invoices to shops (Omza billing). Set both or neither.
     PLATFORM_XENDIT_SECRET_KEY: z.string().min(1).optional(),
     PLATFORM_XENDIT_CALLBACK_TOKEN: z.string().min(1).optional(),

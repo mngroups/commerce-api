@@ -134,11 +134,11 @@ describe("xendit findPayment", () => {
 describe("xendit webhooks", () => {
   const x = create(fakeFetch({}).fn);
   it("verifyWebhook accepts the account's token and rejects a wrong, missing or array header", () => {
-    expect(x.verifyWebhook?.({ "x-callback-token": "cb-token-123" }, creds)).toBe(true);
-    expect(x.verifyWebhook?.({ "x-callback-token": "cb-token-124" }, creds)).toBe(false);
-    expect(x.verifyWebhook?.({ "x-callback-token": "short" }, creds)).toBe(false);
-    expect(x.verifyWebhook?.({}, creds)).toBe(false);
-    expect(x.verifyWebhook?.({ "x-callback-token": ["cb-token-123"] }, creds)).toBe(false);
+    expect(x.verifyWebhook?.({ "x-callback-token": "cb-token-123" }, creds, {})).toBe(true);
+    expect(x.verifyWebhook?.({ "x-callback-token": "cb-token-124" }, creds, {})).toBe(false);
+    expect(x.verifyWebhook?.({ "x-callback-token": "short" }, creds, {})).toBe(false);
+    expect(x.verifyWebhook?.({}, creds, {})).toBe(false);
+    expect(x.verifyWebhook?.({ "x-callback-token": ["cb-token-123"] }, creds, {})).toBe(false);
   });
 
   it("parseWebhook maps a PAID invoice callback to a paid event with amount and fee", () => {

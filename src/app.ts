@@ -21,13 +21,14 @@ import {
   validatorCompiler,
 } from "fastify-type-provider-zod";
 import { createManualTransferProvider } from "./adapters/payment/manual-transfer.js";
+import { createMidtrans } from "./adapters/payment/midtrans.js";
 import { createXendit } from "./adapters/payment/xendit.js";
 import { createBiteship } from "./adapters/shipping/biteship.js";
 import { createFlatRateProvider } from "./adapters/shipping/flat-rate.js";
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
-import { platformCredentials } from "./features/billing/issue.js";
+import { platformPayment } from "./features/billing/issue.js";
 import { billingRoutes } from "./features/billing/routes.js";
 import { createBillingService } from "./features/billing/service.js";
 import { billingWebhookRoutes } from "./features/billing/webhook-routes.js";
@@ -259,6 +260,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const gateways: GatewayRegistry = {
     manual_transfer: createManualTransferProvider(),
     xendit: createXendit({ fetch: opts.fetch, baseUrl: env.XENDIT_BASE_URL }),
+    midtrans: createMidtrans({ fetch: opts.fetch, baseUrl: env.MIDTRANS_BASE_URL }),
     ...opts.gateways,
   };
   const box = env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null;
@@ -267,11 +269,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     box,
     platformHostSuffix: env.PLATFORM_HOST_SUFFIX,
   });
-  const platformXendit = { gateway: gateways.xendit, credentials: platformCredentials(env) };
+  const platform = platformPayment(env, gateways);
   await app.register(billingRoutes, {
-    service: createBillingService(opts.db, { ...platformXendit, log: app.log }),
+    service: createBillingService(opts.db, { ...platform, log: app.log }),
   });
-  await app.register(billingWebhookRoutes, { db: opts.db, ...platformXendit });
+  await app.register(billingWebhookRoutes, { db: opts.db, ...platform });
   await app.register(paymentAccountRoutes, {
     service: createPaymentAccountService(opts.db, { gateways, box }),
     publicApiUrl: env.PUBLIC_API_URL,
