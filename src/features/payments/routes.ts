@@ -10,6 +10,7 @@ import type { GatewayCredentials, GatewayRegistry } from "../../ports/payment.js
 import { ordersRepository } from "../orders/repository.js";
 import { accountById, credentialsOf, touchWebhook } from "./accounts.js";
 import { MESSAGES_PAYMENTS, type PaymentService } from "./ensure.js";
+import { keyModeOf, notificationShape, refusalReason } from "./webhook-refusal.js";
 
 export { MESSAGES_PAYMENTS };
 
@@ -24,6 +25,7 @@ function openedOrNull(box: SecretBox, account: ShopPaymentAccountRow): GatewayCr
   }
 }
 const IGNORED = Symbol("ignored");
+
 const REFUSED = Symbol("refused");
 
 /**
@@ -72,7 +74,20 @@ export const paymentRoutes: FastifyPluginAsyncZod<{
       const verified =
         credentials &&
         gateway?.verifyWebhook?.(request.headers, credentials, request.body) === true;
-      if (!verified || !account || !gateway) throw new AppError(401, MESSAGES_PAYMENTS.badWebhook);
+      if (!verified || !account || !gateway) {
+        request.log.warn(
+          {
+            provider: name,
+            accountId,
+            reason: refusalReason({ gateway, account, name, box, credentials }),
+            // Safe fields only: never the signature, a token or a key.
+            keyMode: credentials ? keyModeOf(name, credentials) : undefined,
+            body: notificationShape(request.body),
+          },
+          "payment webhook refused"
+        );
+        throw new AppError(401, MESSAGES_PAYMENTS.badWebhook);
+      }
 
       // system: the account names its shop; every query below checks it.
       await withSystem(db, (tx) => touchWebhook(tx, account.id, new Date()));
