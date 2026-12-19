@@ -8,6 +8,7 @@ import { paymentEvents, platformInvoiceLines, platformInvoices } from "../../../
 import { platformPayment } from "../issue.js";
 
 const SERVER_KEY = "SB-Mid-server-MN";
+const SIGNATURE_KEY = "sig-secret-mn";
 const DAY = 24 * 3600_000;
 const OPERATOR = ["platform:all"];
 
@@ -22,7 +23,11 @@ const fakeFetch = (async (_input: string | URL, init: RequestInit = {}) => {
 }) as typeof fetch;
 
 const h = setupApp(
-  { PLATFORM_PAYMENT_PROVIDER: "midtrans", PLATFORM_MIDTRANS_SERVER_KEY: SERVER_KEY },
+  {
+    PLATFORM_PAYMENT_PROVIDER: "midtrans",
+    PLATFORM_MIDTRANS_SERVER_KEY: SERVER_KEY,
+    PLATFORM_MIDTRANS_SIGNATURE_KEY: SIGNATURE_KEY,
+  },
   { gateways: { midtrans: createMidtrans({ fetch: fakeFetch, baseUrl: "https://mt.test" }) } }
 );
 
@@ -47,7 +52,7 @@ async function draft(total = 549_000) {
   return inv!;
 }
 
-const notify = (orderId: string, path = "midtrans", key = SERVER_KEY) => {
+const notify = (orderId: string, path = "midtrans", key = SIGNATURE_KEY) => {
   const n = {
     order_id: orderId,
     status_code: "200",
@@ -73,6 +78,16 @@ describe("Omza billing on MN's Midtrans account", () => {
         gateways
       )
     ).toEqual({ gateway: gateways.midtrans, credentials: { secretKey: "k", callbackToken: "" } });
+    expect(
+      platformPayment(
+        {
+          PLATFORM_PAYMENT_PROVIDER: "midtrans",
+          PLATFORM_MIDTRANS_SERVER_KEY: "k",
+          PLATFORM_MIDTRANS_SIGNATURE_KEY: "s",
+        },
+        gateways
+      ).credentials
+    ).toEqual({ secretKey: "k", callbackToken: "s" });
     expect(platformPayment({ PLATFORM_PAYMENT_PROVIDER: "midtrans" }, gateways).credentials).toBe(
       null
     );
@@ -107,9 +122,7 @@ describe("Omza billing on MN's Midtrans account", () => {
     expect(lives).toBeLessThanOrEqual(7 * DAY + 60_000);
 
     expect((await notify(String(snap?.order_id), "xendit")).statusCode).toBe(401);
-    expect(
-      (await notify(String(snap?.order_id), "midtrans", "SB-Mid-server-OTHER")).statusCode
-    ).toBe(401);
+    expect((await notify(String(snap?.order_id), "midtrans", SERVER_KEY)).statusCode).toBe(401);
     const ok = await notify(String(snap?.order_id));
     expect(ok.statusCode).toBe(200);
     expect(ok.json().data).toEqual({ duplicate: false, ignored: false });

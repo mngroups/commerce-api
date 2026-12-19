@@ -20,12 +20,12 @@ export type PaymentAccountView = {
 
 export type ConnectBody =
   | { provider: "xendit"; secret_key: string; callback_token: string }
-  | { provider: "midtrans"; server_key: string };
+  | { provider: "midtrans"; server_key: string; signature_key: string };
 
-/** Midtrans signs notifications with the server key itself: no separate token. */
+/** Midtrans: the server key calls the API, the Signature Secret Key verifies notifications. */
 const credentialsOfBody = (body: ConnectBody) =>
   body.provider === "midtrans"
-    ? { secretKey: body.server_key, callbackToken: "" }
+    ? { secretKey: body.server_key, callbackToken: body.signature_key }
     : { secretKey: body.secret_key, callbackToken: body.callback_token };
 
 /** A seller connects, views and disconnects the shop's own gateway account (spec §5). */
