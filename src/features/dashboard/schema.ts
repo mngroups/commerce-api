@@ -7,14 +7,14 @@ export const dashboardSchema = z.object({
   /** COD orders the seller has to accept or reject. */
   awaiting_confirmation: z.number(),
   ready_to_ship: z.number(),
-  /** Sales net of discounts this WITA month, in rupiah. */
+  /** Sales net of discounts this month in the shop's zone, in rupiah. */
   revenue_month: z.number(),
   /** Last month over the same stretch of days (1st up to the same point), for comparison. */
   revenue_prev_month: z.number(),
-  /** Orders placed this WITA month, and over the same days of last month. */
+  /** Orders placed this month in the shop's zone, and over the same days of last month. */
   orders_month: z.number(),
   orders_prev_month: z.number(),
-  /** Sales net of discounts per WITA day, the last 30 days, oldest first, zero-filled. */
+  /** Sales net of discounts per day in the shop's zone, the last 30 days, oldest first, zero-filled. */
   revenue_daily: z.array(z.object({ date: z.string(), amount: z.number() })),
   /** Up to 5 tracked variants of active products with 5 or fewer available, lowest first. */
   low_stock: z.array(

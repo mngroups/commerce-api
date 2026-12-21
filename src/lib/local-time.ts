@@ -1,6 +1,6 @@
 /**
- * The shop calendar: WITA (Asia/Makassar, UTC+8, no daylight saving). "Today" on the
- * dashboard and the day in order numbers both follow it.
+ * The shop calendar: each shop keeps its own zone (`shops.timezone`, WITA by default). "Today"
+ * on the dashboard, the day in order numbers and times in emails all follow it.
  */
 /** Indonesia's zones; none observes daylight saving, so each is a fixed offset. */
 export const SHOP_TIMEZONES = ["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura"] as const;
@@ -24,44 +24,49 @@ export function localDateTime(at: Date, tz: ShopTimezone): string {
   return local.toISOString().slice(0, 16).replace("T", " ");
 }
 
-const OFFSET_MS = 8 * 60 * 60 * 1000;
+const offsetMs = (tz: ShopTimezone) => TZ_OFFSET_HOURS[tz] * 60 * 60 * 1000;
 
-const shifted = (now: Date) => new Date(now.getTime() + OFFSET_MS);
+const shifted = (now: Date, tz: ShopTimezone) => new Date(now.getTime() + offsetMs(tz));
 
-/** `YYMMDD` of the WITA day. */
-export function localDayKey(now: Date): string {
-  return shifted(now).toISOString().slice(2, 10).replaceAll("-", "");
+/** `YYMMDD` of the shop's day. */
+export function localDayKey(now: Date, tz: ShopTimezone): string {
+  return shifted(now, tz).toISOString().slice(2, 10).replaceAll("-", "");
 }
 
-/** The instant the WITA day containing `now` began. */
-export function localDayStart(now: Date): Date {
-  const s = shifted(now);
-  return new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate()) - OFFSET_MS);
+/** The instant the shop's day containing `now` began. */
+export function localDayStart(now: Date, tz: ShopTimezone): Date {
+  const s = shifted(now, tz);
+  return new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate()) - offsetMs(tz));
 }
 
-/** `YYYY-MM-DD` of the WITA day. */
-export function localDate(now: Date): string {
-  return shifted(now).toISOString().slice(0, 10);
+/** `YYYY-MM-DD` of the shop's day. */
+export function localDate(now: Date, tz: ShopTimezone): string {
+  return shifted(now, tz).toISOString().slice(0, 10);
 }
 
-/** The instant the WITA month containing `now` began. */
-export function localMonthStart(now: Date): Date {
-  const s = shifted(now);
-  return new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), 1) - OFFSET_MS);
+/** The instant the shop's month containing `now` began. */
+export function localMonthStart(now: Date, tz: ShopTimezone): Date {
+  const s = shifted(now, tz);
+  return new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), 1) - offsetMs(tz));
 }
 
-const LOCAL_FORMAT = new Intl.DateTimeFormat("id-ID", {
-  timeZone: "Asia/Makassar",
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+const LOCAL_FORMATS = Object.fromEntries(
+  SHOP_TIMEZONES.map((tz) => [
+    tz,
+    new Intl.DateTimeFormat("id-ID", {
+      timeZone: tz,
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+  ])
+) as Record<ShopTimezone, Intl.DateTimeFormat>;
 
-/** For buyers and sellers: `10 Des 2026, 16.54 WITA`. */
-export function formatLocal(at: Date): string {
-  return `${LOCAL_FORMAT.format(at)} WITA`;
+/** For buyers and sellers: `10 Des 2026, 16.54 WITA`, in the shop's zone. */
+export function formatLocal(at: Date, tz: ShopTimezone): string {
+  return `${LOCAL_FORMATS[tz].format(at)} ${TZ_LABEL[tz]}`;
 }
 
 /**

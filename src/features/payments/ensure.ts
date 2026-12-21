@@ -120,7 +120,10 @@ export function createPaymentService(
             rows: [
               { label: "Pesanan", value: order.number },
               { label: "Total", value: formatRupiah(order.total) },
-              { label: "Bayar sebelum", value: formatLocal(order.paymentExpiresAt ?? now()) },
+              {
+                label: "Bayar sebelum",
+                value: formatLocal(order.paymentExpiresAt ?? now(), shop.timezone),
+              },
             ],
             action: { label: "Bayar sekarang", url: payment.redirectUrl },
             note: "Pesanan batal otomatis kalau lewat batas waktu.",

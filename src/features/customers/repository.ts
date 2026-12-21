@@ -6,7 +6,6 @@ import {
   orders,
   type ShopCustomerRow,
   shopCustomers,
-  shops,
 } from "../../db/schema/index.js";
 import { escapeLike } from "../../lib/like.js";
 import { phoneSearch } from "../../lib/phone.js";
@@ -33,14 +32,6 @@ const shownPhone = sql<string | null>`regexp_replace(regexp_replace(regexp_repla
 
 /** Queries only; callers pass a withShop transaction, so RLS keeps `shop_customers` to the shop. */
 export const customersRepository = {
-  async timezoneOf(tx: Db, shopId: string) {
-    const [row] = await tx
-      .select({ timezone: shops.timezone })
-      .from(shops)
-      .where(eq(shops.id, shopId));
-    return row?.timezone ?? "Asia/Makassar";
-  },
-
   async list(
     tx: Db,
     p: { offset: number; limit: number; search?: string; order?: "recent" | "stable" }

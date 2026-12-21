@@ -355,7 +355,7 @@ export function createCheckoutService(
           payload: mailPayload(
             email,
             `Menunggu pembayaran — ${order.number}`,
-            transferMail(order, p.shop, formatLocal(expiresAt))
+            transferMail(order, p.shop, formatLocal(expiresAt, p.shop.timezone))
           ),
         });
       }

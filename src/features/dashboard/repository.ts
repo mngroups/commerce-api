@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { ledgerEntries, orders, products, salesChannels, variants } from "../../db/schema/index.js";
+import type { ShopTimezone } from "../../lib/local-time.js";
 
 const NET_SALES = inArray(ledgerEntries.type, ["sale", "discount"]);
 const sumAmount = () => sql<number>`coalesce(sum(${ledgerEntries.amount}), 0)`.mapWith(Number);
@@ -32,9 +33,9 @@ export const dashboardRepository = {
     return row?.amount ?? 0;
   },
 
-  /** `sale` + `discount` since `from`, per WITA day (`YYYY-MM-DD`); days without sales absent. */
-  revenueByDay(tx: Db, from: Date) {
-    const day = sql<string>`to_char(${ledgerEntries.occurredAt} at time zone 'Asia/Makassar', 'YYYY-MM-DD')`;
+  /** `sale` + `discount` since `from`, per day in `tz` (`YYYY-MM-DD`); days without sales absent. */
+  revenueByDay(tx: Db, from: Date, tz: ShopTimezone) {
+    const day = sql<string>`to_char(${ledgerEntries.occurredAt} at time zone ${sql.raw(`'${tz}'`)}, 'YYYY-MM-DD')`;
     return tx
       .select({ date: day, amount: sumAmount() })
       .from(ledgerEntries)

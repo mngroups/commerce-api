@@ -1,6 +1,7 @@
 import {
   addLocalMonths,
   formatLocal,
+  localDate,
   localDayKey,
   localDayStart,
   localMonthStart,
@@ -9,20 +10,31 @@ import {
   previousPeriod,
 } from "../local-time.js";
 
-describe("WITA calendar", () => {
-  it("rolls the day over at midnight WITA", () => {
-    expect(localDayKey(new Date("2026-12-09T23:59:00+08:00"))).toBe("261209");
-    expect(localDayKey(new Date("2026-12-10T00:00:00+08:00"))).toBe("261210");
-    expect(localDayStart(new Date("2026-12-10T00:30:00+08:00")).toISOString()).toBe(
+describe("shop calendar", () => {
+  it("rolls the day over at the shop's midnight", () => {
+    const wita = "Asia/Makassar";
+    expect(localDayKey(new Date("2026-12-09T23:59:00+08:00"), wita)).toBe("261209");
+    expect(localDayKey(new Date("2026-12-10T00:00:00+08:00"), wita)).toBe("261210");
+    expect(localDayStart(new Date("2026-12-10T00:30:00+08:00"), wita).toISOString()).toBe(
       "2026-12-09T16:00:00.000Z"
     );
-    expect(localMonthStart(new Date("2026-12-01T00:10:00+08:00")).toISOString()).toBe(
+    expect(localMonthStart(new Date("2026-12-01T00:10:00+08:00"), wita).toISOString()).toBe(
       "2026-11-30T16:00:00.000Z"
     );
+    // 23:30 WIB is already the next day in WITA and WIT.
+    const late = new Date("2026-12-09T16:30:00Z");
+    expect(localDayKey(late, "Asia/Jakarta")).toBe("261209");
+    expect(localDayKey(late, "Asia/Makassar")).toBe("261210");
+    expect(localDate(late, "Asia/Jayapura")).toBe("2026-12-10");
+    expect(localDayStart(late, "Asia/Jakarta").toISOString()).toBe("2026-12-08T17:00:00.000Z");
+    expect(localMonthStart(late, "Asia/Jayapura").toISOString()).toBe("2026-11-30T15:00:00.000Z");
   });
 
-  it("formats a deadline for buyers in WITA", () => {
-    expect(formatLocal(new Date("2026-12-10T08:54:00Z"))).toMatch(/^10 Des 2026.*16[.:]54 WITA$/);
+  it("formats a deadline for buyers in the shop's zone", () => {
+    const at = new Date("2026-12-10T08:54:00Z");
+    expect(formatLocal(at, "Asia/Makassar")).toMatch(/^10 Des 2026.*16[.:]54 WITA$/);
+    expect(formatLocal(at, "Asia/Jakarta")).toMatch(/^10 Des 2026.*15[.:]54 WIB$/);
+    expect(formatLocal(at, "Asia/Jayapura")).toMatch(/^10 Des 2026.*17[.:]54 WIT$/);
   });
 });
 

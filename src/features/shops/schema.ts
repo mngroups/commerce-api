@@ -46,6 +46,8 @@ export const settingsPatchSchema = z
     storefront_revalidate_url: z.url().nullable(),
     storefront_revalidate_secret: z.string().min(1).max(200).nullable(),
     billing_email: z.email().max(254).nullable(),
+    /** The shop's calendar: dashboard days, order numbers and times shown follow it. */
+    timezone: z.enum(SHOP_TIMEZONES),
   })
   .partial();
 

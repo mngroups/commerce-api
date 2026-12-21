@@ -158,6 +158,16 @@ describe("shop settings", () => {
     });
   });
 
+  it("lets the seller pick the shop's timezone, one of Indonesia's three", async () => {
+    const headers = await h().as(["shop.settings:manage"]);
+    const patch = (timezone: string) =>
+      h().app.inject({ method: "PATCH", url: "/v1/shop/settings", headers, payload: { timezone } });
+    const ok = await patch("Asia/Jakarta");
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().data.timezone).toBe("Asia/Jakarta");
+    expect((await patch("Europe/Paris")).statusCode).toBe(422);
+  });
+
   it("validates the expiry window", async () => {
     const res = await h().app.inject({
       method: "PATCH",
