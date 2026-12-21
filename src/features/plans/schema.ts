@@ -9,6 +9,10 @@ export const planLimitsSchema = z.object({
   customer_export: z.boolean(),
   custom_logo: z.boolean(),
   themes: z.number().nullable(),
+  analytics_advanced: z.boolean().default(false),
+  seo_overrides: z.boolean().default(false),
+  server_events: z.boolean().default(false),
+  catalog_feed: z.boolean().default(false),
   marketplace_channels: z.number().nullable(),
 });
 
