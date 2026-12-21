@@ -39,6 +39,8 @@ import { customerRoutes } from "./features/customers/routes.js";
 import { createCustomersService } from "./features/customers/service.js";
 import { dashboardRoutes } from "./features/dashboard/routes.js";
 import { createDashboardService } from "./features/dashboard/service.js";
+import { marketingRoutes } from "./features/marketing/routes.js";
+import { createMarketingService } from "./features/marketing/service.js";
 import { mediaRoutes } from "./features/media/routes.js";
 import { createPaymentService } from "./features/payments/ensure.js";
 import { paymentAccountRoutes } from "./features/payments/seller-routes.js";
@@ -213,6 +215,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       syncStaff,
     }),
   });
+
+  await app.register(marketingRoutes, { service: createMarketingService(opts.db) });
 
   await app.register(shopLocationRoutes, {
     service: createShopLocationService(opts.db, createShopsRepository()),

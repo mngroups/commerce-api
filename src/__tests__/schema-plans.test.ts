@@ -56,6 +56,10 @@ describe("plans and subscriptions schema", () => {
       customer_export: false,
       custom_logo: false,
       themes: 1,
+      analytics_advanced: false,
+      seo_overrides: false,
+      server_events: false,
+      catalog_feed: false,
       marketplace_channels: 0,
     });
     expect(rows[1]?.limits).toEqual({
@@ -66,6 +70,10 @@ describe("plans and subscriptions schema", () => {
       customer_export: true,
       custom_logo: false,
       themes: null,
+      analytics_advanced: true,
+      seo_overrides: true,
+      server_events: true,
+      catalog_feed: true,
       marketplace_channels: 0,
     });
     expect(rows[2]?.limits).toEqual({
@@ -76,6 +84,10 @@ describe("plans and subscriptions schema", () => {
       customer_export: true,
       custom_logo: true,
       themes: null,
+      analytics_advanced: true,
+      seo_overrides: true,
+      server_events: true,
+      catalog_feed: true,
       marketplace_channels: null,
     });
   });

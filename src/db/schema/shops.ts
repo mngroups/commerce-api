@@ -18,6 +18,14 @@ import { createdAt, inList, money, updatedAt } from "./columns.js";
 export const SHOP_STATUSES = ["active", "suspended"] as const;
 export type ShopStatus = (typeof SHOP_STATUSES)[number];
 
+/** The shop's ad and analytics ids. Absent key = not set. */
+export type ShopMarketing = {
+  ga4_id?: string | null;
+  meta_pixel_id?: string | null;
+  tiktok_pixel_id?: string | null;
+  google_site_verification?: string | null;
+};
+
 export type BankTransfer = { bank: string; account_number: string; account_name: string };
 
 /** Not shop-owned: the tenant itself. `id` is the monexa-auth org id. */
@@ -36,6 +44,7 @@ export const shops = pgTable(
      * manual transfer and COD are off, and the shop stays out of the mall, reports and billing.
      */
     isSandbox: boolean("is_sandbox").notNull().default(false),
+    marketing: jsonb("marketing").$type<ShopMarketing>().notNull().default({}),
     orderExpiryHours: integer("order_expiry_hours").notNull().default(24),
     bankTransfer: jsonb("bank_transfer").$type<BankTransfer>(),
     flatShippingCost: money("flat_shipping_cost").notNull().default(0),

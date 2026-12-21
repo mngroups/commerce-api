@@ -1742,6 +1742,172 @@
         }
       }
     },
+    "/v1/shop/marketing": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ga4_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "meta_pixel_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "tiktok_pixel_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "google_site_verification": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "ga4_id",
+                        "meta_pixel_id",
+                        "tiktok_pixel_id",
+                        "google_site_verification"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ga4_id": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "meta_pixel_id": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "tiktok_pixel_id": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "google_site_verification": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ga4_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "meta_pixel_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "tiktok_pixel_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "google_site_verification": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "ga4_id",
+                        "meta_pixel_id",
+                        "tiktok_pixel_id",
+                        "google_site_verification"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/shop/location": {
       "get": {
         "responses": {
@@ -2296,6 +2462,22 @@
                                     "nullable": true,
                                     "type": "number"
                                   },
+                                  "analytics_advanced": {
+                                    "default": false,
+                                    "type": "boolean"
+                                  },
+                                  "seo_overrides": {
+                                    "default": false,
+                                    "type": "boolean"
+                                  },
+                                  "server_events": {
+                                    "default": false,
+                                    "type": "boolean"
+                                  },
+                                  "catalog_feed": {
+                                    "default": false,
+                                    "type": "boolean"
+                                  },
                                   "marketplace_channels": {
                                     "nullable": true,
                                     "type": "number"
@@ -2309,6 +2491,10 @@
                                   "customer_export",
                                   "custom_logo",
                                   "themes",
+                                  "analytics_advanced",
+                                  "seo_overrides",
+                                  "server_events",
+                                  "catalog_feed",
                                   "marketplace_channels"
                                 ],
                                 "additionalProperties": false
@@ -2857,6 +3043,22 @@
                               "nullable": true,
                               "type": "number"
                             },
+                            "analytics_advanced": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "seo_overrides": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "server_events": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "catalog_feed": {
+                              "default": false,
+                              "type": "boolean"
+                            },
                             "marketplace_channels": {
                               "nullable": true,
                               "type": "number"
@@ -2870,6 +3072,10 @@
                             "customer_export",
                             "custom_logo",
                             "themes",
+                            "analytics_advanced",
+                            "seo_overrides",
+                            "server_events",
+                            "catalog_feed",
                             "marketplace_channels"
                           ],
                           "additionalProperties": false
@@ -25770,6 +25976,21 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9007199254740991
+                              },
+                              "updated_at": {
+                                "default": null,
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "seo_title": {
+                                "default": null,
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "seo_description": {
+                                "default": null,
+                                "nullable": true,
+                                "type": "string"
                               }
                             },
                             "required": [
@@ -25781,7 +26002,10 @@
                               "media",
                               "variants",
                               "price_min",
-                              "price_max"
+                              "price_max",
+                              "updated_at",
+                              "seo_title",
+                              "seo_description"
                             ],
                             "additionalProperties": false
                           }
@@ -25960,6 +26184,21 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "updated_at": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "seo_title": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "seo_description": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -25971,7 +26210,10 @@
                         "media",
                         "variants",
                         "price_min",
-                        "price_max"
+                        "price_max",
+                        "updated_at",
+                        "seo_title",
+                        "seo_description"
                       ],
                       "additionalProperties": false
                     }
@@ -26118,6 +26360,44 @@
                             "is_sandbox": {
                               "default": false,
                               "type": "boolean"
+                            },
+                            "marketing": {
+                              "default": {
+                                "ga4_id": null,
+                                "meta_pixel_id": null,
+                                "tiktok_pixel_id": null,
+                                "google_site_verification": null
+                              },
+                              "type": "object",
+                              "properties": {
+                                "ga4_id": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "meta_pixel_id": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "tiktok_pixel_id": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "google_site_verification": {
+                                  "default": null,
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "ga4_id",
+                                "meta_pixel_id",
+                                "tiktok_pixel_id",
+                                "google_site_verification"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -26126,7 +26406,8 @@
                             "slug",
                             "canonical_host",
                             "is_demo",
-                            "is_sandbox"
+                            "is_sandbox",
+                            "marketing"
                           ],
                           "additionalProperties": false
                         },
@@ -31659,6 +31940,21 @@
                                 "minimum": 0,
                                 "maximum": 9007199254740991
                               },
+                              "updated_at": {
+                                "default": null,
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "seo_title": {
+                                "default": null,
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "seo_description": {
+                                "default": null,
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "shop": {
                                 "type": "object",
                                 "properties": {
@@ -31694,6 +31990,9 @@
                               "variants",
                               "price_min",
                               "price_max",
+                              "updated_at",
+                              "seo_title",
+                              "seo_description",
                               "shop",
                               "platform_category_id"
                             ],
@@ -31875,6 +32174,21 @@
                           "minimum": 0,
                           "maximum": 9007199254740991
                         },
+                        "updated_at": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "seo_title": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "seo_description": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "shop": {
                           "type": "object",
                           "properties": {
@@ -31910,6 +32224,9 @@
                         "variants",
                         "price_min",
                         "price_max",
+                        "updated_at",
+                        "seo_title",
+                        "seo_description",
                         "shop",
                         "platform_category_id"
                       ],

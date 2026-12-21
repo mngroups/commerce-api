@@ -57,6 +57,9 @@ export async function shapeProducts(
       })),
       price_min: prices.length ? Math.min(...prices) : 0,
       price_max: prices.length ? Math.max(...prices) : 0,
+      updated_at: p.updatedAt.toISOString(),
+      seo_title: null,
+      seo_description: null,
     };
   });
 }

@@ -32,6 +32,14 @@ export type PlanLimits = {
   /** The shop's own logo in the seller panel instead of Omza's. */
   custom_logo: boolean;
   themes: number | null;
+  /** Analytics sources/UTM, per-product, 90 days and CSV export. Missing reads false. */
+  analytics_advanced: boolean;
+  /** SEO title and description per product. */
+  seo_overrides: boolean;
+  /** Meta Conversions API and TikTok Events API. */
+  server_events: boolean;
+  /** Google Merchant Center and Meta catalog feed. */
+  catalog_feed: boolean;
   marketplace_channels: number | null;
 };
 

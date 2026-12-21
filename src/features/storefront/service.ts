@@ -12,7 +12,7 @@ import { AppError } from "@mono/server-kit";
 import { eq } from "drizzle-orm";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
-import { type PlanLimits, shops } from "../../db/schema/index.js";
+import { type PlanLimits, type ShopRow, shops } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { signPreviewToken, verifyPreviewToken } from "../../lib/preview-token.js";
@@ -75,6 +75,25 @@ export type StorefrontOptions = {
    */
   payments?: { gateways: GatewayRegistry; box: SecretBox | null };
 };
+
+const NO_MARKETING = {
+  ga4_id: null,
+  meta_pixel_id: null,
+  tiktok_pixel_id: null,
+  google_site_verification: null,
+};
+
+/** The ids the storefront loads; none for sandbox, demo and preview, which send no events. */
+function marketingFor(shop: ShopRow, preview: boolean) {
+  if (preview || shop.isSandbox || shop.isDemo) return NO_MARKETING;
+  const m = shop.marketing ?? {};
+  return {
+    ga4_id: m.ga4_id ?? null,
+    meta_pixel_id: m.meta_pixel_id ?? null,
+    tiktok_pixel_id: m.tiktok_pixel_id ?? null,
+    google_site_verification: m.google_site_verification ?? null,
+  };
+}
 
 export function createStorefrontService(db: Db, opts: StorefrontOptions) {
   const singleShop = Boolean(opts.singleShopId);
@@ -184,6 +203,7 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
             canonical_host: shop.domain ?? `${shop.slug}${opts.hostSuffix ?? ""}`,
             is_demo: shop.isDemo,
             is_sandbox: shop.isSandbox,
+            marketing: marketingFor(shop, preview),
           },
           config,
           theme: tried ?? (await themeFor(tx, config.theme.preset)),
