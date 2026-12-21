@@ -79,9 +79,14 @@ export async function limitsFor(
   if (opts.singleShop) return null;
   const ent = await entitlementOf(tx, shopId);
   if (ent) return { limits: ent.limits, planName: ent.plan.name };
-  const all = await repo.listPlans(tx);
-  const plan = all.find((p) => p.active) ?? all[0];
+  const plan = await fallbackPlan(tx);
   return plan ? { limits: plan.limits, planName: plan.name } : null;
+}
+
+/** The plan a shop without a current subscription is held to: the cheapest active one. */
+async function fallbackPlan(tx: Db): Promise<PlanRow | null> {
+  const all = await repo.listPlans(tx);
+  return all.find((p) => p.active) ?? all[0] ?? null;
 }
 
 /** `null` = unlimited, so it is above any number. */
@@ -188,6 +193,24 @@ async function periodFrom(tx: Db, shopId: string, now: Date) {
 const queueStaffLimit = (tx: Db, shopId: string) =>
   enqueue(tx, { shopId, topic: "staff_limit.changed", payload: {} });
 
+/**
+ * The storefront caches the feed and product SEO under `products`, and the shop view under
+ * `config`; both follow the plan. Queued with the change, only when the plan in force changes.
+ */
+async function queuePlanRefresh(
+  tx: Db,
+  shopId: string,
+  before: string | null,
+  after: string | null
+): Promise<void> {
+  if (before === after) return;
+  await enqueue(tx, {
+    shopId,
+    topic: "storefront.changed",
+    payload: { tags: ["config", "products"] },
+  });
+}
+
 /** Cancels the current subscription (if any) and starts a new one-period subscription. */
 export async function startSubscription(
   tx: Db,
@@ -207,6 +230,8 @@ export async function startSubscription(
   const current = await repo.current(tx, p.shopId);
   if (current) await repo.updateSubscription(tx, current.sub.id, { status: "cancelled" });
   if (p.syncStaff) await queueStaffLimit(tx, p.shopId);
+  const before = current?.plan.code ?? (await fallbackPlan(tx))?.code ?? null;
+  await queuePlanRefresh(tx, p.shopId, before, p.planCode);
   return repo.insertSubscription(tx, {
     shopId: p.shopId,
     planCode: p.planCode,
@@ -254,6 +279,10 @@ export async function changeSubscription(
     throw new AppError(422, MESSAGES_PLANS.badTransition);
   }
   if (values.status && p.syncStaff) await queueStaffLimit(tx, p.shopId);
+  // Trial or past_due to active keeps the plan; a cancelled shop falls back to the cheapest.
+  if (values.status === "cancelled") {
+    await queuePlanRefresh(tx, p.shopId, current.plan.code, (await fallbackPlan(tx))?.code ?? null);
+  }
   return Object.keys(values).length ? repo.updateSubscription(tx, sub.id, values) : sub;
 }
 
