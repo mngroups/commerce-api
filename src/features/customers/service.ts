@@ -5,6 +5,7 @@ import { withShop } from "../../db/with-shop.js";
 import { localDateTime, type ShopTimezone, TZ_LABEL } from "../../lib/local-time.js";
 import { normalizePhone } from "../../lib/phone.js";
 import { assertCanExportCustomers } from "../plans/service.js";
+import { shopTimezone } from "../shops/timezone.js";
 import { type CustomerRow, customersRepository as repo } from "./repository.js";
 import type { Customer, CustomerDetail, CustomerListQuery } from "./schema.js";
 
@@ -99,7 +100,7 @@ export function createCustomersService(db: Db, opts: { singleShopId?: string }) 
 
     /** The CSV, a page of 500 customers at a time (one short transaction per page). */
     async *exportCsv(caller: ShopCaller): AsyncGenerator<string> {
-      const tz = await scoped(caller, (tx) => repo.timezoneOf(tx, caller.shopId));
+      const tz = await scoped(caller, (tx) => shopTimezone(tx, caller.shopId));
       yield `﻿${csvRow(csvHeader(tz))}`;
       for (let offset = 0; ; offset += EXPORT_PAGE) {
         const { rows } = await scoped(caller, (tx) =>

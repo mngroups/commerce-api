@@ -1490,6 +1490,14 @@
                     "maxLength": 254,
                     "format": "email",
                     "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "enum": [
+                      "Asia/Jakarta",
+                      "Asia/Makassar",
+                      "Asia/Jayapura"
+                    ]
                   }
                 }
               }
@@ -28253,6 +28261,15 @@
                               "shop_name": {
                                 "type": "string"
                               },
+                              "shop_timezone": {
+                                "default": "Asia/Makassar",
+                                "type": "string",
+                                "enum": [
+                                  "Asia/Jakarta",
+                                  "Asia/Makassar",
+                                  "Asia/Jayapura"
+                                ]
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -28437,6 +28454,7 @@
                               "status_token",
                               "shop_id",
                               "shop_name",
+                              "shop_timezone",
                               "status",
                               "lines",
                               "subtotal",
@@ -28532,6 +28550,15 @@
                         "shop_name": {
                           "type": "string"
                         },
+                        "shop_timezone": {
+                          "default": "Asia/Makassar",
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -28716,6 +28743,7 @@
                         "status_token",
                         "shop_id",
                         "shop_name",
+                        "shop_timezone",
                         "status",
                         "lines",
                         "subtotal",
@@ -28803,6 +28831,15 @@
                         "shop_name": {
                           "type": "string"
                         },
+                        "shop_timezone": {
+                          "default": "Asia/Makassar",
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -28987,6 +29024,7 @@
                         "status_token",
                         "shop_id",
                         "shop_name",
+                        "shop_timezone",
                         "status",
                         "lines",
                         "subtotal",
@@ -29232,6 +29270,15 @@
                         "shop_name": {
                           "type": "string"
                         },
+                        "shop_timezone": {
+                          "default": "Asia/Makassar",
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -29416,6 +29463,7 @@
                         "status_token",
                         "shop_id",
                         "shop_name",
+                        "shop_timezone",
                         "status",
                         "lines",
                         "subtotal",
@@ -29495,6 +29543,15 @@
                               },
                               "shop_name": {
                                 "type": "string"
+                              },
+                              "shop_timezone": {
+                                "default": "Asia/Makassar",
+                                "type": "string",
+                                "enum": [
+                                  "Asia/Jakarta",
+                                  "Asia/Makassar",
+                                  "Asia/Jayapura"
+                                ]
                               },
                               "status": {
                                 "type": "string",
@@ -29680,6 +29737,7 @@
                               "status_token",
                               "shop_id",
                               "shop_name",
+                              "shop_timezone",
                               "status",
                               "lines",
                               "subtotal",
@@ -29892,6 +29950,15 @@
                               "shop_name": {
                                 "type": "string"
                               },
+                              "shop_timezone": {
+                                "default": "Asia/Makassar",
+                                "type": "string",
+                                "enum": [
+                                  "Asia/Jakarta",
+                                  "Asia/Makassar",
+                                  "Asia/Jayapura"
+                                ]
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -30076,6 +30143,7 @@
                               "status_token",
                               "shop_id",
                               "shop_name",
+                              "shop_timezone",
                               "status",
                               "lines",
                               "subtotal",
@@ -30164,6 +30232,15 @@
                               "shop_name": {
                                 "type": "string"
                               },
+                              "shop_timezone": {
+                                "default": "Asia/Makassar",
+                                "type": "string",
+                                "enum": [
+                                  "Asia/Jakarta",
+                                  "Asia/Makassar",
+                                  "Asia/Jayapura"
+                                ]
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -30348,6 +30425,7 @@
                               "status_token",
                               "shop_id",
                               "shop_name",
+                              "shop_timezone",
                               "status",
                               "lines",
                               "subtotal",

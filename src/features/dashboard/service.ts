@@ -1,7 +1,13 @@
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import { withShop } from "../../db/with-shop.js";
-import { localDate, localDayStart, localMonthStart } from "../../lib/local-time.js";
+import {
+  localDate,
+  localDayStart,
+  localMonthStart,
+  type ShopTimezone,
+} from "../../lib/local-time.js";
+import { shopTimezone } from "../shops/timezone.js";
 import { LOW_STOCK_AT } from "../stock/service.js";
 import { dashboardRepository as repo } from "./repository.js";
 import type { Dashboard } from "./schema.js";
@@ -11,9 +17,9 @@ const TREND_DAYS = 30;
 const LIST_SIZE = 5;
 
 /** Last month from its 1st up to the same point in time as `now` is into this month. */
-function sameDaysLastMonth(now: Date): { from: Date; to: Date } {
-  const monthStart = localMonthStart(now);
-  const from = localMonthStart(new Date(monthStart.getTime() - 1));
+function sameDaysLastMonth(now: Date, tz: ShopTimezone): { from: Date; to: Date } {
+  const monthStart = localMonthStart(now, tz);
+  const from = localMonthStart(new Date(monthStart.getTime() - 1), tz);
   const to = new Date(
     Math.min(from.getTime() + (now.getTime() - monthStart.getTime()), monthStart.getTime())
   );
@@ -24,9 +30,10 @@ export function createDashboardService(db: Db) {
   return {
     summary(caller: ShopCaller, now: Date = new Date()): Promise<Dashboard> {
       return withShop(db, caller.shopId, async (tx) => {
-        const dayStart = localDayStart(now);
-        const monthStart = localMonthStart(now);
-        const prev = sameDaysLastMonth(now);
+        const tz = await shopTimezone(tx, caller.shopId);
+        const dayStart = localDayStart(now, tz);
+        const monthStart = localMonthStart(now, tz);
+        const prev = sameDaysLastMonth(now, tz);
         const trendStart = new Date(dayStart.getTime() - (TREND_DAYS - 1) * DAY_MS);
         const [ordersToday, awaiting, toConfirm, ready, byChannel] = await Promise.all([
           repo.ordersBetween(tx, dayStart, new Date(dayStart.getTime() + DAY_MS)),
@@ -39,7 +46,7 @@ export function createDashboardService(db: Db) {
           repo.revenueBetween(tx, prev.from, prev.to),
           repo.ordersBetween(tx, monthStart, now),
           repo.ordersBetween(tx, prev.from, prev.to),
-          repo.revenueByDay(tx, trendStart),
+          repo.revenueByDay(tx, trendStart, tz),
           repo.lowStock(tx, LOW_STOCK_AT, LIST_SIZE),
           repo.recentOrders(tx, LIST_SIZE),
         ]);
@@ -49,7 +56,7 @@ export function createDashboardService(db: Db) {
           orders_month: ordersMonth,
           orders_prev_month: ordersPrev,
           revenue_daily: Array.from({ length: TREND_DAYS }, (_, i) => {
-            const date = localDate(new Date(trendStart.getTime() + i * DAY_MS));
+            const date = localDate(new Date(trendStart.getTime() + i * DAY_MS), tz);
             return { date, amount: amountOn.get(date) ?? 0 };
           }),
           low_stock: low.map((v) => ({

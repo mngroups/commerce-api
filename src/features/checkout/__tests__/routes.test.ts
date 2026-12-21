@@ -103,6 +103,7 @@ describe("checkout", () => {
       shipping_cost: 10000,
       total: 110000,
       shop_name: "Toko toko-a",
+      shop_timezone: "Asia/Makassar",
       payment: {
         method: "manual_transfer",
         instructions: "Transfer ke BCA 1234567890 a.n. Toko A sebesar Rp110.000",

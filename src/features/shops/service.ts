@@ -139,6 +139,7 @@ export function createShopsService(
         repo.updateShop(tx, caller.shopId, {
           name: patch.name,
           billingEmail: patch.billing_email,
+          timezone: patch.timezone,
           domain: patch.domain,
           bankTransfer: patch.bank_transfer,
           orderExpiryHours: patch.order_expiry_hours,

@@ -7,6 +7,7 @@ import {
   orderStatusHistory,
   orders,
   outbox,
+  shops,
   stockMovements,
   variants,
 } from "../../../db/schema/index.js";
@@ -34,6 +35,15 @@ describe("nextOrderNumber", () => {
     const next = new Date("2026-12-10T00:30:00+08:00");
     expect(await withShop(t.db, SHOP_A, (tx) => nextOrderNumber(tx, SHOP_A, next))).toBe(
       "INV/261210/0001"
+    );
+  });
+
+  it("follows the shop's own zone", async () => {
+    await t.db.update(shops).set({ timezone: "Asia/Jakarta" }).where(eq(shops.id, SHOP_A));
+    // 23:30 WIB is already 10 Dec in WITA, still 9 Dec for a WIB shop.
+    const late = new Date("2026-12-09T23:30:00+07:00");
+    expect(await withShop(t.db, SHOP_A, (tx) => nextOrderNumber(tx, SHOP_A, late))).toBe(
+      "INV/261209/0001"
     );
   });
 });

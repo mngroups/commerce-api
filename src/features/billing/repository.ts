@@ -28,6 +28,7 @@ import {
   shopSubscriptions,
   shops,
 } from "../../db/schema/index.js";
+import type { ShopTimezone } from "../../lib/local-time.js";
 
 export type SystemLine = Pick<
   PlatformInvoiceLineRow,
@@ -320,9 +321,9 @@ export const billingRepository = {
   async shopBilling(
     tx: Db,
     shopId: string
-  ): Promise<{ name: string; billingEmail: string | null }> {
+  ): Promise<{ name: string; billingEmail: string | null; timezone: ShopTimezone }> {
     const [row] = await tx
-      .select({ name: shops.name, billingEmail: shops.billingEmail })
+      .select({ name: shops.name, billingEmail: shops.billingEmail, timezone: shops.timezone })
       .from(shops)
       .where(eq(shops.id, shopId));
     return row ?? { name: "", billingEmail: null };

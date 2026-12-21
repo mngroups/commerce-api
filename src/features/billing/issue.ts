@@ -4,7 +4,7 @@ import type { PlatformInvoiceRow } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import type { Env } from "../../env.js";
 import { enqueue } from "../../jobs/outbox.js";
-import { formatLocal } from "../../lib/local-time.js";
+import { formatLocal, type ShopTimezone } from "../../lib/local-time.js";
 import type { GatewayCredentials, GatewayRegistry, PaymentGateway } from "../../ports/payment.js";
 import { type MailContent, mailPayload } from "../mail/content.js";
 import { formatRupiah } from "../vouchers/service.js";
@@ -134,7 +134,7 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
         payload: mailPayload(
           shop.billingEmail,
           `Tagihan Omza ${inv.number}`,
-          invoiceMail(inv, shop.name, payment.redirectUrl)
+          invoiceMail(inv, shop, payment.redirectUrl)
         ),
       });
     }
@@ -154,15 +154,19 @@ const monthName = (period: string) =>
     new Date(`${period}-01T00:00:00Z`)
   );
 
-function invoiceMail(inv: PlatformInvoiceRow, shopName: string, url: string): MailContent {
+function invoiceMail(
+  inv: PlatformInvoiceRow,
+  shop: { name: string; timezone: ShopTimezone },
+  url: string
+): MailContent {
   return {
     from: "omza",
     title: "Tagihan Omza",
-    intro: `Halo ${shopName}, ini tagihan Omza untuk ${monthName(inv.period)}.`,
+    intro: `Halo ${shop.name}, ini tagihan Omza untuk ${monthName(inv.period)}.`,
     rows: [
       { label: "Nomor", value: inv.number as string },
       { label: "Total", value: formatRupiah(inv.total) },
-      { label: "Jatuh tempo", value: formatLocal(inv.dueAt as Date) },
+      { label: "Jatuh tempo", value: formatLocal(inv.dueAt as Date, shop.timezone) },
     ],
     action: { label: "Bayar tagihan", url },
   };

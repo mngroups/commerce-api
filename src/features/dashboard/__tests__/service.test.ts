@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "../../../__tests__/db.js";
 import { seedOrder, seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
-import { orders, products, variants } from "../../../db/schema/index.js";
+import { orders, products, shops, variants } from "../../../db/schema/index.js";
 import { postLedger } from "../../orders/ledger.js";
 import { createDashboardService } from "../service.js";
 
@@ -55,6 +55,17 @@ describe("dashboard", () => {
     expect(late.orders_today).toBe(1);
     const next = await service.summary(caller, new Date("2026-12-10T01:00:00+08:00"));
     expect(next).toMatchObject({ orders_today: 1, awaiting_payment: 1, ready_to_ship: 1 });
+  });
+
+  it("counts today and the daily chart on the shop's own zone", async () => {
+    await t.db.update(shops).set({ timezone: "Asia/Jakarta" }).where(eq(shops.id, SHOP_A));
+    await orderAt("2026-12-09T23:30:00+07:00");
+    const s = await createDashboardService(t.db).summary(
+      caller,
+      new Date("2026-12-09T23:45:00+07:00")
+    );
+    expect(s.orders_today).toBe(1);
+    expect(s.revenue_daily.at(-1)?.date).toBe("2026-12-09");
   });
 
   it("sums this month's sales net of discounts, by channel", async () => {

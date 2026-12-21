@@ -310,7 +310,7 @@ export function snapPopup(
 export function toStoreOrder(
   order: OrderRow,
   lines: OrderLineRow[],
-  shop: Pick<ShopRow, "name" | "bankTransfer">,
+  shop: Pick<ShopRow, "name" | "bankTransfer" | "timezone">,
   statusToken: string | null = null,
   clientKey: string | null = null
 ): StoreOrder {
@@ -321,6 +321,7 @@ export function toStoreOrder(
     status_token: statusToken,
     shop_id: order.shopId,
     shop_name: shop.name,
+    shop_timezone: shop.timezone,
     status: order.status,
     lines: lines
       .filter((l) => l.orderId === order.id)
