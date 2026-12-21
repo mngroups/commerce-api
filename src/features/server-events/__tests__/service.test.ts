@@ -8,7 +8,7 @@ import { orderLines, orders, outbox, shops } from "../../../db/schema/index.js";
 import { drainOutbox } from "../../../jobs/outbox.js";
 import { createSecretBox } from "../../../lib/secret-box.js";
 import { confirmPaid } from "../../orders/confirm.js";
-import { createServerEventSender, MESSAGES_SERVER_EVENTS } from "../service.js";
+import { createServerEventSender, MESSAGES_SERVER_EVENTS, queueServerEvents } from "../service.js";
 
 const box = createSecretBox(Buffer.alloc(32, 3).toString("base64"));
 const META_TOKEN = `EAAB${"m".repeat(40)}`;
@@ -82,6 +82,16 @@ describe("queueing server events on payment", () => {
       { provider: "meta", order_id: order.id },
       { provider: "tiktok", order_id: order.id },
     ]);
+  });
+
+  it("queues an order's events once, however often it is asked", async () => {
+    await seedSubscription(t.db, SHOP_A, { plan: "tumbuh" });
+    await configure();
+    const order = await paidOrder();
+    const [paid] = await t.db.select().from(orders).where(eq(orders.id, order.id));
+    expect(paid?.serverEventsQueuedAt).toEqual(expect.any(Date));
+    await queueServerEvents(t.db, paid!);
+    expect(await jobs()).toHaveLength(2);
   });
 
   it("queues only the providers with both a pixel id and a token", async () => {

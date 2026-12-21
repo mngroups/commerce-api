@@ -101,6 +101,8 @@ export const orders = pgTable(
     codRemindedAt: timestamp("cod_reminded_at", { withTimezone: true }),
     /** For the shop's server-side ad events; null without the buyer's consent. */
     attribution: jsonb("attribution").$type<OrderAttribution>(),
+    /** Set once the order's server-side ad events are queued: never queued twice. */
+    serverEventsQueuedAt: timestamp("server_events_queued_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
