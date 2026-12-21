@@ -110,17 +110,29 @@ export function createAnalyticsService(db: Db, opts: { singleShopId?: string } =
           days(tx, from, to, range, tz),
           repo.devices(tx, from, to),
         ]);
+        // Conversion counts only orders paid once the beacon was running.
+        const first = await repo.firstEventAt(tx);
+        const tracked = async (a: Date, b: Date) => {
+          if (!first || first >= b) return 0;
+          return (await repo.paidTotals(tx, first > a ? first : a, b)).orders;
+        };
+        const [paidTracked, paidTrackedPrev] = await Promise.all([
+          tracked(from, to),
+          tracked(prevFrom, from),
+        ]);
         const [sources, products] = advanced
           ? await Promise.all([
               repo.sources(tx, from, to),
               repo.topProducts(tx, from, to, TOP_PRODUCTS),
             ])
           : [null, null];
-        const rate = (orders: number, sessions: number) => (sessions ? orders / sessions : 0);
+        const rate = (orders: number, sessions: number) =>
+          sessions ? Math.min(1, orders / sessions) : 0;
         return {
           range,
           timezone: tz,
           advanced,
+          tracking_since: first ? localDate(first, tz) : null,
           totals: {
             visitors: { value: cur.visitors, previous: prev.visitors },
             sessions: { value: cur.sessions, previous: prev.sessions },
@@ -128,8 +140,8 @@ export function createAnalyticsService(db: Db, opts: { singleShopId?: string } =
             orders: { value: paid.orders, previous: paidPrev.orders },
             revenue: { value: paid.revenue, previous: paidPrev.revenue },
             conversion_rate: {
-              value: rate(paid.orders, cur.sessions),
-              previous: rate(paidPrev.orders, prev.sessions),
+              value: rate(paidTracked, cur.sessions),
+              previous: rate(paidTrackedPrev, prev.sessions),
             },
           },
           funnel: {
@@ -137,7 +149,7 @@ export function createAnalyticsService(db: Db, opts: { singleShopId?: string } =
             product_views: cur.productViews,
             add_to_cart: cur.addToCart,
             checkout: cur.checkout,
-            paid: paid.orders,
+            paid: paidTracked,
           },
           daily: daily.map((d) => ({
             date: d.date,

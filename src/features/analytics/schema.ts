@@ -17,18 +17,20 @@ export const analyticsSchema = z.object({
   timezone: z.enum(SHOP_TIMEZONES),
   /** The plan has `analytics_advanced`: sources, products, 90 days and the CSV. */
   advanced: z.boolean(),
+  /** The shop day (`YYYY-MM-DD`, shop zone) of its first storefront event; null before any. */
+  tracking_since: z.string().nullable(),
   /** This period, and the same-length period just before it. */
   totals: z.object({
     visitors: metric,
     sessions: metric,
     page_views: metric,
     orders: metric,
-    /** Rupiah, from paid orders. */
+    /** Rupiah, from orders paid through the own online store (`orders` likewise). */
     revenue: metric,
-    /** Orders over sessions, 0..1 (0 without sessions). */
+    /** Storefront orders paid since tracking began over sessions, capped at 1 (0 without sessions). */
     conversion_rate: metric,
   }),
-  /** Distinct sessions reaching each step; `paid` = paid orders. */
+  /** Distinct sessions reaching each step; `paid` = storefront orders paid since tracking began. */
   funnel: z.object({
     sessions: z.number(),
     product_views: z.number(),

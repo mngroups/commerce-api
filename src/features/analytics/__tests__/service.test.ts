@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createTestDb } from "../../../__tests__/db.js";
 import { seedOrder, seedShop } from "../../../__tests__/fixtures.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
-import { analyticsEvents, orders, shops } from "../../../db/schema/index.js";
+import { analyticsEvents, orders, salesChannels, shops } from "../../../db/schema/index.js";
 import { withShop } from "../../../db/with-shop.js";
 import { createAnalyticsService, purgeOldEvents } from "../service.js";
 
@@ -33,11 +33,15 @@ const at = (iso: string, extra: Partial<typeof analyticsEvents.$inferInsert> = {
     occurredAt: new Date(iso),
     ...extra,
   });
-const paidAt = async (iso: string, total: number) => {
+const paidAt = async (iso: string, total: number, channel: "own_store" | "mall" = "own_store") => {
   const o = await seedOrder(t.db, SHOP_A);
+  const [c] = await t.db
+    .select()
+    .from(salesChannels)
+    .where(and(eq(salesChannels.shopId, SHOP_A), eq(salesChannels.type, channel)));
   await t.db
     .update(orders)
-    .set({ status: "paid", paidAt: new Date(iso), total })
+    .set({ status: "paid", paidAt: new Date(iso), total, channelId: c!.id })
     .where(eq(orders.id, o.id));
 };
 
@@ -99,6 +103,46 @@ describe("analytics summary", () => {
       revenue: { value: 100000, previous: 100000 },
       conversion_rate: { value: 1, previous: 2 / 3 },
     });
+  });
+
+  it("counts only storefront orders, and converts only orders paid once tracking began", async () => {
+    // WITA. Tracking starts 18 Dec 09:00 local (01:00Z).
+    const now = new Date("2026-12-21T04:00:00Z");
+    await at("2026-12-18T01:00:00Z");
+    await at("2026-12-19T01:00:00Z");
+    await paidAt("2026-12-16T02:00:00Z", 10000); // storefront, before tracking
+    await paidAt("2026-12-18T00:59:00Z", 20000); // storefront, a minute before tracking
+    await paidAt("2026-12-18T01:00:00Z", 30000); // storefront, as tracking began
+    await paidAt("2026-12-20T02:00:00Z", 999000, "mall"); // other channel: never counted
+    await paidAt("2026-12-09T02:00:00Z", 5000); // previous period, before tracking
+    const d = await createAnalyticsService(t.db).summary(caller, 7, now);
+    expect(d.tracking_since).toBe("2026-12-18");
+    expect(d.totals.orders).toEqual({ value: 3, previous: 1 });
+    expect(d.totals.revenue).toEqual({ value: 60000, previous: 5000 });
+    expect(d.funnel.paid).toBe(1);
+    expect(d.totals.conversion_rate).toEqual({ value: 0.5, previous: 0 });
+    expect(d.daily.find((x) => x.date === "2026-12-16")).toMatchObject({
+      orders: 1,
+      revenue: 10000,
+    });
+    expect(d.daily.find((x) => x.date === "2026-12-20")).toMatchObject({ orders: 0, revenue: 0 });
+  });
+
+  it("caps conversion at 1 and has no tracking date without events", async () => {
+    const now = new Date("2026-12-21T04:00:00Z");
+    const empty = await createAnalyticsService(t.db).summary(caller, 7, now);
+    expect(empty.tracking_since).toBeNull();
+    await paidAt("2026-12-20T02:00:00Z", 10000);
+    const before = await createAnalyticsService(t.db).summary(caller, 7, now);
+    expect(before.totals.orders.value).toBe(1);
+    expect(before.funnel.paid).toBe(0);
+    expect(before.totals.conversion_rate.value).toBe(0);
+    await at("2026-12-19T02:00:00Z");
+    await paidAt("2026-12-20T03:00:00Z", 10000);
+    await paidAt("2026-12-20T04:00:00Z", 10000);
+    const d = await createAnalyticsService(t.db).summary(caller, 7, now);
+    expect(d.funnel.paid).toBe(3);
+    expect(d.totals.conversion_rate.value).toBe(1);
   });
 
   it("is always advanced in a single-shop deployment", async () => {

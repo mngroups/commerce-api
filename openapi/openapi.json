@@ -23954,6 +23954,10 @@
                         "advanced": {
                           "type": "boolean"
                         },
+                        "tracking_since": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "totals": {
                           "type": "object",
                           "properties": {
@@ -24213,6 +24217,7 @@
                         "range",
                         "timezone",
                         "advanced",
+                        "tracking_since",
                         "totals",
                         "funnel",
                         "daily",

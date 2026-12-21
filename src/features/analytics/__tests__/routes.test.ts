@@ -16,8 +16,9 @@ const HOST = "toko-a.omza.mngroup.id";
 const h = setupApp({ PLATFORM_HOST_SUFFIX: ".omza.mngroup.id" });
 const VIEW = ["shop.order:view"];
 
+let channels: Awaited<ReturnType<typeof seedShop>>;
 beforeEach(async () => {
-  await seedShop(h().db, SHOP_A);
+  channels = await seedShop(h().db, SHOP_A);
   await seedShop(h().db, SHOP_B);
 });
 
@@ -121,11 +122,15 @@ describe("GET /v1/analytics", () => {
       })
     );
     await track(event({ device: "desktop" }));
-    const o = await seedOrder(h().db, SHOP_A);
-    await h()
-      .db.update(orders)
-      .set({ status: "paid", paidAt: new Date(), total: 150000 })
-      .where(eq(orders.id, o.id));
+    const paid = async (channelId: string, total: number) => {
+      const o = await seedOrder(h().db, SHOP_A);
+      await h()
+        .db.update(orders)
+        .set({ status: "paid", paidAt: new Date(), total, channelId })
+        .where(eq(orders.id, o.id));
+    };
+    await paid(channels.ownStore.id, 150000);
+    await paid(channels.mall.id, 990000); // the mall: not the storefront's order
     await seedOrder(h().db, SHOP_A); // unpaid: not counted
 
     const res = await analytics();
@@ -141,6 +146,7 @@ describe("GET /v1/analytics", () => {
     expect(d.totals.visitors).toEqual({ value: 2, previous: 0 });
     expect(d.totals.sessions).toEqual({ value: 2, previous: 0 });
     expect(d.totals.page_views).toEqual({ value: 2, previous: 0 });
+    expect(d.tracking_since).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(d.totals.orders).toEqual({ value: 1, previous: 0 });
     expect(d.totals.revenue).toEqual({ value: 150000, previous: 0 });
     expect(d.totals.conversion_rate).toEqual({ value: 0.5, previous: 0 });

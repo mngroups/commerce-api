@@ -1,6 +1,6 @@
 import { and, count, desc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { analyticsEvents as e, orders, products } from "../../db/schema/index.js";
+import { analyticsEvents as e, orders, products, salesChannels } from "../../db/schema/index.js";
 import type { ShopTimezone } from "../../lib/local-time.js";
 
 const n = (q: ReturnType<typeof sql>) => sql<number>`${q}`.mapWith(Number);
@@ -14,7 +14,10 @@ const localDay = (at: typeof e.occurredAt | typeof orders.paidAt, tz: ShopTimezo
   sql<string>`to_char(${at} at time zone ${sql.raw(`'${tz}'`)}, 'YYYY-MM-DD')`;
 
 const inEvents = (from: Date, to: Date) => and(gte(e.occurredAt, from), lt(e.occurredAt, to));
-const paidIn = (from: Date, to: Date) => and(gte(orders.paidAt, from), lt(orders.paidAt, to));
+/** Paid in `[from, to)` through the shop's own online store, the only channel the beacon sees. */
+const paidIn = (from: Date, to: Date) =>
+  and(gte(orders.paidAt, from), lt(orders.paidAt, to), eq(salesChannels.type, "own_store"));
+const channelOf = eq(salesChannels.id, orders.channelId);
 
 /** Queries only; callers pass a withShop transaction, so RLS scopes every row. */
 export const analyticsRepository = {
@@ -25,6 +28,13 @@ export const analyticsRepository = {
 
   async insert(tx: Db, row: typeof e.$inferInsert): Promise<void> {
     await tx.insert(e).values(row);
+  },
+
+  /** When the shop's first event arrived, or null before any. */
+  async firstEventAt(tx: Db): Promise<Date | null> {
+    const [row] = await tx.select({ at: sql<Date | null>`min(${e.occurredAt})` }).from(e);
+    const at = row?.at ?? null;
+    return at === null ? null : new Date(at);
   },
 
   async eventTotals(tx: Db, from: Date, to: Date) {
@@ -46,6 +56,7 @@ export const analyticsRepository = {
     const [row] = await tx
       .select({ orders: count(), revenue: n(sql`coalesce(sum(${orders.total}), 0)`) })
       .from(orders)
+      .innerJoin(salesChannels, channelOf)
       .where(paidIn(from, to));
     return row!;
   },
@@ -72,6 +83,7 @@ export const analyticsRepository = {
     return tx
       .select({ date, orders: count(), revenue: n(sql`coalesce(sum(${orders.total}), 0)`) })
       .from(orders)
+      .innerJoin(salesChannels, channelOf)
       .where(paidIn(from, to))
       .groupBy(date);
   },
