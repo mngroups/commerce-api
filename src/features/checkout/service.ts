@@ -24,7 +24,7 @@ import { codMails } from "../orders/cod-mail.js";
 import { nextOrderNumber } from "../orders/numbering.js";
 import { ordersRepository as orders } from "../orders/repository.js";
 import { MESSAGES_ORDERS, toStoreOrder, transitionOrder } from "../orders/service.js";
-import { resolveGateway } from "../payments/accounts.js";
+import { accountById, resolveGateway } from "../payments/accounts.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { isMallEligible, isVariantOnMall, MESSAGES_MALL } from "../plans/eligibility.js";
 import { entitlementOf } from "../plans/service.js";
@@ -460,7 +460,11 @@ export function createCheckoutService(
       // system: as above; the order names its shop.
       return withSystem(db, async (tx) => {
         const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
-        return toStoreOrder(order, await orders.linesOf(tx, [order.id]), shop);
+        const account = order.paymentAccountId
+          ? await accountById(tx, order.paymentAccountId)
+          : null;
+        const lines = await orders.linesOf(tx, [order.id]);
+        return toStoreOrder(order, lines, shop, null, account?.clientKey ?? null);
       });
     },
 

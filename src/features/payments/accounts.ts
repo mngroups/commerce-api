@@ -22,7 +22,7 @@ export async function accountById(tx: Db, id: string): Promise<ShopPaymentAccoun
 
 export async function insertAccount(
   tx: Db,
-  values: { shopId: string; provider: string; credentialsEnc: string }
+  values: { shopId: string; provider: string; credentialsEnc: string; clientKey?: string | null }
 ): Promise<ShopPaymentAccountRow> {
   const [row] = await tx.insert(shopPaymentAccounts).values(values).returning();
   return row as ShopPaymentAccountRow;

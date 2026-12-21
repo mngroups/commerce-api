@@ -26,7 +26,10 @@ const fakeFetch = (async (input: string | URL, init: RequestInit = {}) => {
     const body = JSON.parse(String(init.body));
     snaps.push(body.transaction_details);
     return Response.json(
-      { token: "tok", redirect_url: `https://snap.test/${body.transaction_details.order_id}` },
+      {
+        token: `tok-${body.transaction_details.order_id}`,
+        redirect_url: `https://snap.test/snap/v4/redirection/tok-${body.transaction_details.order_id}`,
+      },
       { status: 201 }
     );
   }
@@ -44,12 +47,17 @@ beforeEach(async () => {
   await seedShop(h().db, SHOP_A);
 });
 
-const connect = async (serverKey = SERVER_KEY) =>
+const connect = async (serverKey = SERVER_KEY, extra: Record<string, string> = {}) =>
   h().app.inject({
     method: "PUT",
     url: "/v1/shop/payment-account",
     headers: await h().as(SETTINGS),
-    payload: { provider: "midtrans", server_key: serverKey, signature_key: SIGNATURE_KEY },
+    payload: {
+      provider: "midtrans",
+      server_key: serverKey,
+      signature_key: SIGNATURE_KEY,
+      ...extra,
+    },
   });
 
 async function placeOrder() {
@@ -129,7 +137,7 @@ describe("Midtrans as a shop's gateway", () => {
     expect(snap?.order_id.startsWith(`${order.id}-`)).toBe(true);
     expect(snap?.gross_amount).toBe(50000);
     const [row] = await h().db.select().from(orders).where(eq(orders.id, order.id));
-    expect(row?.paymentUrl).toBe(`https://snap.test/${snap?.order_id}`);
+    expect(row?.paymentUrl).toBe(`https://snap.test/snap/v4/redirection/tok-${snap?.order_id}`);
 
     const path = new URL(account).pathname;
     const forged = await h().app.inject({
@@ -181,5 +189,53 @@ describe("Midtrans as a shop's gateway", () => {
     const res = await store.checkout(cart, { expected_total: 50000, shops: [SHOP_A] });
     expect(res.statusCode).toBe(422);
     expect(res.json().message).toBe(MESSAGES_KEY_MODE.noSandboxPayment);
+  });
+
+  const pay = async (orderId: string) => {
+    const [row] = await h().db.select().from(orders).where(eq(orders.id, orderId));
+    return row;
+  };
+
+  it("hands the storefront a Snap popup when the shop has a Client Key", async () => {
+    const res = await connect(SERVER_KEY, { client_key: "Mid-client-SHOP" });
+    expect(res.json().data.client_key).toBe("Mid-client-SHOP");
+    const { variant } = await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 });
+    const cart = await store.newCart();
+    await store.add(cart, variant.id, 1);
+    const placed = await store.checkout(cart, { expected_total: 50000, shops: [SHOP_A] });
+    const { status_token, id } = placed.json().data.orders[0];
+    const paid = await h().app.inject({
+      method: "POST",
+      url: `/store/v1/orders/${status_token}/pay`,
+    });
+    const [snap] = snaps;
+    expect(paid.json().data.payment.popup).toEqual({
+      provider: "midtrans",
+      token: `tok-${snap?.order_id}`,
+      client_key: "Mid-client-SHOP",
+      sandbox: false,
+    });
+    expect(paid.json().data.payment.url).toBe((await pay(id))?.paymentUrl);
+  });
+
+  it("keeps the hosted page without a Client Key", async () => {
+    await connect();
+    const { variant } = await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 });
+    const cart = await store.newCart();
+    await store.add(cart, variant.id, 1);
+    const placed = await store.checkout(cart, { expected_total: 50000, shops: [SHOP_A] });
+    const { status_token } = placed.json().data.orders[0];
+    const paid = await h().app.inject({
+      method: "POST",
+      url: `/store/v1/orders/${status_token}/pay`,
+    });
+    expect(paid.json().data.payment.popup).toBeNull();
+    expect(paid.json().data.payment.url).toContain("/snap/v4/redirection/");
+  });
+
+  it("refuses a Client Key from the other environment", async () => {
+    const res = await connect(SERVER_KEY, { client_key: "SB-Mid-client-SHOP" });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe(MESSAGES_KEY_MODE.clientKeyMismatch);
   });
 });

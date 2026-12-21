@@ -1,0 +1,1 @@
+ALTER TABLE "shop_payment_accounts" ADD COLUMN "client_key" varchar(200);

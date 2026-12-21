@@ -6,6 +6,7 @@ import type {
   Pickup,
   SalesChannelRow,
   ShipmentRow,
+  ShopRow,
   ShopShippingAccountRow,
 } from "../../db/schema/index.js";
 import { withShop } from "../../db/with-shop.js";
@@ -26,7 +27,7 @@ import { keyOf, servingAccount, shippingAccountById } from "./accounts.js";
 import { applyCourierOrder } from "./apply.js";
 import { MESSAGES_COD } from "./cod.js";
 import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "./messages.js";
-import type { OrderCourier } from "./schema.js";
+import type { OrderCourier, ShippingLabel } from "./schema.js";
 import { pickupContact } from "./seller-service.js";
 
 /**
@@ -366,6 +367,74 @@ export function createBookingService(
         const shipment = await shipmentsRepository.ofAccount(tx, account.id, answer);
         if (shipment) await applyCourierOrder(tx, { shipmentId: shipment.id, answer, fetchedAt });
       });
+    },
+
+    /**
+     * The order's shipping label, once it has a waybill: Biteship's own PDF when the shop's plan
+     * has the label API, otherwise the facts for the admin to print one. Biteship being down
+     * or not knowing the parcel falls back too; a label still being made says so.
+     */
+    async label(caller: ShopCaller, orderId: string): Promise<ShippingLabel> {
+      const found = await withShop(db, caller.shopId, async (tx) => {
+        const order = await locked(tx, orderId);
+        const latest = await shipmentsRepository.latestForOrder(tx, orderId);
+        const account = latest?.shippingAccountId
+          ? await shippingAccountById(tx, latest.shippingAccountId)
+          : null;
+        const shop = (await ordersRepository.shop(tx, order.shopId)) as ShopRow;
+        const lines = await ordersRepository.linesOf(tx, [orderId]);
+        return { order, latest, account, shop, lines };
+      });
+      const { order, latest, account, shop, lines } = found;
+      const tracking = latest?.trackingNumber ?? order.trackingNumber;
+      if (!tracking) throw new AppError(409, MESSAGES_SHIPPING.noLabel);
+
+      if (latest?.providerKind === "aggregator" && latest.externalId && account && deps.box) {
+        try {
+          const url = await deps.aggregator.label(keyFor(account), latest.externalId);
+          if (url) return { source: "biteship", url };
+        } catch (err) {
+          if (err instanceof AppError && err.code === 503) throw err;
+          deps.log?.warn({ err, orderId }, "biteship label not available, printing our own");
+        }
+      }
+
+      const a = order.address;
+      const own = shop.address;
+      const sender = account
+        ? { ...account.pickup }
+        : {
+            name: shop.name,
+            phone: "",
+            address: own
+              ? [own.line1, own.district, own.city, own.province].filter(Boolean).join(", ")
+              : "",
+            postal_code: own?.postal_code ?? "",
+          };
+      return {
+        source: "omza",
+        label: {
+          shop_name: shop.name,
+          order_number: order.number,
+          tracking_number: tracking,
+          courier: latest?.provider ?? order.courier,
+          service: latest?.service ?? order.service,
+          sender,
+          receiver: {
+            name: a.recipient ?? "",
+            phone: a.phone ?? "",
+            address: [a.line1, a.district, a.city, a.province].filter(Boolean).join(", "),
+            postal_code: a.postal_code ?? "",
+          },
+          items: lines.map((l) => ({
+            name: `${l.productName}${l.variantLabel ? ` (${l.variantLabel})` : ""}`,
+            qty: l.qty,
+          })),
+          weight_grams: lines.reduce((sum, l) => sum + l.weightGrams * l.qty, 0),
+          cod_amount: codAmountOf(order),
+          note: a.note || null,
+        },
+      };
     },
 
     /** What the seller's order page shows about the courier. */

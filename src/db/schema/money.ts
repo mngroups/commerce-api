@@ -66,6 +66,11 @@ export const shopPaymentAccounts = pgTable(
     shopId: shopId(),
     provider: varchar("provider", { length: 40 }).notNull(),
     credentialsEnc: text("credentials_enc").notNull(),
+    /**
+     * The gateway's browser key (Midtrans Client Key): public by design, so stored in plain
+     * text. Lets the storefront open the payment popup; null keeps the hosted page.
+     */
+    clientKey: varchar("client_key", { length: 200 }),
     status: varchar("status", { length: 20, enum: PAYMENT_ACCOUNT_STATUSES })
       .notNull()
       .default("active"),

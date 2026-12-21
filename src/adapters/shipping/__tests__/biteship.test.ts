@@ -213,6 +213,20 @@ describe("after booking", () => {
       message: MESSAGES_BITESHIP.tooLate,
     });
   });
+  it("fetches the label PDF, or null when the plan has no label API", async () => {
+    const id = await booked();
+    expect(await api.label(KEY, id)).toBe(`https://label.test/${id}.pdf`);
+    expect(fake.requests.at(-1)?.path).toBe(`/v1/orders/${id}/shipping_labels`);
+    fake.failNext("noLabelPlan");
+    expect(await api.label(KEY, id)).toBeNull();
+    fake.failNext("labelBusy");
+    await expect(api.label(KEY, id)).rejects.toMatchObject({ code: 503 });
+    await expect(api.label(KEY, "nope")).rejects.toMatchObject({ code: 404 });
+    const empty = async () => Response.json({ success: true, shipping_label: {} });
+    await expect(createBiteship({ fetch: empty }).label(KEY, id)).rejects.toMatchObject({
+      code: 502,
+    });
+  });
   it("tells an order it does not know (404) from no answer (502)", async () => {
     await expect(api.get(KEY, "nope")).rejects.toMatchObject({ code: 404 });
     fake.failNext("server");

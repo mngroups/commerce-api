@@ -14691,6 +14691,10 @@
                         },
                         "webhook_url": {
                           "type": "string"
+                        },
+                        "client_key": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -14698,7 +14702,8 @@
                         "status",
                         "connected_at",
                         "last_webhook_at",
-                        "webhook_url"
+                        "webhook_url",
+                        "client_key"
                       ],
                       "additionalProperties": false
                     }
@@ -14767,6 +14772,10 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 200
+                      },
+                      "client_key": {
+                        "type": "string",
+                        "maxLength": 200
                       }
                     },
                     "required": [
@@ -14831,6 +14840,10 @@
                         },
                         "webhook_url": {
                           "type": "string"
+                        },
+                        "client_key": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -14838,7 +14851,8 @@
                         "status",
                         "connected_at",
                         "last_webhook_at",
-                        "webhook_url"
+                        "webhook_url",
+                        "client_key"
                       ],
                       "additionalProperties": false
                     }
@@ -14908,6 +14922,10 @@
                         },
                         "webhook_url": {
                           "type": "string"
+                        },
+                        "client_key": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -14915,7 +14933,8 @@
                         "status",
                         "connected_at",
                         "last_webhook_at",
-                        "webhook_url"
+                        "webhook_url",
+                        "client_key"
                       ],
                       "additionalProperties": false
                     }
@@ -22318,6 +22337,210 @@
         }
       }
     },
+    "/v1/orders/{id}/courier/label": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "biteship"
+                              ]
+                            },
+                            "url": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "url"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "omza"
+                              ]
+                            },
+                            "label": {
+                              "type": "object",
+                              "properties": {
+                                "shop_name": {
+                                  "type": "string"
+                                },
+                                "order_number": {
+                                  "type": "string"
+                                },
+                                "tracking_number": {
+                                  "type": "string"
+                                },
+                                "courier": {
+                                  "type": "string"
+                                },
+                                "service": {
+                                  "type": "string"
+                                },
+                                "sender": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "phone": {
+                                      "type": "string"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "postal_code": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "phone",
+                                    "address",
+                                    "postal_code"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "receiver": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "phone": {
+                                      "type": "string"
+                                    },
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "postal_code": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "phone",
+                                    "address",
+                                    "postal_code"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "items": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "qty": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "qty"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "weight_grams": {
+                                  "type": "number"
+                                },
+                                "cod_amount": {
+                                  "type": "number"
+                                },
+                                "note": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "shop_name",
+                                "order_number",
+                                "tracking_number",
+                                "courier",
+                                "service",
+                                "sender",
+                                "receiver",
+                                "items",
+                                "weight_grams",
+                                "cod_amount",
+                                "note"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orders/{id}/courier/check": {
       "post": {
         "parameters": [
@@ -28134,13 +28357,43 @@
                                   "url": {
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "popup": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "object",
+                                    "properties": {
+                                      "provider": {
+                                        "type": "string",
+                                        "enum": [
+                                          "midtrans"
+                                        ]
+                                      },
+                                      "token": {
+                                        "type": "string"
+                                      },
+                                      "client_key": {
+                                        "type": "string"
+                                      },
+                                      "sandbox": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "provider",
+                                      "token",
+                                      "client_key",
+                                      "sandbox"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
                                   "method",
                                   "instructions",
                                   "expires_at",
-                                  "url"
+                                  "url",
+                                  "popup"
                                 ],
                                 "additionalProperties": false
                               },
@@ -28383,13 +28636,43 @@
                             "url": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "popup": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "method",
                             "instructions",
                             "expires_at",
-                            "url"
+                            "url",
+                            "popup"
                           ],
                           "additionalProperties": false
                         },
@@ -28624,13 +28907,43 @@
                             "url": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "popup": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "method",
                             "instructions",
                             "expires_at",
-                            "url"
+                            "url",
+                            "popup"
                           ],
                           "additionalProperties": false
                         },
@@ -29023,13 +29336,43 @@
                             "url": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "popup": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "method",
                             "instructions",
                             "expires_at",
-                            "url"
+                            "url",
+                            "popup"
                           ],
                           "additionalProperties": false
                         },
@@ -29257,13 +29600,43 @@
                                   "url": {
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "popup": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "object",
+                                    "properties": {
+                                      "provider": {
+                                        "type": "string",
+                                        "enum": [
+                                          "midtrans"
+                                        ]
+                                      },
+                                      "token": {
+                                        "type": "string"
+                                      },
+                                      "client_key": {
+                                        "type": "string"
+                                      },
+                                      "sandbox": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "provider",
+                                      "token",
+                                      "client_key",
+                                      "sandbox"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
                                   "method",
                                   "instructions",
                                   "expires_at",
-                                  "url"
+                                  "url",
+                                  "popup"
                                 ],
                                 "additionalProperties": false
                               },
@@ -29623,13 +29996,43 @@
                                   "url": {
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "popup": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "object",
+                                    "properties": {
+                                      "provider": {
+                                        "type": "string",
+                                        "enum": [
+                                          "midtrans"
+                                        ]
+                                      },
+                                      "token": {
+                                        "type": "string"
+                                      },
+                                      "client_key": {
+                                        "type": "string"
+                                      },
+                                      "sandbox": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "provider",
+                                      "token",
+                                      "client_key",
+                                      "sandbox"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
                                   "method",
                                   "instructions",
                                   "expires_at",
-                                  "url"
+                                  "url",
+                                  "popup"
                                 ],
                                 "additionalProperties": false
                               },
@@ -29865,13 +30268,43 @@
                                   "url": {
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "popup": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "object",
+                                    "properties": {
+                                      "provider": {
+                                        "type": "string",
+                                        "enum": [
+                                          "midtrans"
+                                        ]
+                                      },
+                                      "token": {
+                                        "type": "string"
+                                      },
+                                      "client_key": {
+                                        "type": "string"
+                                      },
+                                      "sandbox": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "provider",
+                                      "token",
+                                      "client_key",
+                                      "sandbox"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
                                   "method",
                                   "instructions",
                                   "expires_at",
-                                  "url"
+                                  "url",
+                                  "popup"
                                 ],
                                 "additionalProperties": false
                               },

@@ -42,7 +42,9 @@ export type FakeFailure =
   | "limit"
   | "unavailable"
   | "courierOff"
-  | "refused";
+  | "refused"
+  | "noLabelPlan"
+  | "labelBusy";
 export type FakeRequest = { method: string; path: string; key: string; body: unknown };
 
 const FAILURES: Record<Exclude<FakeFailure, "timeout" | "garbage">, [number, number]> = {
@@ -52,6 +54,8 @@ const FAILURES: Record<Exclude<FakeFailure, "timeout" | "garbage">, [number, num
   unavailable: [400, 40001010],
   courierOff: [400, 40002070],
   refused: [400, 40001234],
+  noLabelPlan: [422, 42200002],
+  labelBusy: [503, 50300000],
 };
 
 const rate = (over: Partial<FakeRate>): FakeRate => ({
@@ -213,6 +217,14 @@ export async function startFakeBiteship(port = 0) {
     if (path === "/v1/orders" && req.method === "POST") {
       const result = book(body);
       return result ? send(res, 200, view(result)) : refuse(res, 400, 40002060);
+    }
+    const labelOf = path.match(/^\/v1\/orders\/([\w-]+)\/shipping_labels$/);
+    if (labelOf) {
+      if (!parcels.has(labelOf[1] as string)) return refuse(res, 400, 40002057);
+      return send(res, 200, {
+        success: true,
+        shipping_label: { order_id: labelOf[1], file_url: `https://label.test/${labelOf[1]}.pdf` },
+      });
     }
     const one = path.match(/^\/v1\/orders\/([\w-]+)(\/cancel)?$/);
     const parcel = one ? parcels.get(one[1] as string) : undefined;

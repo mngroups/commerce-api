@@ -16,6 +16,10 @@ export function paymentKeyMode(provider: string, c: GatewayCredentials): KeyMode
   return "live";
 }
 
+/** Midtrans Client Keys follow the server key's prefix: `SB-Mid-client-…` in sandbox. */
+export const clientKeyMode = (clientKey: string): KeyMode =>
+  clientKey.startsWith("SB-") ? "sandbox" : "live";
+
 /** A sandbox shop runs on sandbox keys only; any other shop on live keys only. */
 export const keyServesShop = (mode: KeyMode, shop: { isSandbox: boolean }) =>
   shop.isSandbox ? mode === "sandbox" : mode === "live";
@@ -24,6 +28,7 @@ export const MESSAGES_KEY_MODE = {
   sandboxShop: "Toko mode uji hanya menerima key sandbox",
   liveShop: "Key sandbox hanya untuk toko mode uji. Pakai key production",
   noSandboxPayment: "Toko uji coba ini belum tersambung ke pembayaran sandbox",
+  clientKeyMismatch: "Client key dan server key harus sama-sama sandbox atau sama-sama production",
 } as const;
 
 /** The refusal for a key whose mode does not fit the shop, or null when it fits. */
