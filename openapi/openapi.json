@@ -23894,6 +23894,386 @@
         }
       }
     },
+    "/v1/analytics": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "default": "30",
+              "type": "string",
+              "enum": [
+                "7",
+                "30",
+                "90"
+              ]
+            },
+            "in": "query",
+            "name": "range",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "range": {
+                          "type": "number"
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
+                        },
+                        "advanced": {
+                          "type": "boolean"
+                        },
+                        "tracking_since": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "totals": {
+                          "type": "object",
+                          "properties": {
+                            "visitors": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "previous": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "previous"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "sessions": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "previous": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "previous"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "page_views": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "previous": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "previous"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "orders": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "previous": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "previous"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "revenue": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "previous": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "previous"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "conversion_rate": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "previous": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "previous"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "visitors",
+                            "sessions",
+                            "page_views",
+                            "orders",
+                            "revenue",
+                            "conversion_rate"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "funnel": {
+                          "type": "object",
+                          "properties": {
+                            "sessions": {
+                              "type": "number"
+                            },
+                            "product_views": {
+                              "type": "number"
+                            },
+                            "add_to_cart": {
+                              "type": "number"
+                            },
+                            "checkout": {
+                              "type": "number"
+                            },
+                            "paid": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "sessions",
+                            "product_views",
+                            "add_to_cart",
+                            "checkout",
+                            "paid"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "daily": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "date": {
+                                "type": "string"
+                              },
+                              "visitors": {
+                                "type": "number"
+                              },
+                              "page_views": {
+                                "type": "number"
+                              },
+                              "orders": {
+                                "type": "number"
+                              },
+                              "revenue": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "date",
+                              "visitors",
+                              "page_views",
+                              "orders",
+                              "revenue"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "devices": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "device": {
+                                "type": "string",
+                                "enum": [
+                                  "mobile",
+                                  "tablet",
+                                  "desktop"
+                                ]
+                              },
+                              "visitors": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "device",
+                              "visitors"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "sources": {
+                          "nullable": true,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "instagram",
+                                  "facebook",
+                                  "tiktok",
+                                  "google",
+                                  "whatsapp",
+                                  "direct",
+                                  "other"
+                                ]
+                              },
+                              "visitors": {
+                                "type": "number"
+                              },
+                              "sessions": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "visitors",
+                              "sessions"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "products": {
+                          "nullable": true,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "product_id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "views": {
+                                "type": "number"
+                              },
+                              "add_to_cart": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "product_id",
+                              "name",
+                              "views",
+                              "add_to_cart"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "range",
+                        "timezone",
+                        "advanced",
+                        "tracking_since",
+                        "totals",
+                        "funnel",
+                        "daily",
+                        "devices",
+                        "sources",
+                        "products"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/analytics/export.csv": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "default": "30",
+              "type": "string",
+              "enum": [
+                "7",
+                "30",
+                "90"
+              ]
+            },
+            "in": "query",
+            "name": "range",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/vouchers": {
       "get": {
         "parameters": [
@@ -33030,6 +33410,111 @@
                     "data"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/store/v1/events": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "page_view",
+                      "view_item",
+                      "add_to_cart",
+                      "begin_checkout"
+                    ]
+                  },
+                  "visitor_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "session_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "path": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "product_id": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "referrer_host": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "utm_source": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "utm_medium": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "utm_campaign": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "device": {
+                    "type": "string",
+                    "enum": [
+                      "mobile",
+                      "tablet",
+                      "desktop"
+                    ]
+                  }
+                },
+                "required": [
+                  "type",
+                  "visitor_id",
+                  "session_id",
+                  "path",
+                  "device"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
                 }
               }
             }

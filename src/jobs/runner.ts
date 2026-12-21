@@ -1,5 +1,6 @@
 import type { Db } from "../db/client.js";
 import type { Env } from "../env.js";
+import { purgeOldEvents } from "../features/analytics/service.js";
 import { buildDrafts } from "../features/billing/build.js";
 import { applyOverdue } from "../features/billing/overdue.js";
 import { queueDailyStaffLimits } from "../features/plans/staff-limit.js";
@@ -70,6 +71,7 @@ export function createJobs(deps: {
       await purgeDisconnectedKeys(deps.db);
       await purgeDisconnectedShippingKeys(deps.db);
       await deleteExpiredQuotes(deps.db, new Date());
+      await purgeOldEvents(deps.db);
       return expiredOrders;
     },
     outbox: async () => (await drainOutbox(deps.db, handlers)).done,

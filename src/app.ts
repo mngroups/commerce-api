@@ -27,6 +27,8 @@ import { createBiteship } from "./adapters/shipping/biteship.js";
 import { createFlatRateProvider } from "./adapters/shipping/flat-rate.js";
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
+import { analyticsRoutes } from "./features/analytics/routes.js";
+import { createAnalyticsService } from "./features/analytics/service.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
 import { platformPayment } from "./features/billing/issue.js";
 import { billingRoutes } from "./features/billing/routes.js";
@@ -306,6 +308,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     service: createCustomersService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
   });
   await app.register(dashboardRoutes, { service: createDashboardService(opts.db) });
+  await app.register(analyticsRoutes, {
+    service: createAnalyticsService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
+  });
 
   const vouchers = createVouchersService(opts.db, { singleShopId: env.SINGLE_SHOP_ID });
   await app.register(voucherRoutes, { service: vouchers });

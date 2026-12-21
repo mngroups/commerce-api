@@ -281,6 +281,13 @@
       "when": 1797825050232,
       "tag": "0039_shops_marketing",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797827404551,
+      "tag": "0040_analytics_events",
+      "breakpoints": true
     }
   ]
 }
