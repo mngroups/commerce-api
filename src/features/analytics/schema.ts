@@ -1,0 +1,69 @@
+import { DEVICE_CLASSES } from "@mono/commerce";
+import { z } from "zod";
+import { TRAFFIC_SOURCES } from "../../db/schema/index.js";
+import { SHOP_TIMEZONES } from "../../lib/local-time.js";
+
+export const ANALYTICS_RANGES = [7, 30, 90] as const;
+export type AnalyticsRange = (typeof ANALYTICS_RANGES)[number];
+
+export const analyticsQuerySchema = z.object({
+  range: z.enum(["7", "30", "90"]).default("30"),
+});
+
+const metric = z.object({ value: z.number(), previous: z.number() });
+
+export const analyticsSchema = z.object({
+  range: z.number(),
+  timezone: z.enum(SHOP_TIMEZONES),
+  /** The plan has `analytics_advanced`: sources, products, 90 days and the CSV. */
+  advanced: z.boolean(),
+  /** This period, and the same-length period just before it. */
+  totals: z.object({
+    visitors: metric,
+    sessions: metric,
+    page_views: metric,
+    orders: metric,
+    /** Rupiah, from paid orders. */
+    revenue: metric,
+    /** Orders over sessions, 0..1 (0 without sessions). */
+    conversion_rate: metric,
+  }),
+  /** Distinct sessions reaching each step; `paid` = paid orders. */
+  funnel: z.object({
+    sessions: z.number(),
+    product_views: z.number(),
+    add_to_cart: z.number(),
+    checkout: z.number(),
+    paid: z.number(),
+  }),
+  /** One row per day in the shop's zone, oldest first, zero-filled. */
+  daily: z.array(
+    z.object({
+      date: z.string(),
+      visitors: z.number(),
+      page_views: z.number(),
+      orders: z.number(),
+      revenue: z.number(),
+    })
+  ),
+  devices: z.array(z.object({ device: z.enum(DEVICE_CLASSES), visitors: z.number() })),
+  /** Null without `advanced`; most visitors first. */
+  sources: z
+    .array(
+      z.object({ source: z.enum(TRAFFIC_SOURCES), visitors: z.number(), sessions: z.number() })
+    )
+    .nullable(),
+  /** Null without `advanced`; the 20 most viewed. */
+  products: z
+    .array(
+      z.object({
+        product_id: z.string(),
+        name: z.string(),
+        views: z.number(),
+        add_to_cart: z.number(),
+      })
+    )
+    .nullable(),
+});
+
+export type Analytics = z.infer<typeof analyticsSchema>;

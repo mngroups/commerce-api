@@ -2,6 +2,8 @@ import { AppError } from "@mono/server-kit";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import type { Db } from "../db/client.js";
 import type { Env } from "../env.js";
+import { storeEventRoutes } from "../features/analytics/routes.js";
+import { createAnalyticsService } from "../features/analytics/service.js";
 import { buyerAddressRoutes } from "../features/buyer-addresses/routes.js";
 import { createBuyerAddressesService } from "../features/buyer-addresses/service.js";
 import { buyerRoutes } from "../features/buyers/routes.js";
@@ -121,6 +123,10 @@ export const storeScope: FastifyPluginAsync<{
     });
   }
   await app.register(regionRoutes);
+  await app.register(storeEventRoutes, {
+    service: createAnalyticsService(db, { singleShopId: env.SINGLE_SHOP_ID }),
+    shopRow: (r) => shopRow(r),
+  });
   await app.register(storeVoucherRoutes, { service: vouchers });
   await app.register(paymentRoutes, { db, gateways, payments, box });
   await app.register(shippingWebhookRoutes, { db, booking, box });

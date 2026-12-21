@@ -30,6 +30,8 @@ export const MESSAGES_PLANS = {
     `Voucher lama hanya bisa diakhiri di paket ini${availableIn(plan)}`,
   customerExport: (plan?: string) =>
     `Ekspor pelanggan tidak termasuk paket ini${availableIn(plan)}`,
+  analyticsRange: "Rentang 90 hari tersedia mulai paket Tumbuh",
+  analyticsExport: "Unduh CSV analisis tersedia mulai paket Tumbuh",
   noPlan: "Paket tidak ditemukan",
   badTransition: "Status langganan tidak bisa diubah ke sini",
 } as const;
@@ -128,6 +130,16 @@ export const assertCanEditVouchers: Check = (tx, shopId, opts) =>
 
 export const assertCanExportCustomers: Check = (tx, shopId, opts) =>
   assertFeature(tx, shopId, "customer_export", opts, MESSAGES_PLANS.customerExport);
+
+/** Sources, products, 90 days and the CSV in analytics; always on without limits. */
+export async function hasAdvancedAnalytics(
+  tx: Db,
+  shopId: string,
+  opts: { singleShop: boolean }
+): Promise<boolean> {
+  const current = await limitsFor(tx, shopId, opts);
+  return !current || current.limits.analytics_advanced === true;
+}
 
 /** The plans that lift the current limits; null where nothing is limited. */
 async function unlocksOf(tx: Db, limits: PlanLimits | null): Promise<ShopPlan["unlocks"]> {
