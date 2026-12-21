@@ -1,0 +1,1 @@
+ALTER TABLE "orders" ADD COLUMN "server_events_queued_at" timestamp with time zone;

@@ -2,14 +2,16 @@ import { eq } from "drizzle-orm";
 import { startFakeBiteship } from "../../../../scripts/fake-biteship-lib.js";
 import { enableCod, placeCod } from "../../../__tests__/cod.js";
 import { courierEnv } from "../../../__tests__/couriers.js";
-import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import {
   ledgerEntries,
   orders,
+  outbox,
   salesChannels,
   shopCustomers,
+  shops,
   stockMovements,
   variants,
 } from "../../../db/schema/index.js";
@@ -162,5 +164,49 @@ describe("COD income", () => {
     expect((await order()).status).toBe("returned");
     expect((await post(`/v1/orders/${orderId}/refund`)).statusCode).toBe(422);
     expect(await types()).toEqual(["courier_cost"]);
+  });
+});
+
+describe("COD server events", () => {
+  const jobs = async () =>
+    (await h().db.select().from(outbox).where(eq(outbox.topic, "server_event.send"))).map(
+      (r) => r.payload
+    );
+  const configure = () =>
+    h()
+      .db.update(shops)
+      .set({
+        marketing: {
+          meta_pixel_id: "1234567890",
+          tiktok_pixel_id: "C1A2B3C4D5E6F7G8H9I0",
+          meta_test_event_code: null,
+        },
+        marketingSecrets: { meta_capi_token: "sealed-meta", tiktok_events_token: "sealed-tiktok" },
+      })
+      .where(eq(shops.id, SHOP_A));
+
+  it("queues one job per provider when the cash is collected, and never again", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "tumbuh" });
+    await configure();
+    await apply("picked");
+    expect(await jobs()).toEqual([]);
+    await apply("delivered");
+    await apply("delivered");
+    expect(await jobs()).toEqual([
+      { provider: "meta", order_id: orderId },
+      { provider: "tiktok", order_id: orderId },
+    ]);
+    expect(await order()).toMatchObject({
+      paidAt: expect.any(Date),
+      serverEventsQueuedAt: expect.any(Date),
+    });
+  });
+
+  it("queues nothing on a plan without server events", async () => {
+    await configure();
+    await apply("delivered");
+    expect((await order()).status).toBe("completed");
+    expect(await jobs()).toEqual([]);
+    expect((await order()).serverEventsQueuedAt).toBeNull();
   });
 });

@@ -13,6 +13,7 @@ import { postLedger } from "../orders/ledger.js";
 import { ordersRepository } from "../orders/repository.js";
 import { transitionOrder } from "../orders/service.js";
 import { canTransition, channelKind } from "../orders/state-machine.js";
+import { queueServerEvents } from "../server-events/service.js";
 import { shipmentsRepository as repo } from "../shipments/repository.js";
 import { COURIERS } from "./accounts.js";
 
@@ -202,6 +203,8 @@ export async function applyCourierOrder(
             ]
           : []
       );
+      // Its paid_at is now, so the Purchase event's time is the moment the cash came in.
+      await queueServerEvents(tx, order);
     }
   }
   // Biteship's price for a COD parcel includes the COD fee, which is posted as `cod_fee` on delivery.

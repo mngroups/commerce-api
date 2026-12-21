@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type OrderRow,
@@ -21,6 +21,16 @@ export const serverEventsRepository = {
   async order(tx: Db, id: string): Promise<OrderRow | null> {
     const [row] = await tx.select().from(orders).where(eq(orders.id, id));
     return row ?? null;
+  },
+
+  /** Marks the order's events queued; false when they already were (a repeat transition). */
+  async claimQueued(tx: Db, orderId: string, now: Date): Promise<boolean> {
+    const rows = await tx
+      .update(orders)
+      .set({ serverEventsQueuedAt: now })
+      .where(and(eq(orders.id, orderId), isNull(orders.serverEventsQueuedAt)))
+      .returning({ id: orders.id });
+    return rows.length > 0;
   },
 
   /** Merges one provider's status, leaving the other's as it is. */

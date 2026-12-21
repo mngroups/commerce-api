@@ -30,10 +30,12 @@ function configOf(
 const PROVIDERS: ServerEventProvider[] = ["meta", "tiktok"];
 
 /**
- * After an order is paid, in its transaction: one `server_event.send` job per provider the shop
+ * After an order is paid (confirmPaid; a COD order when the courier hands over the cash), in
+ * its transaction: one `server_event.send` job per provider the shop
  * set up (pixel id + token). Storefront orders only, never in mode uji or the demo shop, and
  * only on plans with `server_events`. Plan checks read the shop's subscription (a job context:
  * a single-shop deployment with no subscription follows the cheapest plan, like staff limits).
+ * At most once per order: `orders.server_events_queued_at` is claimed before the jobs are written.
  */
 export async function queueServerEvents(tx: Db, order: OrderRow): Promise<void> {
   if ((await repo.channelType(tx, order.channelId)) !== "own_store") return;
@@ -42,6 +44,7 @@ export async function queueServerEvents(tx: Db, order: OrderRow): Promise<void> 
   const ready = PROVIDERS.filter((p) => configOf(shop, p));
   if (ready.length === 0) return;
   if (!(await hasFeature(tx, shop.id, "server_events", { singleShop: false }))) return;
+  if (!(await repo.claimQueued(tx, order.id, new Date()))) return;
   for (const provider of ready) {
     await enqueue(tx, {
       shopId: shop.id,
