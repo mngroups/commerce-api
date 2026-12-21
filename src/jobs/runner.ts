@@ -1,3 +1,4 @@
+import type { AdsClients } from "../adapters/ads/conversions.js";
 import type { Db } from "../db/client.js";
 import type { Env } from "../env.js";
 import { purgeOldEvents } from "../features/analytics/service.js";
@@ -8,6 +9,7 @@ import { purgeDisconnectedShippingKeys } from "../features/shipping/accounts.js"
 import type { BookingService } from "../features/shipping/booking.js";
 import { deleteExpiredQuotes } from "../features/shipping/quotes.js";
 import type { AuthService } from "../integrations/auth-service.js";
+import type { SecretBox } from "../lib/secret-box.js";
 import {
   createChannelSender,
   createConsoleSender,
@@ -54,6 +56,11 @@ export function createJobs(deps: {
   mediaBaseUrl?: string;
   /** Set where monexa-auth enforces staff limits. */
   auth?: AuthService;
+  /** Opens the shops' Conversions API tokens. */
+  box?: SecretBox | null;
+  /** `PLATFORM_HOST_SUFFIX`, for the storefront URL in server events. */
+  hostSuffix?: string;
+  ads?: AdsClients;
 }): Jobs {
   const handlers = createHandlers({
     db: deps.db,
@@ -63,6 +70,9 @@ export function createJobs(deps: {
     mediaBaseUrl: deps.mediaBaseUrl,
     auth: deps.auth,
     log: deps.log,
+    box: deps.box,
+    hostSuffix: deps.hostSuffix,
+    ads: deps.ads,
   });
   return {
     sweep: async () => {

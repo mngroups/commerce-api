@@ -45,6 +45,9 @@ export const products = pgTable(
       onDelete: "set null",
     }),
     status: text("status", { enum: PRODUCT_STATUSES }).notNull().default("draft"),
+    /** The seller's search title and description; null = derived from name and description. */
+    seoTitle: varchar("seo_title", { length: 70 }),
+    seoDescription: varchar("seo_description", { length: 160 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

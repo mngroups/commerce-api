@@ -24,7 +24,19 @@ export type ShopMarketing = {
   meta_pixel_id?: string | null;
   tiktok_pixel_id?: string | null;
   google_site_verification?: string | null;
+  /** Meta's Test Events code: server events go to the test tab while it is set. */
+  meta_test_event_code?: string | null;
 };
+
+/** Conversions API tokens, each sealed with the secret box. Absent key = not set. */
+export type ShopMarketingSecrets = {
+  meta_capi_token?: string;
+  tiktok_events_token?: string;
+};
+
+/** The last server-event delivery per provider, for the seller. Absent = never tried. */
+export type ServerEventStatus = { last_sent_at: string | null; last_error: string | null };
+export type ShopServerEvents = { meta?: ServerEventStatus; tiktok?: ServerEventStatus };
 
 export type BankTransfer = { bank: string; account_number: string; account_name: string };
 
@@ -45,6 +57,11 @@ export const shops = pgTable(
      */
     isSandbox: boolean("is_sandbox").notNull().default(false),
     marketing: jsonb("marketing").$type<ShopMarketing>().notNull().default({}),
+    marketingSecrets: jsonb("marketing_secrets")
+      .$type<ShopMarketingSecrets>()
+      .notNull()
+      .default({}),
+    serverEvents: jsonb("server_events").$type<ShopServerEvents>().notNull().default({}),
     orderExpiryHours: integer("order_expiry_hours").notNull().default(24),
     bankTransfer: jsonb("bank_transfer").$type<BankTransfer>(),
     flatShippingCost: money("flat_shipping_cost").notNull().default(0),

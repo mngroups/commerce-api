@@ -18,9 +18,10 @@ const line = (level: string) => (obj: object, msg: string) =>
     JSON.stringify({ level, msg, ...obj, err: String((obj as { err?: unknown }).err ?? "") })
   );
 const log = { warn: line("warn"), error: line("error") };
+const box = env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null;
 const couriers = createBookingService(db, {
   aggregator: createBiteship({ baseUrl: env.BITESHIP_BASE_URL }),
-  box: env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null,
+  box,
   sandboxCheckout: env.SHIPPING_SANDBOX_CHECKOUT,
   log,
 });
@@ -32,6 +33,8 @@ const jobs = createJobs({
   mediaBaseUrl: env.MEDIA_BASE_URL,
   storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
   auth: syncsStaffLimits(env) ? authServiceFromEnv(env) : undefined,
+  box,
+  hostSuffix: env.PLATFORM_HOST_SUFFIX,
 });
 const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => stop.abort());

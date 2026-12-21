@@ -15,6 +15,15 @@ export const variantInputSchema = z.object({
   initial_stock: z.number().int().min(0).max(1_000_000).default(0),
 });
 
+/** Blank → null (derived from the name and description again). */
+const seoText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => (v === "" ? null : v))
+    .nullable();
+
 export const productCreateSchema = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().max(10_000).default(""),
@@ -22,6 +31,9 @@ export const productCreateSchema = z.object({
   /** The mall category; null (or absent) keeps the product off the mall. */
   platform_category_id: z.uuid().nullable().optional(),
   status: z.enum(["draft", "active"]).default("draft"),
+  /** Needs `seo_overrides` when not null. */
+  seo_title: seoText(70).optional(),
+  seo_description: seoText(160).optional(),
   variants: z.array(variantInputSchema).min(1).max(100),
 });
 
@@ -32,6 +44,8 @@ export const productPatchSchema = z
     category_id: z.uuid().nullable(),
     platform_category_id: z.uuid().nullable(),
     status: z.enum(["draft", "active"]),
+    seo_title: seoText(70),
+    seo_description: seoText(160),
   })
   .partial();
 
@@ -77,6 +91,8 @@ export const productDetailSchema = z.object({
   category_id: z.string().nullable(),
   platform_category_id: z.string().nullable(),
   status: z.enum(["draft", "active", "archived"]),
+  seo_title: z.string().nullable(),
+  seo_description: z.string().nullable(),
   variants: z.array(variantSchema),
   media: z.array(
     z.object({ id: z.string(), s3_key: z.string(), alt: z.string(), position: z.number() })

@@ -13,6 +13,8 @@ import { createCartService } from "../features/cart/service.js";
 import { mallCheckoutRoutes } from "../features/checkout/mall-routes.js";
 import { checkoutRoutes } from "../features/checkout/routes.js";
 import { createCheckoutService } from "../features/checkout/service.js";
+import { storeFeedRoutes } from "../features/feed/routes.js";
+import { createFeedService } from "../features/feed/service.js";
 import { mallCatalogRoutes } from "../features/mall/routes.js";
 import { createMallCatalogService } from "../features/mall/service.js";
 import type { PaymentService } from "../features/payments/ensure.js";
@@ -79,7 +81,10 @@ export const storeScope: FastifyPluginAsync<{
   const addresses = createBuyerAddressesService(db);
   await app.register(buyerAddressRoutes, { prefix: "/me/addresses", service: addresses, auth });
   await app.register(storeCatalogRoutes, {
-    service: createStoreCatalogService(db, { mediaBaseUrl: env.MEDIA_BASE_URL }),
+    service: createStoreCatalogService(db, {
+      mediaBaseUrl: env.MEDIA_BASE_URL,
+      singleShopId: env.SINGLE_SHOP_ID,
+    }),
     shopOf,
   });
   await app.register(storeStorefrontRoutes, { service: storefront, shopOf: (r) => shopOf(r) });
@@ -125,6 +130,14 @@ export const storeScope: FastifyPluginAsync<{
   await app.register(regionRoutes);
   await app.register(storeEventRoutes, {
     service: createAnalyticsService(db, { singleShopId: env.SINGLE_SHOP_ID }),
+    shopRow: (r) => shopRow(r),
+  });
+  await app.register(storeFeedRoutes, {
+    service: createFeedService(db, {
+      mediaBaseUrl: env.MEDIA_BASE_URL,
+      singleShopId: env.SINGLE_SHOP_ID,
+      hostSuffix: env.PLATFORM_HOST_SUFFIX,
+    }),
     shopRow: (r) => shopRow(r),
   });
   await app.register(storeVoucherRoutes, { service: vouchers });

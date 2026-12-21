@@ -40,6 +40,51 @@ beforeEach(async () => {
   b = (await seedProduct(h().db, SHOP_B, { onHand: 5, price: 20000, sku: "b" })).variant.id;
 });
 
+describe("ad attribution", () => {
+  const attribution = {
+    fbp: "fb.1.1700000000000.111",
+    fbc: "fb.1.1700000000000.click",
+    ttp: "ttp-1",
+    ttclid: null,
+    user_agent: "Mozilla/5.0",
+  };
+
+  it("stores the consented ad ids on the order, and null without them", async () => {
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    const res = await store.checkout(cart, {
+      expected_total: 60000,
+      shops: [SHOP_A],
+      extra: { attribution },
+    });
+    expect(res.statusCode).toBe(201);
+    const [row] = await h().db.select().from(orders);
+    expect(row?.attribution).toEqual(attribution);
+
+    const other = await store.newCart();
+    await store.add(other, a, 1);
+    const second = await store.checkout(other, {
+      expected_total: 60000,
+      shops: [SHOP_A],
+      extra: { attribution: { fbp: null, fbc: null } },
+    });
+    expect(second.statusCode).toBe(201);
+    const rows = await h().db.select().from(orders);
+    expect(rows.find((r) => r.id !== row?.id)?.attribution).toBeNull();
+  });
+
+  it("refuses an over-long value", async () => {
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    const res = await store.checkout(cart, {
+      expected_total: 60000,
+      shops: [SHOP_A],
+      extra: { attribution: { ...attribution, user_agent: "x".repeat(501) } },
+    });
+    expect(res.statusCode).toBe(422);
+  });
+});
+
 describe("the buyer's number", () => {
   it.each(["081234567890", "6281234567890", "+6281234567890"])(
     "stores %s as one number",

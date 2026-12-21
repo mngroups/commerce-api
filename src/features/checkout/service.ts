@@ -8,7 +8,13 @@ import {
 } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
-import type { BuyerRow, CartItemRow, OrderRow, ShopRow } from "../../db/schema/index.js";
+import type {
+  BuyerRow,
+  CartItemRow,
+  OrderAttribution,
+  OrderRow,
+  ShopRow,
+} from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { formatLocal } from "../../lib/local-time.js";
@@ -92,6 +98,19 @@ type ShopPlan = {
 };
 
 const HOUR_MS = 60 * 60 * 1000;
+
+/** The buyer's consented ad ids; null when none came (no consent, or nothing to send). */
+export function attributionOf(input: Pick<CheckoutInput, "attribution">): OrderAttribution | null {
+  const a = input.attribution;
+  if (!a || Object.values(a).every((v) => !v)) return null;
+  return {
+    fbp: a.fbp || null,
+    fbc: a.fbc || null,
+    ttp: a.ttp || null,
+    ttclid: a.ttclid || null,
+    user_agent: a.user_agent || null,
+  };
+}
 
 export function createCheckoutService(
   db: Db,
@@ -292,6 +311,7 @@ export function createCheckoutService(
         service: p.quote.service,
         courierCode: p.quote.courierCode,
         serviceCode: p.quote.serviceCode,
+        attribution: attributionOf(input),
       });
       const lines = await orders.insertLines(
         tx,
