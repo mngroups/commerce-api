@@ -3,6 +3,7 @@ import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
 import type { ProductMediaRow, ProductRow, VariantRow } from "../../db/schema/index.js";
 import { withShop } from "../../db/with-shop.js";
+import { hasFeature } from "../plans/service.js";
 import { storeCatalogRepository as repo } from "./repository.js";
 
 export const MESSAGES_STORE_CATALOG = { notFound: "Produk tidak ditemukan" } as const;
@@ -17,16 +18,17 @@ export function availableOf(
   return v.trackStock ? Math.max(0, v.onHand - v.reserved - buffer) : UNTRACKED_AVAILABLE;
 }
 
-export type StoreCatalogOptions = { mediaBaseUrl?: string };
+export type StoreCatalogOptions = { mediaBaseUrl?: string; singleShopId?: string };
 
 /**
  * Products in the Store API shape. `bufferOf` gives each product's shop the stock buffer of
- * the channel it is shown on (own store for a storefront, mall for the mall).
+ * the channel it is shown on (own store for a storefront, mall for the mall). `seo`: the shop's
+ * plan has `seo_overrides`; without it the seller's SEO texts stay hidden (a downgrade).
  */
 export async function shapeProducts(
   tx: Db,
   rows: ProductRow[],
-  o: { mediaUrl: (key: string) => string; bufferOf: (shopId: string) => number }
+  o: { mediaUrl: (key: string) => string; bufferOf: (shopId: string) => number; seo?: boolean }
 ): Promise<StoreProduct[]> {
   const ids = rows.map((p) => p.id);
   const [vs, media] = await Promise.all([repo.variantsOf(tx, ids), repo.mediaOf(tx, ids)]);
@@ -58,8 +60,8 @@ export async function shapeProducts(
       price_min: prices.length ? Math.min(...prices) : 0,
       price_max: prices.length ? Math.max(...prices) : 0,
       updated_at: p.updatedAt.toISOString(),
-      seo_title: null,
-      seo_description: null,
+      seo_title: o.seo ? p.seoTitle : null,
+      seo_description: o.seo ? p.seoDescription : null,
     };
   });
 }
@@ -72,10 +74,14 @@ export function mediaUrlOf(baseUrl?: string): (key: string) => string {
 
 export function createStoreCatalogService(db: Db, opts: StoreCatalogOptions = {}) {
   const mediaUrl = mediaUrlOf(opts.mediaBaseUrl);
+  const limits = { singleShop: Boolean(opts.singleShopId) };
 
   async function shape(tx: Db, rows: ProductRow[]): Promise<StoreProduct[]> {
+    const shopId = rows[0]?.shopId;
+    if (!shopId) return [];
     const buffer = await repo.ownStoreBuffer(tx);
-    return shapeProducts(tx, rows, { mediaUrl, bufferOf: () => buffer });
+    const seo = await hasFeature(tx, shopId, "seo_overrides", limits);
+    return shapeProducts(tx, rows, { mediaUrl, bufferOf: () => buffer, seo });
   }
 
   return {

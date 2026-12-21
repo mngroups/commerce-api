@@ -288,6 +288,13 @@
       "when": 1797827404551,
       "tag": "0040_analytics_events",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797830250450,
+      "tag": "0041_server_events_seo",
+      "breakpoints": true
     }
   ]
 }

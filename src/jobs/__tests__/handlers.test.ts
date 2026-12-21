@@ -19,6 +19,17 @@ beforeEach(async () => {
 afterEach(() => t.close());
 
 describe("outbox handlers", () => {
+  it("handles server events, skipping an order that is gone", async () => {
+    const fetch = (async () => new Response(null, { status: 500 })) as typeof globalThis.fetch;
+    const h = createHandlers({ db: t.db, notifier, fetch });
+    await expect(
+      h["server_event.send"]?.(
+        { provider: "meta", order_id: "00000000-0000-4000-8000-000000000001" },
+        { shopId: SHOP_A }
+      )
+    ).resolves.toBeUndefined();
+  });
+
   it("posts changed tags to the shop's storefront with its bearer secret", async () => {
     await t.db.update(shops).set({
       storefrontRevalidateUrl: "https://toko.example/api/revalidate",

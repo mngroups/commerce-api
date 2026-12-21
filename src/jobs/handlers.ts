@@ -1,9 +1,16 @@
+import {
+  type AdsClients,
+  createMetaCapi,
+  createTikTokEvents,
+} from "../adapters/ads/conversions.js";
 import type { Db } from "../db/client.js";
 import type { MailContent } from "../features/mail/content.js";
 import { loadLook, OMZA_LOOK } from "../features/mail/look.js";
 import { renderMail } from "../features/mail/render.js";
 import { deliverStaffLimit } from "../features/plans/staff-limit.js";
+import { createServerEventSender } from "../features/server-events/service.js";
 import type { AuthService } from "../integrations/auth-service.js";
+import type { SecretBox } from "../lib/secret-box.js";
 import type { Notification, NotificationSender } from "../ports/notifications.js";
 import type { OutboxContext, OutboxHandlers, OutboxPayload } from "./outbox.js";
 import { createRevalidator } from "./revalidate.js";
@@ -22,6 +29,12 @@ export function createHandlers(deps: {
   /** Set where monexa-auth enforces staff limits. */
   auth?: AuthService;
   log?: { warn(obj: object, msg: string): void };
+  /** Opens the shops' Conversions API tokens; without it server events record an error. */
+  box?: SecretBox | null;
+  /** `PLATFORM_HOST_SUFFIX`: the storefront URL sent with server events. */
+  hostSuffix?: string;
+  /** Meta and TikTok clients; tests pass fakes. */
+  ads?: AdsClients;
 }): OutboxHandlers {
   const { db, auth, log } = deps;
   /** Tells the shop's storefront which cache tags went stale; no URL, nothing to do. */
@@ -61,6 +74,15 @@ export function createHandlers(deps: {
     "storefront.changed": (p, { shopId }) => revalidate(shopId, ids(p, "tags")),
     "category.changed": (_p, { shopId }) => revalidate(shopId, ["categories"]),
     "notification.send": (p, ctx) => notify(p, ctx),
+    "server_event.send": createServerEventSender({
+      db,
+      box: deps.box ?? null,
+      hostSuffix: deps.hostSuffix,
+      clients: deps.ads ?? {
+        meta: createMetaCapi({ fetch: deps.fetch }),
+        tiktok: createTikTokEvents({ fetch: deps.fetch }),
+      },
+    }),
     ...(auth && {
       "staff_limit.changed": async (_p, { shopId }) => {
         if (shopId) await deliverStaffLimit({ db, auth, log }, shopId);

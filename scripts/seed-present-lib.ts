@@ -680,6 +680,7 @@ async function placeOrder(
       vouchers: {},
       expected_total: subtotal + quote!.cost,
       payment: "online",
+      attribution: null,
     },
     { buyer: null, now: at(0), channel: "own_store" }
   );

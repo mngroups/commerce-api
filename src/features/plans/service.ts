@@ -32,6 +32,8 @@ export const MESSAGES_PLANS = {
     `Ekspor pelanggan tidak termasuk paket ini${availableIn(plan)}`,
   analyticsRange: "Rentang 90 hari tersedia mulai paket Tumbuh",
   analyticsExport: "Unduh CSV analisis tersedia mulai paket Tumbuh",
+  serverEvents: "Conversions API tersedia mulai paket Tumbuh",
+  seoOverrides: "SEO per produk tersedia mulai paket Tumbuh",
   noPlan: "Paket tidak ditemukan",
   badTransition: "Status langganan tidak bisa diubah ke sini",
 } as const;
@@ -131,14 +133,30 @@ export const assertCanEditVouchers: Check = (tx, shopId, opts) =>
 export const assertCanExportCustomers: Check = (tx, shopId, opts) =>
   assertFeature(tx, shopId, "customer_export", opts, MESSAGES_PLANS.customerExport);
 
+/** A growth feature: on or off per plan, always on without limits. */
+export type GrowthFeature =
+  | "analytics_advanced"
+  | "server_events"
+  | "seo_overrides"
+  | "catalog_feed";
+
+export async function hasFeature(
+  tx: Db,
+  shopId: string,
+  feature: GrowthFeature,
+  opts: { singleShop: boolean }
+): Promise<boolean> {
+  const current = await limitsFor(tx, shopId, opts);
+  return !current || current.limits[feature] === true;
+}
+
 /** Sources, products, 90 days and the CSV in analytics; always on without limits. */
-export async function hasAdvancedAnalytics(
+export function hasAdvancedAnalytics(
   tx: Db,
   shopId: string,
   opts: { singleShop: boolean }
 ): Promise<boolean> {
-  const current = await limitsFor(tx, shopId, opts);
-  return !current || current.limits.analytics_advanced === true;
+  return hasFeature(tx, shopId, "analytics_advanced", opts);
 }
 
 /** The plans that lift the current limits; null where nothing is limited. */

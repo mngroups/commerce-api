@@ -2,6 +2,7 @@ import { AppError } from "@mono/server-kit";
 import { sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { type OrderRow, type StatusSource, shopCustomers } from "../../db/schema/index.js";
+import { queueServerEvents } from "../server-events/service.js";
 import { MESSAGES_COD } from "../shipping/cod.js";
 import { stockRepository } from "../stock/repository.js";
 import { baseQty, convertReservation, MESSAGES_STOCK, reserve } from "../stock/service.js";
@@ -94,6 +95,7 @@ export async function confirmPaid(
       ]
     : [];
   await recordIncome(tx, paid, p.now, fee);
+  await queueServerEvents(tx, paid);
   return paid;
 }
 

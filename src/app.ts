@@ -20,6 +20,7 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from "fastify-type-provider-zod";
+import type { AdsClients } from "./adapters/ads/conversions.js";
 import { createManualTransferProvider } from "./adapters/payment/manual-transfer.js";
 import { createMidtrans } from "./adapters/payment/midtrans.js";
 import { createXendit } from "./adapters/payment/xendit.js";
@@ -108,6 +109,8 @@ export type BuildAppOptions = {
   fetch?: typeof fetch;
   /** monexa-auth's service API; defaults to the one in env. Tests inject a fake. */
   authService?: AuthService;
+  /** Meta and TikTok server-event clients; tests inject fakes. */
+  ads?: AdsClients;
 };
 
 export function presignerFromEnv(env: Env): Presigner {
@@ -218,8 +221,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     }),
   });
 
-  await app.register(marketingRoutes, { service: createMarketingService(opts.db) });
-
   await app.register(shopLocationRoutes, {
     service: createShopLocationService(opts.db, createShopsRepository()),
   });
@@ -246,6 +247,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     ...opts.gateways,
   };
   const box = env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null;
+  await app.register(marketingRoutes, {
+    service: createMarketingService(opts.db, {
+      box,
+      singleShopId: env.SINGLE_SHOP_ID,
+      hostSuffix: env.PLATFORM_HOST_SUFFIX,
+    }),
+  });
   const storefront = createStorefrontService(opts.db, {
     singleShopId: env.SINGLE_SHOP_ID,
     previewSecret: env.STOREFRONT_PREVIEW_SECRET,
@@ -346,6 +354,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       mediaBaseUrl: env.MEDIA_BASE_URL,
       storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
       auth: syncStaff ? authService : undefined,
+      box,
+      hostSuffix: env.PLATFORM_HOST_SUFFIX,
+      ads: opts.ads,
     }),
   });
 

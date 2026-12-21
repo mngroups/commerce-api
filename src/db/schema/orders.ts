@@ -33,6 +33,14 @@ export type StatusSource = (typeof STATUS_SOURCES)[number];
 
 export type BuyerSnapshot = { email?: string; name?: string; phone?: string };
 export type OrderAddress = Record<string, string>;
+/** Ad click ids and the browser, sent by a storefront buyer who accepted cookies. Never an IP. */
+export type OrderAttribution = {
+  fbp: string | null;
+  fbc: string | null;
+  ttp: string | null;
+  ttclid: string | null;
+  user_agent: string | null;
+};
 
 /** Groups the per-shop orders of one buyer checkout (one payment under model B). */
 export const checkouts = pgTable("checkouts", {
@@ -91,6 +99,8 @@ export const orders = pgTable(
     buyerPhoneE164: varchar("buyer_phone_e164", { length: 20 }),
     /** When the seller was reminded that a COD order is about to time out. */
     codRemindedAt: timestamp("cod_reminded_at", { withTimezone: true }),
+    /** For the shop's server-side ad events; null without the buyer's consent. */
+    attribution: jsonb("attribution").$type<OrderAttribution>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -1742,172 +1742,6 @@
         }
       }
     },
-    "/v1/shop/marketing": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "number"
-                    },
-                    "request_id": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "timestamp": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "ga4_id": {
-                          "nullable": true,
-                          "type": "string"
-                        },
-                        "meta_pixel_id": {
-                          "nullable": true,
-                          "type": "string"
-                        },
-                        "tiktok_pixel_id": {
-                          "nullable": true,
-                          "type": "string"
-                        },
-                        "google_site_verification": {
-                          "nullable": true,
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "ga4_id",
-                        "meta_pixel_id",
-                        "tiktok_pixel_id",
-                        "google_site_verification"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "message",
-                    "code",
-                    "data"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "ga4_id": {
-                    "nullable": true,
-                    "type": "string"
-                  },
-                  "meta_pixel_id": {
-                    "nullable": true,
-                    "type": "string"
-                  },
-                  "tiktok_pixel_id": {
-                    "nullable": true,
-                    "type": "string"
-                  },
-                  "google_site_verification": {
-                    "nullable": true,
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "number"
-                    },
-                    "request_id": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "timestamp": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "ga4_id": {
-                          "nullable": true,
-                          "type": "string"
-                        },
-                        "meta_pixel_id": {
-                          "nullable": true,
-                          "type": "string"
-                        },
-                        "tiktok_pixel_id": {
-                          "nullable": true,
-                          "type": "string"
-                        },
-                        "google_site_verification": {
-                          "nullable": true,
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "ga4_id",
-                        "meta_pixel_id",
-                        "tiktok_pixel_id",
-                        "google_site_verification"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "message",
-                    "code",
-                    "data"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/shop/location": {
       "get": {
         "responses": {
@@ -4060,6 +3894,392 @@
                       },
                       "required": [
                         "temporary_password"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/marketing": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ga4_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "meta_pixel_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "tiktok_pixel_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "google_site_verification": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "meta_test_event_code": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "meta_capi_token_set": {
+                          "type": "boolean"
+                        },
+                        "tiktok_events_token_set": {
+                          "type": "boolean"
+                        },
+                        "server_events": {
+                          "type": "object",
+                          "properties": {
+                            "meta": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "last_sent_at": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "last_error": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "last_sent_at",
+                                "last_error"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "tiktok": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "last_sent_at": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "last_error": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "last_sent_at",
+                                "last_error"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "meta",
+                            "tiktok"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "features": {
+                          "type": "object",
+                          "properties": {
+                            "server_events": {
+                              "type": "boolean"
+                            },
+                            "seo_overrides": {
+                              "type": "boolean"
+                            },
+                            "catalog_feed": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "server_events",
+                            "seo_overrides",
+                            "catalog_feed"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "feed_urls": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "google": {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            "meta": {
+                              "type": "string",
+                              "format": "uri"
+                            }
+                          },
+                          "required": [
+                            "google",
+                            "meta"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "ga4_id",
+                        "meta_pixel_id",
+                        "tiktok_pixel_id",
+                        "google_site_verification",
+                        "meta_test_event_code",
+                        "meta_capi_token_set",
+                        "tiktok_events_token_set",
+                        "server_events",
+                        "features",
+                        "feed_urls"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ga4_id": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "meta_pixel_id": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "tiktok_pixel_id": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "google_site_verification": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "meta_test_event_code": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "meta_capi_token": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "tiktok_events_token": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ga4_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "meta_pixel_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "tiktok_pixel_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "google_site_verification": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "meta_test_event_code": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "meta_capi_token_set": {
+                          "type": "boolean"
+                        },
+                        "tiktok_events_token_set": {
+                          "type": "boolean"
+                        },
+                        "server_events": {
+                          "type": "object",
+                          "properties": {
+                            "meta": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "last_sent_at": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "last_error": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "last_sent_at",
+                                "last_error"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "tiktok": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "last_sent_at": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "last_error": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "last_sent_at",
+                                "last_error"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "meta",
+                            "tiktok"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "features": {
+                          "type": "object",
+                          "properties": {
+                            "server_events": {
+                              "type": "boolean"
+                            },
+                            "seo_overrides": {
+                              "type": "boolean"
+                            },
+                            "catalog_feed": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "server_events",
+                            "seo_overrides",
+                            "catalog_feed"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "feed_urls": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "google": {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            "meta": {
+                              "type": "string",
+                              "format": "uri"
+                            }
+                          },
+                          "required": [
+                            "google",
+                            "meta"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "ga4_id",
+                        "meta_pixel_id",
+                        "tiktok_pixel_id",
+                        "google_site_verification",
+                        "meta_test_event_code",
+                        "meta_capi_token_set",
+                        "tiktok_events_token_set",
+                        "server_events",
+                        "features",
+                        "feed_urls"
                       ],
                       "additionalProperties": false
                     }
@@ -10869,6 +11089,16 @@
                       "active"
                     ]
                   },
+                  "seo_title": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 70
+                  },
+                  "seo_description": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 160
+                  },
                   "variants": {
                     "minItems": 1,
                     "maxItems": 100,
@@ -10994,6 +11224,14 @@
                             "archived"
                           ]
                         },
+                        "seo_title": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "seo_description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "variants": {
                           "type": "array",
                           "items": {
@@ -11087,6 +11325,8 @@
                         "category_id",
                         "platform_category_id",
                         "status",
+                        "seo_title",
+                        "seo_description",
                         "variants",
                         "media",
                         "created_at",
@@ -11179,6 +11419,14 @@
                             "archived"
                           ]
                         },
+                        "seo_title": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "seo_description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "variants": {
                           "type": "array",
                           "items": {
@@ -11272,6 +11520,8 @@
                         "category_id",
                         "platform_category_id",
                         "status",
+                        "seo_title",
+                        "seo_description",
                         "variants",
                         "media",
                         "created_at",
@@ -11328,6 +11578,16 @@
                       "draft",
                       "active"
                     ]
+                  },
+                  "seo_title": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 70
+                  },
+                  "seo_description": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 160
                   }
                 }
               }
@@ -11402,6 +11662,14 @@
                             "archived"
                           ]
                         },
+                        "seo_title": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "seo_description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "variants": {
                           "type": "array",
                           "items": {
@@ -11495,6 +11763,8 @@
                         "category_id",
                         "platform_category_id",
                         "status",
+                        "seo_title",
+                        "seo_description",
                         "variants",
                         "media",
                         "created_at",
@@ -11721,6 +11991,14 @@
                             "archived"
                           ]
                         },
+                        "seo_title": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "seo_description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "variants": {
                           "type": "array",
                           "items": {
@@ -11814,6 +12092,8 @@
                         "category_id",
                         "platform_category_id",
                         "status",
+                        "seo_title",
+                        "seo_description",
                         "variants",
                         "media",
                         "created_at",
@@ -11930,6 +12210,14 @@
                             "archived"
                           ]
                         },
+                        "seo_title": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "seo_description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "variants": {
                           "type": "array",
                           "items": {
@@ -12023,6 +12311,8 @@
                         "category_id",
                         "platform_category_id",
                         "status",
+                        "seo_title",
+                        "seo_description",
                         "variants",
                         "media",
                         "created_at",
@@ -12140,6 +12430,14 @@
                             "archived"
                           ]
                         },
+                        "seo_title": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "seo_description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "variants": {
                           "type": "array",
                           "items": {
@@ -12233,6 +12531,8 @@
                         "category_id",
                         "platform_category_id",
                         "status",
+                        "seo_title",
+                        "seo_description",
                         "variants",
                         "media",
                         "created_at",
@@ -12335,6 +12635,14 @@
                             "archived"
                           ]
                         },
+                        "seo_title": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "seo_description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "variants": {
                           "type": "array",
                           "items": {
@@ -12428,6 +12736,8 @@
                         "category_id",
                         "platform_category_id",
                         "status",
+                        "seo_title",
+                        "seo_description",
                         "variants",
                         "media",
                         "created_at",
@@ -28856,6 +29166,48 @@
                       "online",
                       "cod"
                     ]
+                  },
+                  "attribution": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "object",
+                    "properties": {
+                      "fbp": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "fbc": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "ttp": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "ttclid": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "user_agent": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    }
                   }
                 },
                 "required": [
@@ -30545,6 +30897,48 @@
                       "online",
                       "cod"
                     ]
+                  },
+                  "attribution": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "object",
+                    "properties": {
+                      "fbp": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "fbc": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "ttp": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "ttclid": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "user_agent": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    }
                   }
                 },
                 "required": [
@@ -33515,6 +33909,170 @@
                   "enum": [
                     null
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/store/v1/feed": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "shop": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "url": {
+                              "type": "string",
+                              "format": "uri"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "url"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "item_group_id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 150
+                              },
+                              "description": {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              "link": {
+                                "type": "string",
+                                "format": "uri"
+                              },
+                              "image_link": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uri"
+                              },
+                              "additional_image_links": {
+                                "default": [],
+                                "maxItems": 10,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "format": "uri"
+                                }
+                              },
+                              "price": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "sale_price": {
+                                "default": null,
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "availability": {
+                                "type": "string",
+                                "enum": [
+                                  "in_stock",
+                                  "out_of_stock"
+                                ]
+                              },
+                              "brand": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "condition": {
+                                "default": "new",
+                                "type": "string",
+                                "enum": [
+                                  "new"
+                                ]
+                              },
+                              "product_type": {
+                                "default": null,
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "item_group_id",
+                              "title",
+                              "description",
+                              "link",
+                              "image_link",
+                              "additional_image_links",
+                              "price",
+                              "sale_price",
+                              "availability",
+                              "brand",
+                              "condition",
+                              "product_type"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "shop",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }

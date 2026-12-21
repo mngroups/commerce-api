@@ -6,7 +6,7 @@ import { withShop } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { isUniqueViolation } from "../../lib/db-errors.js";
 import { slugify, uniqueSlug } from "../../lib/slug.js";
-import { assertCanAddProducts } from "../plans/service.js";
+import { assertCanAddProducts, hasFeature, MESSAGES_PLANS } from "../plans/service.js";
 import { recordMovement } from "../stock/service.js";
 import { catalogRepository as repo } from "./repository.js";
 import {
@@ -51,6 +51,8 @@ async function detail(tx: Db, product: ProductRow): Promise<ProductDetail> {
     category_id: product.categoryId,
     platform_category_id: product.platformCategoryId,
     status: product.status,
+    seo_title: product.seoTitle,
+    seo_description: product.seoDescription,
     variants: vs.map((v) => ({
       id: v.id,
       sku: v.sku,
@@ -127,6 +129,19 @@ async function addVariant(
   return row;
 }
 
+/** Writing a search title or description needs `seo_overrides`; clearing one never does. */
+async function assertSeo(
+  tx: Db,
+  shopId: string,
+  input: { seo_title?: string | null; seo_description?: string | null },
+  limits: { singleShop: boolean }
+): Promise<void> {
+  if (input.seo_title == null && input.seo_description == null) return;
+  if (!(await hasFeature(tx, shopId, "seo_overrides", limits))) {
+    throw new AppError(403, MESSAGES_PLANS.seoOverrides);
+  }
+}
+
 const changed = (tx: Db, shopId: string, productIds: string[]) =>
   enqueue(tx, { shopId, topic: "product.changed", payload: { product_ids: productIds } });
 
@@ -172,6 +187,7 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
     createProduct(caller: ShopCaller, input: ProductCreate): Promise<ProductDetail> {
       return inShop(caller, async (tx) => {
         await assertCanAddProducts(tx, caller.shopId, 1, limits);
+        await assertSeo(tx, caller.shopId, input, limits);
         await mustCategory(tx, input.category_id);
         await mustPlatformCategory(tx, input.platform_category_id);
         const slug = await uniqueSlug(
@@ -186,6 +202,8 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
           categoryId: input.category_id ?? null,
           platformCategoryId: input.platform_category_id ?? null,
           status: input.status,
+          seoTitle: input.seo_title ?? null,
+          seoDescription: input.seo_description ?? null,
         });
         for (const v of input.variants) await addVariant(tx, caller, product.id, v);
         await changed(tx, caller.shopId, [product.id]);
@@ -200,6 +218,7 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
         if (status === "archived" && patch.status) {
           await assertCanAddProducts(tx, caller.shopId, 1, limits);
         }
+        await assertSeo(tx, caller.shopId, patch, limits);
         await mustCategory(tx, patch.category_id);
         await mustPlatformCategory(tx, patch.platform_category_id);
         await repo.updateProduct(tx, id, {
@@ -208,6 +227,8 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
           categoryId: patch.category_id,
           platformCategoryId: patch.platform_category_id,
           status: patch.status,
+          seoTitle: patch.seo_title,
+          seoDescription: patch.seo_description,
         });
         await changed(tx, caller.shopId, [id]);
         return detail(tx, await mustProduct(tx, id));
