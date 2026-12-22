@@ -22,6 +22,8 @@ import type { SecretBox } from "../../lib/secret-box.js";
 import type { GatewayRegistry } from "../../ports/payment.js";
 import { activeAccount, servingPaymentAccount } from "../payments/accounts.js";
 import { hasFeature, limitsFor } from "../plans/service.js";
+import { TRIAL_CHANNELS } from "../protection/rules.js";
+import { inTrial } from "../protection/trial.js";
 import { storefrontRepository as repo } from "./repository.js";
 import type { PreviewToken, StorefrontSellerView } from "./schema.js";
 import { allowedPresets, type ThemesInUse, themeFor, themesOf, usable } from "./themes.js";
@@ -206,6 +208,7 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
           ? (await servingPaymentAccount(tx, shop, opts.payments.gateways, opts.payments.box))
               ?.account
           : await activeAccount(tx, shopId);
+        const trial = inTrial(shop);
         return {
           shop: {
             id: shop.id,
@@ -221,13 +224,16 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
           theme: tried ?? (await themeFor(tx, config.theme.preset)),
           media: Object.fromEntries(configMediaKeys(config).map((k) => [k, mediaUrl(k)])),
           payment_methods: [
-            // A sandbox shop takes no real money, so never a bank transfer.
-            ...(shop.bankTransfer && !shop.isSandbox ? ["manual_transfer"] : []),
+            // A sandbox shop takes no real money, so never a bank transfer; a trial shop
+            // only takes refundable gateway payments.
+            ...(shop.bankTransfer && !shop.isSandbox && !trial ? ["manual_transfer"] : []),
             ...(gateway ? [gateway.provider] : []),
           ],
+          payment_channels:
+            trial && gateway
+              ? TRIAL_CHANNELS[gateway.provider as keyof typeof TRIAL_CHANNELS]
+              : null,
           preview,
-          // Buyer protection (contract 0.17) is not in this API yet: no channel limits.
-          payment_channels: null,
           shop_info: await shopInfoFor(tx, shop),
         };
       });

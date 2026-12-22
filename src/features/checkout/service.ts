@@ -34,6 +34,8 @@ import { accountById, resolveGateway } from "../payments/accounts.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { isMallEligible, isVariantOnMall, MESSAGES_MALL } from "../plans/eligibility.js";
 import { entitlementOf } from "../plans/service.js";
+import { MESSAGES_PROTECTION } from "../protection/rules.js";
+import { inTrial } from "../protection/trial.js";
 import { COD_CONFIRM_MS, codHistory, codOffer, MESSAGE_COD_UNAVAILABLE } from "../shipping/cod.js";
 import type { ChosenQuote, QuoteItem, ShippingQuotes } from "../shipping/quotes.js";
 import { releaseReservation, reserve } from "../stock/service.js";
@@ -282,10 +284,12 @@ export function createCheckoutService(
       );
       const { method, accountId } = cod
         ? { method: "cod" as const, accountId: null }
-        : await resolveGateway(tx, p.shop, deps.gateways, deps.box).then((r) => ({
-            method: r.gateway.method,
-            accountId: r.accountId,
-          }));
+        : await resolveGateway(tx, p.shop, deps.gateways, deps.box).then((r) => {
+            // A trial shop takes no manual transfer: without a gateway it is COD only.
+            if (inTrial(p.shop) && r.gateway.method === "manual_transfer")
+              throw new AppError(422, MESSAGES_PROTECTION.codOnly);
+            return { method: r.gateway.method, accountId: r.accountId };
+          });
       const firstStatus = cod ? "awaiting_confirmation" : "pending_payment";
       const order = await orders.insertOrder(tx, {
         shopId: p.shop.id,
