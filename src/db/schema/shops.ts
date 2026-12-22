@@ -58,6 +58,11 @@ export const shops = pgTable(
      * manual transfer and COD are off, and the shop stays out of the mall, reports and billing.
      */
     isSandbox: boolean("is_sandbox").notNull().default(false),
+    /**
+     * Null = still in the trial ("masa awal"): a shop created through the platform route.
+     * Set once the shop graduates, or at once for a known client.
+     */
+    trialGraduatedAt: timestamp("trial_graduated_at", { withTimezone: true }),
     marketing: jsonb("marketing").$type<ShopMarketing>().notNull().default({}),
     marketingSecrets: jsonb("marketing_secrets")
       .$type<ShopMarketingSecrets>()

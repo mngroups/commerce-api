@@ -735,6 +735,9 @@
                         "is_sandbox": {
                           "type": "boolean"
                         },
+                        "in_trial": {
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -753,6 +756,7 @@
                         "timezone",
                         "billing_email",
                         "is_sandbox",
+                        "in_trial",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -904,6 +908,9 @@
                               "is_sandbox": {
                                 "type": "boolean"
                               },
+                              "in_trial": {
+                                "type": "boolean"
+                              },
                               "created_at": {
                                 "type": "string"
                               }
@@ -922,6 +929,7 @@
                               "timezone",
                               "billing_email",
                               "is_sandbox",
+                              "in_trial",
                               "created_at"
                             ],
                             "additionalProperties": false
@@ -1069,6 +1077,9 @@
                         "is_sandbox": {
                           "type": "boolean"
                         },
+                        "in_trial": {
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1087,6 +1098,7 @@
                         "timezone",
                         "billing_email",
                         "is_sandbox",
+                        "in_trial",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1241,6 +1253,9 @@
                         "is_sandbox": {
                           "type": "boolean"
                         },
+                        "in_trial": {
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1259,6 +1274,7 @@
                         "timezone",
                         "billing_email",
                         "is_sandbox",
+                        "in_trial",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1383,6 +1399,9 @@
                         "is_sandbox": {
                           "type": "boolean"
                         },
+                        "in_trial": {
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1401,6 +1420,7 @@
                         "timezone",
                         "billing_email",
                         "is_sandbox",
+                        "in_trial",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1607,6 +1627,9 @@
                         "is_sandbox": {
                           "type": "boolean"
                         },
+                        "in_trial": {
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1625,6 +1648,7 @@
                         "timezone",
                         "billing_email",
                         "is_sandbox",
+                        "in_trial",
                         "created_at"
                       ],
                       "additionalProperties": false

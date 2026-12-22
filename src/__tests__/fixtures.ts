@@ -19,7 +19,7 @@ import { SHOP_A, SHOP_B } from "./helpers.js";
 export async function seedShop(db: Db, id = SHOP_A, slug = id === SHOP_B ? "toko-b" : "toko-a") {
   const [shop] = await db
     .insert(shops)
-    .values({ id, slug, name: `Toko ${slug}` })
+    .values({ id, slug, name: `Toko ${slug}`, trialGraduatedAt: new Date() })
     .returning();
   const [ownStore] = await db
     .insert(salesChannels)
@@ -30,6 +30,14 @@ export async function seedShop(db: Db, id = SHOP_A, slug = id === SHOP_B ? "toko
     .values({ shopId: id, type: "mall", name: "Monexa Mall" })
     .returning();
   return { shop: shop!, ownStore: ownStore!, mall: mall! };
+}
+
+/** Puts a shop in (or out of) the trial; `seedShop` shops start graduated. */
+export async function markTrial(db: Db, shopId = SHOP_A, trial = true) {
+  await db
+    .update(shops)
+    .set({ trialGraduatedAt: trial ? null : new Date() })
+    .where(eq(shops.id, shopId));
 }
 
 /** Mode uji: the shop runs on sandbox payment and test courier keys only. */

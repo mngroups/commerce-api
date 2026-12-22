@@ -98,6 +98,7 @@ export async function seedDemo(db: Db): Promise<{ created: string[] }> {
       },
       "seed:demo"
     );
+    await db.update(shops).set({ trialGraduatedAt: new Date() }).where(eq(shops.id, DEMO_SHOP_ID));
     await shopsService.updateSettings(caller, {
       bank_transfer: { bank: "BCA", account_number: "1234567890", account_name: "Toko Contoh" },
       flat_shipping_cost: 15000,

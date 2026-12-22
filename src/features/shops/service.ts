@@ -6,6 +6,7 @@ import { withShop, withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { isPublicHttpsUrl } from "../../lib/public-url.js";
 import { assertCanUseDomain, startSubscription } from "../plans/service.js";
+import { inTrial } from "../protection/trial.js";
 import type { ShopsRepository } from "./repository.js";
 import type { Channel, CreateShopBody, SettingsPatch, ShopSettings } from "./schema.js";
 
@@ -30,6 +31,7 @@ export const toSettings = (row: ShopRow): ShopSettings => ({
   timezone: row.timezone,
   billing_email: row.billingEmail,
   is_sandbox: row.isSandbox,
+  in_trial: inTrial(row),
   created_at: row.createdAt.toISOString(),
 });
 

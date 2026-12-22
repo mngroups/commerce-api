@@ -67,6 +67,8 @@ export const shopSettingsSchema = z.object({
   billing_email: z.string().nullable(),
   /** Mode uji: payments and shipping are simulations. Only operators switch it. */
   is_sandbox: z.boolean(),
+  /** The trial ("masa awal"): new shops are in it until they graduate. */
+  in_trial: z.boolean(),
   created_at: z.string(),
 });
 
