@@ -1,3 +1,4 @@
+import type { PaymentChannel } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import { sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
@@ -63,7 +64,14 @@ export async function sellStock(
 export async function confirmPaid(
   tx: Db,
   orderId: string,
-  p: { source: StatusSource; actor: string; now: Date; gatewayFee?: number; externalRef?: string }
+  p: {
+    source: StatusSource;
+    actor: string;
+    now: Date;
+    gatewayFee?: number;
+    externalRef?: string;
+    channel?: PaymentChannel;
+  }
 ): Promise<OrderRow> {
   const order = await repo.lock(tx, orderId);
   if (!order) throw new AppError(404, "Pesanan tidak ditemukan");
@@ -80,7 +88,13 @@ export async function confirmPaid(
     await sellStock(tx, order, p.actor, p.now);
   }
   if (order.status === "expired") await reclaimRedemption(tx, order);
-  const paid = await transitionOrder(tx, { order, to: "paid", source: p.source, actor: p.actor });
+  const paid = await transitionOrder(tx, {
+    order,
+    to: "paid",
+    source: p.source,
+    actor: p.actor,
+    patch: { paymentChannel: p.channel ?? null },
+  });
   const fee: LedgerInput[] = p.gatewayFee
     ? [
         {

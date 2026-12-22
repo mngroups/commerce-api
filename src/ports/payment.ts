@@ -1,3 +1,4 @@
+import type { PaymentChannel } from "@mono/commerce";
 import type { ShopRow } from "../db/schema/index.js";
 
 /** What is paid: a shop's order (its account) or MN's invoice to a shop (MN's account). */
@@ -27,6 +28,8 @@ export type WebhookEvent = {
   status: "paid" | "failed" | "expired";
   amount: number;
   fee?: number;
+  /** How the buyer paid, normalised; set on a paid event. */
+  channel?: PaymentChannel;
 };
 
 /**

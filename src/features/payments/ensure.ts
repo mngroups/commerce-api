@@ -68,6 +68,7 @@ export function createPaymentService(
       now: now(),
       gatewayFee: event.fee,
       externalRef: event.externalRef,
+      channel: event.channel,
     });
   }
 

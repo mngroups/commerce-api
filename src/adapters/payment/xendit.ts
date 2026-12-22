@@ -26,6 +26,7 @@ import type {
   PaymentGateway,
   WebhookEvent,
 } from "../../ports/payment.js";
+import { xenditChannel } from "./channels.js";
 
 export const MESSAGES_XENDIT = {
   badKey: "Kunci API Xendit tidak valid",
@@ -40,6 +41,8 @@ type Invoice = {
   paid_amount?: unknown;
   invoice_url?: unknown;
   fees_paid_amount?: unknown;
+  payment_method?: unknown;
+  payment_channel?: unknown;
 };
 
 const PAID = new Set(["PAID", "SETTLED"]);
@@ -68,6 +71,7 @@ function toEvent(inv: Invoice): WebhookEvent | null {
     status,
     amount: Math.round(amount),
     fee: status === "paid" ? feeOf(inv) : undefined,
+    channel: status === "paid" ? xenditChannel(inv) : undefined,
   };
 }
 

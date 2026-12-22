@@ -17870,12 +17870,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -18330,12 +18344,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -18790,12 +18818,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -19250,12 +19292,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -19735,12 +19791,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -20195,12 +20265,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -20655,12 +20739,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -21115,12 +21213,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -21599,12 +21711,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -22304,12 +22430,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -22762,12 +22902,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -23242,12 +23396,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -23906,12 +24074,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },

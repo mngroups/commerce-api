@@ -162,7 +162,19 @@ describe("midtrans fetchStatus", () => {
       externalRef: orderId,
       status: "paid",
       amount: 50000,
+      channel: "other",
     });
+  });
+
+  it("carries the channel of a paid transaction", async () => {
+    const event = await status({
+      order_id: orderId,
+      status_code: "200",
+      gross_amount: "50000.00",
+      transaction_status: "settlement",
+      payment_type: "qris",
+    }).fetchStatus?.(sandbox, orderId);
+    expect(event?.channel).toBe("qris");
   });
 
   it("is null while pending or unknown to Midtrans, and fails on an error", async () => {

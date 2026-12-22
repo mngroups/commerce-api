@@ -33,6 +33,7 @@ import type {
   PaymentGateway,
   WebhookEvent,
 } from "../../ports/payment.js";
+import { midtransChannel } from "./channels.js";
 
 export const MESSAGES_MIDTRANS = {
   badKey: "Server key Midtrans tidak valid",
@@ -53,6 +54,9 @@ type Notification = {
   status_code?: unknown;
   gross_amount?: unknown;
   transaction_status?: unknown;
+  payment_type?: unknown;
+  issuer?: unknown;
+  acquirer?: unknown;
   fraud_status?: unknown;
   signature_key?: unknown;
 };
@@ -92,6 +96,7 @@ function toEvent(n: Notification): WebhookEvent | null {
     externalRef: n.order_id,
     status,
     amount: Math.round(amount),
+    channel: status === "paid" ? midtransChannel(n) : undefined,
   };
 }
 

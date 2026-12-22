@@ -111,6 +111,10 @@ describe("seller orders", () => {
     const [customer] = await h().db.select().from(shopCustomers);
     expect(customer).toMatchObject({ orderCount: 1, totalSpent: 100000 });
 
+    expect(first.json().data.payment.channel).toBeNull();
+    const [row] = await h().db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row?.paymentChannel).toBeNull();
+
     const second = await placeOrder(1);
     await post(`/v1/orders/${second.id}/confirm-payment`);
     const [after] = await h().db.select().from(shopCustomers);

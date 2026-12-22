@@ -200,6 +200,26 @@ describe("payment check", () => {
     expect(state.tested).toEqual(["xnd_one"]);
   });
 
+  it("stores the channel when Periksa pembayaran confirms the order", async () => {
+    await connect();
+    const order = await placeOrder();
+    state.paid.set(`inv_${order.id}`, {
+      payableId: order.id,
+      externalRef: `inv_${order.id}`,
+      status: "paid",
+      amount: 50000,
+      channel: "qris",
+    });
+    expect((await check(order.id)).statusCode).toBe(200);
+    const [row] = await h().db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row?.paymentChannel).toBe("qris");
+    const detail = await h().app.inject({
+      url: `/v1/orders/${order.id}`,
+      headers: await h().as(MANAGE),
+    });
+    expect(detail.json().data.payment.channel).toBe("qris");
+  });
+
   it("leaves a pending order unchanged", async () => {
     await connect();
     const order = await placeOrder();

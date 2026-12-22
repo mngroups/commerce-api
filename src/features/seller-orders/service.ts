@@ -86,6 +86,7 @@ export function createSellerOrdersService(
         method: order.paymentMethod,
         expires_at: order.paymentExpiresAt?.toISOString() ?? null,
         paid_at: order.paidAt?.toISOString() ?? null,
+        channel: order.paymentChannel,
       },
       shipment: {
         courier: order.courier,

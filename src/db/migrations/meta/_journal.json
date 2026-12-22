@@ -309,6 +309,13 @@
       "when": 1797998334863,
       "tag": "0043_geo",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798006801793,
+      "tag": "0044_orders_payment_channel",
+      "breakpoints": true
     }
   ]
 }

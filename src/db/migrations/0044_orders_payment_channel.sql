@@ -1,0 +1,2 @@
+ALTER TABLE "orders" ADD COLUMN "payment_channel" varchar(20);--> statement-breakpoint
+ALTER TABLE "orders" ADD CONSTRAINT "orders_payment_channel_check" CHECK (payment_channel in ('card', 'gopay', 'shopeepay', 'qris', 'ewallet', 'va', 'other'));

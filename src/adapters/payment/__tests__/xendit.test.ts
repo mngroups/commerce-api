@@ -150,6 +150,7 @@ describe("xendit webhooks", () => {
       status: "paid",
       amount: 50000,
       fee: 4440,
+      channel: "other",
     });
     expect(
       x.parseWebhook?.({
@@ -165,6 +166,16 @@ describe("xendit webhooks", () => {
       status: "expired",
       fee: undefined,
     });
+  });
+
+  it("parseWebhook carries the channel of a paid invoice", () => {
+    const event = x.parseWebhook?.({
+      ...invoice("PAID"),
+      paid_amount: 50000,
+      payment_method: "EWALLET",
+      payment_channel: "SHOPEEPAY",
+    });
+    expect(event?.channel).toBe("shopeepay");
   });
 
   it("parseWebhook returns null for a body without external_id or an unknown status", () => {

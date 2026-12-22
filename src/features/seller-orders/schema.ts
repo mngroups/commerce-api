@@ -1,4 +1,4 @@
-import { CHANNEL_TYPES, LEDGER_TYPES, ORDER_STATUSES } from "@mono/commerce";
+import { CHANNEL_TYPES, LEDGER_TYPES, ORDER_STATUSES, PAYMENT_CHANNELS } from "@mono/commerce";
 import { z } from "zod";
 import { STATUS_SOURCES } from "../../db/schema/index.js";
 import { orderCourierSchema } from "../shipping/schema.js";
@@ -44,6 +44,7 @@ export const orderDetailSchema = orderListItemSchema.extend({
     method: z.string(),
     expires_at: z.string().nullable(),
     paid_at: z.string().nullable(),
+    channel: z.enum(PAYMENT_CHANNELS).nullable(),
   }),
   shipment: z.object({
     courier: z.string(),
