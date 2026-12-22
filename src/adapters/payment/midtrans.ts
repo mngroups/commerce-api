@@ -26,6 +26,7 @@
  * because Midtrans takes an order_id once; the payable id is its first 36 characters.
  */
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import type { PaymentChannel } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import type {
   GatewayCredentials,
@@ -48,6 +49,15 @@ const MIN_MINUTES = 5;
 /** Midtrans takes an item name of 50 characters at most. */
 const ITEM_NAME_MAX = 50;
 const WIB_OFFSET_MS = 7 * 60 * MINUTE_MS;
+
+/** Snap `enabled_payments` codes; a channel not listed here is dropped, not sent. */
+// qris -> "other_qris": a sandbox probe must confirm the Snap code, with fallback "qris".
+const SNAP_METHODS: Partial<Record<PaymentChannel, string>> = {
+  card: "credit_card",
+  gopay: "gopay",
+  shopeepay: "shopeepay",
+  qris: "other_qris",
+};
 
 type Notification = {
   order_id?: unknown;
@@ -158,6 +168,7 @@ export function createMidtrans(
       expiresAt,
       description,
       returnUrl,
+      channels,
     }) {
       if (!credentials) throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
       const at = now();
@@ -181,6 +192,9 @@ export function createMidtrans(
           expiry: { start_time: wibTime(at), unit: "minute", duration: minutes },
           page_expiry: { unit: "minute", duration: minutes },
           ...(returnUrl && { callbacks: { finish: returnUrl } }),
+          ...(channels && {
+            enabled_payments: channels.flatMap((c) => SNAP_METHODS[c] ?? []),
+          }),
         }
       );
       const url = res.json?.redirect_url;

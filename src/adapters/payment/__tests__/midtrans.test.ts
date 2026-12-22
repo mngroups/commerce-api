@@ -57,6 +57,22 @@ const signed = (n: Record<string, string>, key = sandbox.secretKey) => ({
 });
 
 describe("midtrans createPayment", () => {
+  it("sends enabled_payments only when channels are given, dropping unmapped ones", async () => {
+    const ok = {
+      status: 201,
+      json: { redirect_url: "https://app.sandbox.midtrans.com/snap/v4/t" },
+    };
+    const f = fakeFetch({ [`POST ${SNAP_SB}`]: ok });
+    await create(f.fn).createPayment(
+      input({ channels: ["card", "gopay", "shopeepay", "qris", "va", "ewallet", "other"] })
+    );
+    expect(
+      (f.calls[0]?.body as { enabled_payments?: unknown } | undefined)?.enabled_payments
+    ).toEqual(["credit_card", "gopay", "shopeepay", "other_qris"]);
+    await create(f.fn).createPayment(input());
+    expect(f.calls[1]?.body).not.toHaveProperty("enabled_payments");
+  });
+
   it("creates a Snap transaction with its own order_id, item, buyer, expiry and finish URL", async () => {
     const f = fakeFetch({
       [`POST ${SNAP_SB}`]: {

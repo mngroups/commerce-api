@@ -50,6 +50,8 @@ export interface PaymentGateway {
     description?: string;
     /** Where the hosted page sends the buyer after paying or failing (the order page). */
     returnUrl?: string;
+    /** Offer only these methods on the hosted page (trial shops: refundable ones). Absent: all. */
+    channels?: PaymentChannel[];
   }): Promise<GatewayPayment>;
   /** A payment already created for this payable (dedupes after a lost response). */
   findPayment?(credentials: GatewayCredentials, payable: Payable): Promise<GatewayPayment | null>;

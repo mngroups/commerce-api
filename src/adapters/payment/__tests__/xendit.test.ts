@@ -42,6 +42,27 @@ function create(fetchFn: typeof fetch) {
 }
 
 describe("xendit createPayment", () => {
+  it("sends payment_methods for a trial invoice, and none without channels", async () => {
+    const f = fakeFetch({ "POST /v2/invoices": { json: invoice("PENDING") } });
+    const base = {
+      credentials: creds,
+      shop: { id: "s", name: "Toko Contoh", bankTransfer: null },
+      payable,
+      amount: 50000,
+      buyer: { email: "a@x.com" },
+      expiresAt: new Date(now.getTime() + 24 * 3600 * 1000),
+    };
+    await create(f.fn).createPayment({
+      ...base,
+      channels: ["card", "ewallet", "shopeepay", "qris", "va", "other"],
+    });
+    expect(
+      (f.calls[0]?.body as { payment_methods?: unknown } | undefined)?.payment_methods
+    ).toEqual(["CREDIT_CARD", "OVO", "DANA", "LINKAJA", "SHOPEEPAY", "QRIS"]);
+    await create(f.fn).createPayment(base);
+    expect(f.calls[1]?.body).not.toHaveProperty("payment_methods");
+  });
+
   it("posts an invoice with external_id, integer amount, payer_email, description and invoice_duration", async () => {
     const f = fakeFetch({ "POST /v2/invoices": { json: invoice("PENDING") } });
     const p = await create(f.fn).createPayment({

@@ -15,6 +15,8 @@ import type {
 import { mailPayload } from "../mail/content.js";
 import { confirmPaid } from "../orders/confirm.js";
 import { ordersRepository as orders } from "../orders/repository.js";
+import { TRIAL_CHANNELS } from "../protection/rules.js";
+import { inTrial } from "../protection/trial.js";
 import { formatRupiah } from "../vouchers/service.js";
 import { accountById, credentialsOf } from "./accounts.js";
 import { orderPageUrl } from "./return-url.js";
@@ -197,6 +199,10 @@ export function createPaymentService(
             suffix: deps.platformHostSuffix,
             host: opts.returnTo.host,
           }),
+        channels:
+          inTrial(shop) && gateway.method !== "manual_transfer"
+            ? TRIAL_CHANNELS[gateway.method]
+            : undefined,
       }));
     return store(ctx, payment);
   }
