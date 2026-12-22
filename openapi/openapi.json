@@ -17994,6 +17994,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -18160,6 +18163,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"
@@ -18468,6 +18472,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -18634,6 +18641,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"
@@ -18942,6 +18950,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -19108,6 +19119,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"
@@ -19416,6 +19428,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -19582,6 +19597,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"
@@ -19915,6 +19931,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -20081,6 +20100,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"
@@ -20389,6 +20409,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -20555,6 +20578,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"
@@ -20863,6 +20887,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -21029,6 +21056,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"
@@ -21337,6 +21365,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -21503,6 +21534,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"
@@ -21835,6 +21867,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -22001,6 +22036,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"
@@ -22554,6 +22590,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -22720,6 +22759,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"
@@ -23026,6 +23066,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -23192,6 +23235,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"
@@ -23520,6 +23564,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -23686,6 +23733,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"
@@ -24198,6 +24246,9 @@
                         "can_book": {
                           "type": "boolean"
                         },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -24364,6 +24415,7 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
                         "lines",
                         "history",
                         "ledger"

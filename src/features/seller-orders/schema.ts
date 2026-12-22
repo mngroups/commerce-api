@@ -54,6 +54,8 @@ export const orderDetailSchema = orderListItemSchema.extend({
   courier: orderCourierSchema.nullable(),
   /** A courier can be booked for this order right now. */
   can_book: z.boolean(),
+  /** The seller may mark the order shipped by hand: not in the trial, never for COD. */
+  can_ship_manually: z.boolean(),
   lines: z.array(
     z.object({
       variant_id: z.string(),
