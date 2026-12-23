@@ -1,5 +1,7 @@
+import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
 import { withSystem } from "../../db/with-shop.js";
+import { limitsFor, upgradeName } from "../plans/service.js";
 import {
   accessibleShops,
   deleteOrgShopAccess,
@@ -9,6 +11,8 @@ import {
   insertShopAccess,
   orgMemberAccess,
   orgOfShop,
+  orgShops,
+  shopRestrictedCount,
 } from "./repository.js";
 
 /** What a member of an org may use there: every shop, or the granted ones. */
@@ -80,4 +84,57 @@ export function forgetMember(db: Db, orgId: string, userId: string): Promise<voi
     await deleteOrgWide(tx, orgId, userId);
     await deleteOrgShopAccess(tx, orgId, userId);
   });
+}
+
+export const MESSAGES_STAFF_LIMIT = {
+  reached: (max: number, plan?: string) =>
+    `Batas ${max} staf untuk paket ini sudah tercapai${
+      plan ? `. Naik ke paket ${plan} untuk menambah staf` : ""
+    }`,
+} as const;
+
+/**
+ * Refuses (409) putting one more member on `shopId`'s staff when its plan's `max_staff` is used
+ * up. In an org with one shop every member counts, org-wide ones too, so `memberCount` (auth's
+ * count) is asked; with several shops only restricted members granted the shop count, and an
+ * org-wide addition counts against no shop (auth's org limit backstops it). `counted`: the person
+ * is already counted (an existing member, an org-wide one, one already on the shop): nothing to
+ * check with several shops, and nothing ever with one.
+ */
+export async function assertStaffRoom(
+  db: Db,
+  p: {
+    shopId: string;
+    orgId: string;
+    /** Adding a new person, or giving an existing one this shop. */
+    adding: "new" | "existing";
+    /** The person is org-wide, or already holds this shop. */
+    exempt: boolean;
+    /** Several shops: whether per-shop access is on; off, nobody is restricted. */
+    enforced: boolean;
+    memberCount: () => Promise<number>;
+  }
+): Promise<void> {
+  // system: reads the plan and the access of the shops named here.
+  const room = await withSystem(db, async (tx) => {
+    const max = (await limitsFor(tx, p.shopId, { singleShop: false }))?.limits.max_staff ?? null;
+    if (max === null) return null;
+    const multi = (await orgShops(tx, p.orgId)).length > 1;
+    const used = multi && !p.exempt && p.enforced ? await shopRestrictedCount(tx, p.shopId) : 0;
+    const next = await upgradeName(tx, (l) => l.max_staff === null || l.max_staff > max);
+    return { max, multi, used, next };
+  });
+  if (!room) return;
+  let used = room.used;
+  if (room.multi) {
+    if (p.exempt || !p.enforced) return;
+  } else {
+    if (p.adding === "existing") return;
+    used = await p.memberCount();
+  }
+  if (used >= room.max) {
+    throw new AppError(409, MESSAGES_STAFF_LIMIT.reached(room.max, room.next), {
+      data: { reason: "member_limit" },
+    });
+  }
 }

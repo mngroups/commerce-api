@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { seedShop } from "../../../__tests__/fixtures.js";
+import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { orgWideMembers, shopAccess, shops } from "../../../db/schema/index.js";
@@ -477,5 +477,34 @@ describe("shop staff per shop (SHOP_ACCESS_ENFORCED on)", () => {
     expect(res.statusCode).toBe(201);
     expect(res.json().data).toMatchObject({ created: false, member: { shop_ids: [SHOP_A] } });
     expect(await accessRows(ID)).toMatchObject([{ orgId: ORG, shopId: SHOP_A }]);
+  });
+});
+
+describe("shop staff plan limit (AUTH_STAFF_LIMITS on)", () => {
+  const h = setupApp({ AUTH_STAFF_LIMITS: "on" }, { authService: auth as unknown as AuthService });
+  const add = async () =>
+    h().app.inject({
+      method: "POST",
+      url: "/v1/shop/staff",
+      payload: NEW,
+      headers: await h().as(MANAGE),
+    });
+
+  beforeEach(async () => {
+    await seedShop(h().db, SHOP_A);
+    await seedSubscription(h().db, SHOP_A, { plan: "mulai" }); // 1 staff
+  });
+
+  it("in a single-shop org, every member counts: a full plan refuses another with a hint", async () => {
+    resetAuth([member(ME)]);
+    const res = await add();
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toContain("Naik ke paket");
+    expect(auth.addMember).not.toHaveBeenCalled();
+  });
+
+  it("lets one in while there is room", async () => {
+    resetAuth([]);
+    expect((await add()).statusCode).toBe(201);
   });
 });

@@ -221,9 +221,18 @@ async function periodFrom(tx: Db, shopId: string, now: Date) {
   return { currentPeriodStart: now, currentPeriodEnd: addLocalMonths(now, 1, tz) };
 }
 
-/** monexa-auth enforces the staff limit; this queues telling it, with the change itself. */
-const queueStaffLimit = (tx: Db, shopId: string) =>
-  enqueue(tx, { shopId, topic: "staff_limit.changed", payload: {} });
+/**
+ * monexa-auth enforces the org's member limit; this queues telling it. The event is filed under
+ * the shop and names the org, whose limit is the one that changes.
+ */
+export async function queueStaffLimit(tx: Db, shopId: string) {
+  const orgId = await repo.orgOfShop(tx, shopId);
+  await enqueue(tx, {
+    shopId,
+    topic: "staff_limit.changed",
+    payload: orgId ? { org_id: orgId } : {},
+  });
+}
 
 /**
  * The storefront caches the feed and product SEO under `products`, and the shop view under
@@ -466,7 +475,7 @@ export function createPlansService(
       const max = current?.limits.max_staff ?? null;
       if (!opts.auth) return { max, used: null };
       try {
-        return { max, used: (await opts.auth.getMemberLimit(caller.shopId)).used };
+        return { max, used: (await opts.auth.getMemberLimit(caller.orgId)).used };
       } catch (err) {
         opts.log?.warn({ err, shopId: caller.shopId }, "staff usage unavailable");
         return { max, used: null };

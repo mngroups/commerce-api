@@ -1,17 +1,4 @@
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gt,
-  inArray,
-  isNull,
-  ne,
-  notExists,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   CURRENT_SUBSCRIPTION_STATUSES,
@@ -86,37 +73,47 @@ export const plansRepository = {
     return row as ShopSubscriptionRow;
   },
 
+  async orgOfShop(tx: Db, shopId: string): Promise<string | null> {
+    const [row] = await tx.select({ orgId: shops.orgId }).from(shops).where(eq(shops.id, shopId));
+    return row?.orgId ?? null;
+  },
+
+  /** The shops of an org, in a stable order. */
+  async shopIdsOfOrg(tx: Db, orgId: string): Promise<string[]> {
+    const rows = await tx.select({ id: shops.id }).from(shops).where(eq(shops.orgId, orgId));
+    return rows.map((r) => r.id).sort();
+  },
+
   async shopTimezone(tx: Db, shopId: string): Promise<ShopTimezone | null> {
     const [row] = await tx.select({ tz: shops.timezone }).from(shops).where(eq(shops.id, shopId));
     return row?.tz ?? null;
   },
 
   /**
-   * One `staff_limit.changed` event for every shop that has none waiting and none newer than
-   * `since`.
+   * One `staff_limit.changed` event for every org that has none waiting and none newer than
+   * `since` (a waiting or recent event of any of its shops counts). The event is filed under one
+   * of the org's shops and names the org.
    */
   async queueStaleStaffLimits(tx: Db, since: Date): Promise<number> {
     const topic = "staff_limit.changed" satisfies OutboxTopic;
-    const stale = await tx
-      .select({ shopId: shops.id })
-      .from(shops)
-      .where(
-        notExists(
-          tx
-            .select({ one: sql`1` })
-            .from(outbox)
-            .where(
-              and(
-                eq(outbox.shopId, shops.id),
-                eq(outbox.topic, topic),
-                or(isNull(outbox.doneAt), gt(outbox.createdAt, since))
-              )
-            )
-        )
+    const all = await tx.select({ id: shops.id, orgId: shops.orgId }).from(shops).orderBy(shops.id);
+    const busy = await tx
+      .selectDistinct({ orgId: shops.orgId })
+      .from(outbox)
+      .innerJoin(shops, eq(shops.id, outbox.shopId))
+      .where(and(eq(outbox.topic, topic), or(isNull(outbox.doneAt), gt(outbox.createdAt, since))));
+    const skip = new Set(busy.map((b) => b.orgId));
+    const firstShop = new Map<string, string>();
+    for (const shop of all) {
+      if (!skip.has(shop.orgId) && !firstShop.has(shop.orgId)) firstShop.set(shop.orgId, shop.id);
+    }
+    if (firstShop.size === 0) return 0;
+    await tx
+      .insert(outbox)
+      .values(
+        [...firstShop].map(([orgId, shopId]) => ({ shopId, topic, payload: { org_id: orgId } }))
       );
-    if (stale.length === 0) return 0;
-    await tx.insert(outbox).values(stale.map((s) => ({ ...s, topic, payload: {} })));
-    return stale.length;
+    return firstShop.size;
   },
 
   /** Products toward `max_products`: archived ones do not count, so archiving frees room. */

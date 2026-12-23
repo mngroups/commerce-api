@@ -261,6 +261,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     service: createStaffService(authService, {
       db: opts.db,
       enforced: env.SHOP_ACCESS_ENFORCED,
+      limitStaff: syncStaff,
       log: app.log,
     }),
   });

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray, notExists } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   orgWideMembers,
@@ -88,6 +88,39 @@ export async function orgMemberAccess(
     .orderBy(asc(shopAccess.shopId));
   for (const row of grants) of(row.userId).shopIds.push(row.shopId);
   return access;
+}
+
+/** How many members are org-wide in `orgId`. */
+export async function orgWideCount(tx: Db, orgId: string): Promise<number> {
+  const [row] = await tx
+    .select({ n: count() })
+    .from(orgWideMembers)
+    .where(eq(orgWideMembers.orgId, orgId));
+  return row?.n ?? 0;
+}
+
+/** Members holding a grant on `shopId` who are not org-wide: the ones that use the shop's own quota. */
+export async function shopRestrictedCount(tx: Db, shopId: string): Promise<number> {
+  const [row] = await tx
+    .select({ n: count() })
+    .from(shopAccess)
+    .where(
+      and(
+        eq(shopAccess.shopId, shopId),
+        notExists(
+          tx
+            .select({ one: orgWideMembers.userId })
+            .from(orgWideMembers)
+            .where(
+              and(
+                eq(orgWideMembers.orgId, shopAccess.orgId),
+                eq(orgWideMembers.userId, shopAccess.userId)
+              )
+            )
+        )
+      )
+    );
+  return row?.n ?? 0;
 }
 
 /** The org that owns `shopId`, if the shop exists. */

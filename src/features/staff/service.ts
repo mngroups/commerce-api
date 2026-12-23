@@ -1,13 +1,16 @@
 import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
+import { withSystem } from "../../db/with-shop.js";
 import {
   type AppMember,
   type AppRole,
   type AuthService,
   AuthServiceError,
 } from "../../integrations/auth-service.js";
+import { queueStaffLimit } from "../plans/service.js";
 import {
+  assertStaffRoom,
   forgetMember,
   grantShop,
   type MemberAccess,
@@ -51,6 +54,11 @@ export type StaffDeps = {
   db: Db;
   /** `SHOP_ACCESS_ENFORCED`. Off: every org member is org-wide (the rule before per-shop access). */
   enforced: boolean;
+  /**
+   * The plan's staff limit is checked per shop here and sent to monexa-auth as the org's limit
+   * (`syncsStaffLimits`). Off: a deployment without plan limits.
+   */
+  limitStaff?: boolean;
   log?: { warn(obj: object, msg: string): void };
 };
 
@@ -61,7 +69,7 @@ export type StaffDeps = {
  * restricted members whose every shop they also hold.
  */
 export function createStaffService(auth: AuthService, deps: StaffDeps) {
-  const { db, enforced, log } = deps;
+  const { db, enforced, log, limitStaff = false } = deps;
 
   async function ask<T>(request: Promise<T>): Promise<T> {
     try {
@@ -79,6 +87,25 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       const access = map.get(userId) ?? NO_ACCESS;
       return enforced ? access : { ...access, orgWide: true };
     };
+  }
+
+  /** Fails (409) when the shop's plan has no room for one more person on its staff. */
+  async function checkRoom(caller: ShopCaller, p: { adding: "new" | "existing"; exempt: boolean }) {
+    if (!limitStaff) return;
+    await assertStaffRoom(db, {
+      ...p,
+      shopId: caller.shopId,
+      orgId: caller.orgId,
+      enforced,
+      memberCount: async () => (await ask(auth.listMembers(caller.orgId))).length,
+    });
+  }
+
+  /** Org-wide members raise the org's limit in monexa-auth, so a change in them is sent on. */
+  async function resendLimit(caller: ShopCaller) {
+    if (!limitStaff) return;
+    // system: queues the event for the org of the active shop.
+    await withSystem(db, (tx) => queueStaffLimit(tx, caller.shopId));
   }
 
   /** What `caller` may see of `member`. A restricted manager sees an org-wide member's name only. */
@@ -195,12 +222,14 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       const { org_wide: orgWide = false, ...input } = body;
       if (orgWide && !caller.orgWide) throw noAccess();
       await checkRoles(caller, input.role_ids);
+      await checkRoom(caller, { adding: "new", exempt: orgWide });
       // monexa-auth answers 409 `member_exists` for someone already in the org, so `add` never
       // adopts an existing member (that is what grant is for, within the rules above).
       const added = await ask(auth.addMember(caller.orgId, caller.userId, input));
       const userId = added.member.user_id;
       if (orgWide) {
         await setOrgWide(db, { ...scope(caller), userId, orgWide: true });
+        await resendLimit(caller);
       } else {
         await grantShop(db, { shopId: caller.shopId, userId, by: caller.userId });
       }
@@ -223,8 +252,12 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
 
     async grant(caller: ShopCaller, userId: string) {
       notSelf(caller, userId);
-      const { callerShops } = await guard(caller, userId, false);
+      const { access, callerShops } = await guard(caller, userId, false);
       const member = await memberOf(caller, userId);
+      await checkRoom(caller, {
+        adding: "existing",
+        exempt: access.orgWide || access.shopIds.includes(caller.shopId),
+      });
       await grantShop(db, { shopId: caller.shopId, userId, by: caller.userId });
       return view(caller, member, (await accessMap(caller.orgId))(userId), callerShops);
     },
@@ -243,7 +276,9 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       if (!caller.orgWide) throw noAccess();
       notSelf(caller, userId);
       const member = await memberOf(caller, userId);
+      if (!orgWide) await checkRoom(caller, { adding: "existing", exempt: false });
       await setOrgWide(db, { ...scope(caller), userId, orgWide });
+      await resendLimit(caller);
       return view(caller, member, (await accessMap(caller.orgId))(userId));
     },
 
@@ -254,6 +289,7 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       if (callerShops) return revoke(caller, userId, access);
       await ask(auth.removeMember(caller.orgId, caller.userId, userId));
       await forgetMember(db, caller.orgId, userId);
+      await resendLimit(caller);
       return { user_id: userId, removed_from_org: true };
     },
 

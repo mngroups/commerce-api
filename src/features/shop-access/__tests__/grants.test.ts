@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
 import { createTestDb } from "../../../__tests__/db.js";
-import { seedShop } from "../../../__tests__/fixtures.js";
+import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import type { Db } from "../../../db/client.js";
 import { orgWideMembers, shopAccess, shops } from "../../../db/schema/index.js";
 import {
+  assertStaffRoom,
   forgetMember,
   grantShop,
   memberAccessIn,
@@ -96,5 +97,74 @@ describe("shop grants", () => {
     await forgetMember(db, ORG, "wide");
     expect(await rows()).toMatchObject([{ shopId: SHOP_C }]);
     expect(await memberAccessIn(db, ORG)).toEqual(new Map());
+  });
+});
+
+describe("staff room per shop", () => {
+  const check = (p: {
+    shopId?: string;
+    orgId?: string;
+    adding?: "new" | "existing";
+    exempt?: boolean;
+    enforced?: boolean;
+    members?: number;
+  }) =>
+    assertStaffRoom(db, {
+      shopId: p.shopId ?? SHOP_A,
+      orgId: p.orgId ?? ORG,
+      adding: p.adding ?? "new",
+      exempt: p.exempt ?? false,
+      enforced: p.enforced ?? true,
+      memberCount: async () => p.members ?? 0,
+    });
+  const restricted = (shopId: string, n: number, orgId = ORG) =>
+    db
+      .insert(shopAccess)
+      .values(Array.from({ length: n }, (_, i) => ({ orgId, userId: `r-${shopId}-${i}`, shopId })));
+
+  beforeEach(async () => {
+    await seedSubscription(db, SHOP_A, { plan: "tumbuh" }); // 5 staff
+    await seedSubscription(db, SHOP_B, { plan: "mulai" }); // 1 staff
+    await seedSubscription(db, SHOP_C, { plan: "tumbuh" });
+  });
+
+  it("refuses a restricted member on a full shop, with the upgrade hint", async () => {
+    await restricted(SHOP_B, 1);
+    await expect(check({ shopId: SHOP_B })).rejects.toMatchObject({
+      code: 409,
+      message: expect.stringContaining("Naik ke paket Omza Tumbuh"),
+    });
+    await expect(check({ shopId: SHOP_B, adding: "existing" })).rejects.toMatchObject({
+      code: 409,
+    });
+    await expect(check({ shopId: SHOP_A })).resolves.toBeUndefined();
+  });
+
+  it("does not count org-wide members, even with a row on the shop", async () => {
+    await restricted(SHOP_B, 1);
+    await db.insert(orgWideMembers).values({ orgId: ORG, userId: `r-${SHOP_B}-0` });
+    await db.insert(orgWideMembers).values({ orgId: ORG, userId: "w1" });
+    await expect(check({ shopId: SHOP_B })).resolves.toBeUndefined();
+  });
+
+  it("lets an org-wide or already-granted person through a full shop", async () => {
+    await restricted(SHOP_B, 1);
+    await expect(check({ shopId: SHOP_B, exempt: true })).resolves.toBeUndefined();
+  });
+
+  it("checks nothing per shop while access is not enforced", async () => {
+    await restricted(SHOP_B, 3);
+    await expect(check({ shopId: SHOP_B, enforced: false })).resolves.toBeUndefined();
+  });
+
+  it("counts every member of a single-shop org, org-wide ones included", async () => {
+    await expect(check({ shopId: SHOP_C, orgId: OTHER_ORG, members: 4 })).resolves.toBeUndefined();
+    await expect(check({ shopId: SHOP_C, orgId: OTHER_ORG, members: 5 })).rejects.toMatchObject({
+      code: 409,
+    });
+    // Giving an existing member the shop adds nobody.
+    await expect(
+      check({ shopId: SHOP_C, orgId: OTHER_ORG, members: 5, adding: "existing" })
+    ).resolves.toBeUndefined();
   });
 });
