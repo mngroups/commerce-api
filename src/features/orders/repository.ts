@@ -227,6 +227,72 @@ export const ordersRepository = {
       .limit(limit);
   },
 
+  /** Protected orders whose ship deadline falls within `before` and whose seller has an address. */
+  async dueShipReminders(
+    tx: Db,
+    now: Date,
+    before: Date,
+    limit: number
+  ): Promise<{ id: string; shopId: string }[]> {
+    return tx
+      .select({ id: orders.id, shopId: orders.shopId })
+      .from(orders)
+      .innerJoin(shops, eq(shops.id, orders.shopId))
+      .where(
+        and(
+          eq(orders.buyerProtected, true),
+          inArray(orders.status, ["paid", "processing"]),
+          isNull(orders.shipRemindedAt),
+          gt(orders.shipDeadlineAt, now),
+          lte(orders.shipDeadlineAt, before),
+          isNotNull(shops.billingEmail)
+        )
+      )
+      .orderBy(asc(orders.shipDeadlineAt))
+      .limit(limit);
+  },
+
+  async markShipReminded(tx: Db, id: string, at: Date): Promise<void> {
+    await tx.update(orders).set({ shipRemindedAt: at }).where(eq(orders.id, id));
+  },
+
+  /** Paid orders past their ship deadline that no sweep has settled yet. */
+  async dueShipDeadlines(
+    tx: Db,
+    now: Date,
+    limit: number
+  ): Promise<{ id: string; shopId: string; buyerProtected: boolean }[]> {
+    return tx
+      .select({ id: orders.id, shopId: orders.shopId, buyerProtected: orders.buyerProtected })
+      .from(orders)
+      .where(
+        and(
+          inArray(orders.status, ["paid", "processing"]),
+          isNull(orders.deadlineMissedAt),
+          lt(orders.shipDeadlineAt, now)
+        )
+      )
+      .orderBy(asc(orders.shipDeadlineAt))
+      .limit(limit);
+  },
+
+  async markDeadlineMissed(tx: Db, id: string, at: Date): Promise<void> {
+    await tx
+      .update(orders)
+      .set({ deadlineMissedAt: at, deadlineMiss: "missed" })
+      .where(eq(orders.id, id));
+  },
+
+  async extendShipDeadline(tx: Db, order: OrderRow, ms: number, at: Date): Promise<void> {
+    await tx
+      .update(orders)
+      .set({
+        shipDeadlineExtendedAt: at,
+        shipDeadlineAt: new Date((order.shipDeadlineAt ?? at).getTime() + ms),
+      })
+      .where(eq(orders.id, order.id));
+  },
+
   async markCodReminded(tx: Db, id: string, at: Date): Promise<void> {
     await tx.update(orders).set({ codRemindedAt: at }).where(eq(orders.id, id));
   },

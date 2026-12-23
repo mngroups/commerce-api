@@ -46,7 +46,7 @@ const bookable = (order: OrderRow, channel: SalesChannelRow | null) =>
   channelKind(channel?.type ?? "own_store") === "direct";
 
 /** A courier is asked for or on its way to the shop: it must be cancelled before anything else. */
-const coming = (s: ShipmentRow | null): s is ShipmentRow =>
+export const coming = (s: ShipmentRow | null): s is ShipmentRow =>
   s?.providerKind === "aggregator" && (s.status === "booking" || s.status === "pending");
 
 /** The cash the courier collects at the door; 0 for a prepaid order. */

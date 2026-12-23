@@ -1,6 +1,7 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
+  orders,
   type ProtectionAction,
   type ShopRow,
   shopProtectionEvents,
@@ -93,4 +94,20 @@ export async function setGraduated(tx: Db, shopId: string, at: Date | null): Pro
     )
     .returning({ id: shops.id });
   return rows.length > 0;
+}
+
+/** Protected orders of the shop whose ship deadline was missed since `since`. */
+export async function missedDeadlines(tx: Db, shopId: string, since: Date): Promise<number> {
+  const [row] = await tx
+    .select({ n: count() })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.shopId, shopId),
+        eq(orders.buyerProtected, true),
+        eq(orders.deadlineMiss, "missed"),
+        gte(orders.deadlineMissedAt, since)
+      )
+    );
+  return row?.n ?? 0;
 }

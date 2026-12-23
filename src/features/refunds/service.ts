@@ -1,3 +1,4 @@
+import type { FreezeReason } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
 import type { OrderRefundRow, OrderRow } from "../../db/schema/index.js";
@@ -22,14 +23,19 @@ export type RefundOutcome =
 const API_REFUND = new Set<OrderRow["paymentMethod"]>(["midtrans"]);
 
 /** Only a shop still in its trial is frozen automatically; a graduated one is left to operators. */
-async function freezeIfTrial(
+export async function freezeIfTrial(
   tx: Db,
-  order: OrderRow,
-  p: { actor: string; now: Date }
+  order: Pick<OrderRow, "shopId">,
+  p: { actor: string; now: Date; reason?: FreezeReason }
 ): Promise<void> {
   const shop = await ordersRepository.shop(tx, order.shopId);
   if (shop && inTrial(shop))
-    await freezeShop(tx, { shopId: order.shopId, reason: "refund_failed", ...p });
+    await freezeShop(tx, {
+      shopId: order.shopId,
+      reason: p.reason ?? "refund_failed",
+      actor: p.actor,
+      now: p.now,
+    });
 }
 
 async function alertRefundFailed(tx: Db, order: OrderRow): Promise<void> {

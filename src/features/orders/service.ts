@@ -94,6 +94,17 @@ function buyerMail(
           ...(order.trackingUrl && { action: { label: "Lacak paket", url: order.trackingUrl } }),
         },
       };
+    case "cancelled":
+      if (source !== "system" || !order.paidAt) return null;
+      return {
+        subject: `Pesanan dibatalkan — ${order.number}`,
+        content: {
+          title: "Pesanan dibatalkan",
+          intro:
+            "Toko tidak mengirim pesananmu dalam 3 hari, jadi pesanan ini dibatalkan. Dana kamu sedang dikembalikan.",
+          rows: [number, total],
+        },
+      };
     case "expired":
       return {
         subject: `Pesanan kedaluwarsa — ${order.number}`,
