@@ -438,7 +438,44 @@ describe("shop staff per shop (SHOP_ACCESS_ENFORCED on)", () => {
     expect(own.statusCode).toBe(403);
     expect(own.json().message).toBe(MESSAGES_STAFF.self);
     expect((await call(CLIENT, "DELETE", `/${CLIENT}/access`)).statusCode).toBe(403);
-    expect((await call(CLIENT, "POST", `/${CLIENT}/remove`)).statusCode).toBe(403);
+    const remove = await call(CLIENT, "POST", `/${CLIENT}/remove`);
+    expect(remove.statusCode).toBe(403);
+    expect(remove.json().message).toBe(MESSAGES_STAFF.self);
     expect(await accessRows(CLIENT)).toHaveLength(1);
+  });
+
+  it("a restricted manager grants this shop to a member whose every shop they hold", async () => {
+    await h().db.insert(shopAccess).values({ orgId: ORG, userId: CLIENT, shopId: SHOP_B });
+    const res = await call(CLIENT, "POST", `/${ONLY_B}/access`);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ user_id: ONLY_B, shop_ids: [SHOP_A, SHOP_B] });
+    expect(await accessRows(ONLY_B)).toHaveLength(2);
+  });
+
+  it("a restricted manager cannot adopt a member with no shop", async () => {
+    const res = await call(CLIENT, "POST", `/${LOOSE}/access`);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().message).toBe("Anda tidak punya akses ke toko ini");
+    expect(await accessRows(LOOSE)).toEqual([]);
+    expect((await call(CLIENT, "POST", `/${LOOSE}/reset-password`)).statusCode).toBe(403);
+    expect(auth.resetMemberPassword).not.toHaveBeenCalled();
+  });
+
+  it("revoking from a member who does not hold this shop is 404 and removes nobody", async () => {
+    for (const target of [LOOSE, ONLY_B]) {
+      const res = await call(OWNER, "DELETE", `/${target}/access`);
+      expect(res.statusCode).toBe(404);
+      expect(res.json().message).toBe(MESSAGES_STAFF.notMember);
+    }
+    expect(auth.removeMember).not.toHaveBeenCalled();
+    expect(await accessRows(ONLY_B)).toHaveLength(1);
+  });
+
+  it("an existing account added to the org gets this shop", async () => {
+    auth.addMember.mockResolvedValue({ member: member(ID), created: false });
+    const res = await call(CLIENT, "POST", "", NEW);
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data).toMatchObject({ created: false, member: { shop_ids: [SHOP_A] } });
+    expect(await accessRows(ID)).toMatchObject([{ orgId: ORG, shopId: SHOP_A }]);
   });
 });

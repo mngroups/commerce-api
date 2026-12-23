@@ -117,6 +117,8 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
     if (callerShops) {
       if (access.orgWide) throw noAccess();
       if (inShop && !access.shopIds.includes(caller.shopId)) throw noAccess();
+      // A member with no shop may be partner staff added in auth admin: not the client's to adopt.
+      if (access.shopIds.length === 0) throw noAccess();
       if (!access.shopIds.every((id) => callerShops.has(id))) throw noAccess();
     }
     return { access, callerShops };
@@ -193,6 +195,8 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       const { org_wide: orgWide = false, ...input } = body;
       if (orgWide && !caller.orgWide) throw noAccess();
       await checkRoles(caller, input.role_ids);
+      // monexa-auth answers 409 `member_exists` for someone already in the org, so `add` never
+      // adopts an existing member (that is what grant is for, within the rules above).
       const added = await ask(auth.addMember(caller.orgId, caller.userId, input));
       const userId = added.member.user_id;
       if (orgWide) {
@@ -228,6 +232,10 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
     async revoke(caller: ShopCaller, userId: string) {
       notSelf(caller, userId);
       const { access } = await guard(caller, userId, true);
+      // Nothing to revoke: never let that turn into a removal from the org.
+      if (!access.orgWide && !access.shopIds.includes(caller.shopId)) {
+        throw new AppError(404, MESSAGES_STAFF.notMember);
+      }
       return revoke(caller, userId, access);
     },
 
@@ -241,11 +249,9 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
 
     /** An org-wide caller removes the member from the org; a restricted one revokes this shop. */
     async remove(caller: ShopCaller, userId: string) {
+      notSelf(caller, userId);
       const { access, callerShops } = await guard(caller, userId, true);
-      if (callerShops) {
-        notSelf(caller, userId);
-        return revoke(caller, userId, access);
-      }
+      if (callerShops) return revoke(caller, userId, access);
       await ask(auth.removeMember(caller.orgId, caller.userId, userId));
       await forgetMember(db, caller.orgId, userId);
       return { user_id: userId, removed_from_org: true };
