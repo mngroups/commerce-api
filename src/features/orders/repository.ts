@@ -279,33 +279,45 @@ export const ordersRepository = {
     now: Date,
     limit: number
   ): Promise<{ id: string; shopId: string; buyerProtected: boolean }[]> {
-    return tx
-      .select({ id: orders.id, shopId: orders.shopId, buyerProtected: orders.buyerProtected })
-      .from(orders)
-      .where(
-        and(
-          inArray(orders.status, ["paid", "processing"]),
-          isNull(orders.deadlineMissedAt),
-          lt(orders.shipDeadlineAt, now),
-          not(
-            exists(
-              tx
-                .select({ one: sql`1` })
-                .from(shipmentOrders)
-                .innerJoin(shipments, eq(shipments.id, shipmentOrders.shipmentId))
-                .where(
-                  and(
-                    eq(shipmentOrders.orderId, orders.id),
-                    eq(shipments.providerKind, "aggregator"),
-                    inArray(shipments.status, ["picked_up", "in_transit", "delivered", "returning"])
+    return (
+      tx
+        .select({ id: orders.id, shopId: orders.shopId, buyerProtected: orders.buyerProtected })
+        .from(orders)
+        .where(
+          and(
+            inArray(orders.status, ["paid", "processing"]),
+            isNull(orders.deadlineMissedAt),
+            lt(orders.shipDeadlineAt, now),
+            not(
+              exists(
+                tx
+                  .select({ one: sql`1` })
+                  .from(shipmentOrders)
+                  .innerJoin(shipments, eq(shipments.id, shipmentOrders.shipmentId))
+                  .where(
+                    and(
+                      eq(shipmentOrders.orderId, orders.id),
+                      eq(shipments.providerKind, "aggregator"),
+                      inArray(shipments.status, [
+                        "picked_up",
+                        "in_transit",
+                        "delivered",
+                        "returning",
+                      ])
+                    )
                   )
-                )
+              )
             )
           )
         )
-      )
-      .orderBy(asc(orders.shipDeadlineAt))
-      .limit(limit);
+        // Orders the sweep just failed on go last, so they cannot fill every batch for good.
+        .orderBy(sql`${orders.sweepFailedAt} asc nulls first`, asc(orders.shipDeadlineAt))
+        .limit(limit)
+    );
+  },
+
+  async markSweepFailed(tx: Db, id: string, at: Date): Promise<void> {
+    await tx.update(orders).set({ sweepFailedAt: at }).where(eq(orders.id, id));
   },
 
   async markDeadlineMissed(

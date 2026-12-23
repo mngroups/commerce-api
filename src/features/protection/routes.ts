@@ -92,7 +92,11 @@ export const protectionRoutes: FastifyPluginAsyncZod<{ service: ProtectionServic
       },
     },
     async (request, reply) => {
-      await service.settleRefund(request.params.id, actorNameOf(request.user as AuthUser));
+      await service.settleRefund(
+        request.params.id,
+        actorNameOf(request.user as AuthUser),
+        request.body.note
+      );
       reply.ok(null, { message: MESSAGES_PROTECTION.settle });
     }
   );

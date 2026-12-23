@@ -17,6 +17,7 @@ import { variantLabel } from "../cart/service.js";
 import { type MailContent, mailPayload } from "../mail/content.js";
 import { clientKeyMode } from "../payments/key-mode.js";
 import { graduateIfEarned } from "../protection/trial.js";
+import { refundViaApi } from "../refunds/refundable.js";
 import { MESSAGES_STOCK, recordMovement } from "../stock/service.js";
 import { formatRupiah } from "../vouchers/service.js";
 import { postLedger } from "./ledger.js";
@@ -67,7 +68,8 @@ function codMail(
 /** What the buyer is told when the order reaches these statuses. */
 function buyerMail(
   order: OrderRow,
-  source: StatusSource
+  source: StatusSource,
+  refundByShop = false
 ): { subject: string; content: MailContent } | null {
   const number = { label: "Pesanan", value: order.number };
   const total = { label: "Total", value: formatRupiah(order.total) };
@@ -102,8 +104,9 @@ function buyerMail(
         subject: `Pesanan dibatalkan — ${order.number}`,
         content: {
           title: "Pesanan dibatalkan",
-          intro:
-            "Toko tidak mengirim pesananmu dalam 3 hari, jadi pesanan ini dibatalkan. Dana kamu sedang dikembalikan.",
+          intro: refundByShop
+            ? "Toko tidak mengirim pesananmu tepat waktu, jadi pesanan ini dibatalkan. Toko akan mengembalikan dana kamu langsung. Kalau belum ada kabar, hubungi toko ya."
+            : "Toko tidak mengirim pesananmu tepat waktu, jadi pesanan ini dibatalkan. Dana kamu sedang dikembalikan.",
           rows: [number, total],
         },
       };
@@ -164,7 +167,9 @@ export async function transitionOrder(
   });
   // Inside this transaction, so the shipment that just became delivered is counted.
   if (p.to === "completed") await graduateIfEarned(tx, row.shopId, new Date());
-  const mail = buyerMail(row, p.source);
+  // A protected order is refunded by Omza when its gateway allows it, else by the shop.
+  const refundByShop = p.to === "cancelled" && row.buyerProtected && !(await refundViaApi(tx, row));
+  const mail = buyerMail(row, p.source, refundByShop);
   if (mail && row.buyerSnapshot.email) {
     await enqueue(tx, {
       shopId: row.shopId,

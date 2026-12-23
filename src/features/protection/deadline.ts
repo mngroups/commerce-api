@@ -6,7 +6,7 @@ import { returnStock } from "../orders/returns.js";
 import { transitionOrder } from "../orders/service.js";
 import { freezeIfTrial, requestRefund } from "../refunds/service.js";
 import { shipmentsRepository } from "../shipments/repository.js";
-import { type BookingService, coming } from "../shipping/booking.js";
+import { type BookingService, coming, unansweredBooking } from "../shipping/booking.js";
 import { releaseRedemption } from "../vouchers/service.js";
 import { mailAutoCancelled, shipReminderMail } from "./mail.js";
 import { missedDeadlines } from "./repository.js";
@@ -65,12 +65,16 @@ export async function cancelLateOrders(
   deps: {
     couriers: Pick<BookingService, "cancelComing">;
     log?: { error(obj: object, msg: string): void };
+    /** Orders per run; tests make it small. */
+    batch?: number;
   },
   now: Date
 ): Promise<{ cancelled: number; extended: number; listed: number }> {
   const result = { cancelled: 0, extended: 0, listed: 0 };
   // system: due orders span shops; each is then handled inside its own shop.
-  const due = await withSystem(db, (tx) => ordersRepository.dueShipDeadlines(tx, now, BATCH));
+  const due = await withSystem(db, (tx) =>
+    ordersRepository.dueShipDeadlines(tx, now, deps.batch ?? BATCH)
+  );
   const settle = async (d: (typeof due)[number]): Promise<void> => {
     if (!d.buyerProtected) {
       await withShop(db, d.shopId, async (tx) => {
@@ -81,7 +85,13 @@ export async function cancelLateOrders(
       });
       return;
     }
-    const live = await withShop(db, d.shopId, (tx) => shipmentsRepository.liveForOrder(tx, d.id));
+    const first = await withShop(db, d.shopId, (tx) => shipmentsRepository.liveForOrder(tx, d.id));
+    // A booking Biteship never answered cannot be cancelled there: give it up, like the seller's release.
+    const stuck = unansweredBooking(first, now);
+    if (stuck) await deps.couriers.cancelComing(d.shopId, d.id);
+    const live = stuck
+      ? await withShop(db, d.shopId, (tx) => shipmentsRepository.liveForOrder(tx, d.id))
+      : first;
     if (coming(live)) {
       const extended = await withShop(db, d.shopId, async (tx) => {
         const order = await ordersRepository.lock(tx, d.id);
@@ -127,6 +137,10 @@ export async function cancelLateOrders(
     } catch (err) {
       // One stuck order (a Biteship fault, say) must not stop the others or the rest of the sweep.
       deps.log?.error({ err, orderId: d.id }, "ship deadline sweep failed for an order");
+      // Next run tries the others first.
+      await withShop(db, d.shopId, (tx) => ordersRepository.markSweepFailed(tx, d.id, now)).catch(
+        () => undefined
+      );
     }
   }
   return result;

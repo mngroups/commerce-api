@@ -4688,6 +4688,10 @@
                               "settled_at": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "settle_note": {
+                                "nullable": true,
+                                "type": "string"
                               }
                             },
                             "required": [
@@ -4698,7 +4702,8 @@
                               "provider",
                               "failure",
                               "created_at",
-                              "settled_at"
+                              "settled_at",
+                              "settle_note"
                             ],
                             "additionalProperties": false
                           }

@@ -61,14 +61,22 @@ const ship = (id: string) =>
   call("POST", `${id}/ship`, { courier: "JNE", tracking_number: "JNE123" });
 
 describe("shipping in the trial (masa awal)", () => {
-  it("a seller cannot mark a trial order shipped by hand", async () => {
+  it("a seller cannot mark a protected order shipped by hand", async () => {
     const id = await paid();
     await markTrial(h().db);
+    await h().db.update(orders).set({ buyerProtected: true }).where(eq(orders.id, id));
     const res = await ship(id);
     expect(res.statusCode).toBe(422);
     expect(res.json().message).toBe(MESSAGES_PROTECTION.shipByCourier);
     expect((await row(id)).status).toBe("paid");
     expect((await call("GET", id)).json().data.can_ship_manually).toBe(false);
+  });
+
+  it("an unprotected order of a shop put back in trial still ships by hand", async () => {
+    const id = await paid();
+    await markTrial(h().db);
+    expect((await call("GET", id)).json().data.can_ship_manually).toBe(true);
+    expect((await ship(id)).statusCode).toBe(200);
   });
 
   it("Biteship picked still ships a trial order", async () => {

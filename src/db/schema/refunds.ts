@@ -21,6 +21,8 @@ export const orderRefunds = pgTable(
     settledAt: timestamp("settled_at", { withTimezone: true }),
     /** Who settled a manual refund; null otherwise. */
     settledBy: text("settled_by"),
+    /** How the seller refunded the buyer outside Omza, as the operator wrote it when settling. */
+    settleNote: text("settle_note"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

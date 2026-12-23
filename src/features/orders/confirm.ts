@@ -106,6 +106,7 @@ export async function confirmPaid(
     actor: p.actor,
     patch: {
       paymentChannel: p.channel ?? null,
+      ...(p.externalRef ? { paidRef: p.externalRef } : {}),
       paidAt: p.now,
       shipDeadlineAt: direct ? new Date(p.now.getTime() + SHIP_DEADLINE_MS) : null,
       buyerProtected: protectedNow,

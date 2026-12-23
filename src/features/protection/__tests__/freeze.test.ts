@@ -97,6 +97,9 @@ describe("operator.alert", () => {
     const { sent, warned } = await run("ops@omza.id");
     expect(sent).toHaveLength(1);
     expect(sent[0]?.to).toBe("ops@omza.id");
+    const [shop] = await t.db.select().from(shops).where(eq(shops.id, SHOP_A));
+    expect(sent[0]?.subject).toContain(shop!.name);
+    expect(sent[0]?.subject).toContain(shop!.slug);
     expect(warned).toHaveLength(0);
   });
 

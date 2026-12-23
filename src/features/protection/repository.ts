@@ -96,6 +96,21 @@ export async function setGraduated(tx: Db, shopId: string, at: Date | null): Pro
   return rows.length > 0;
 }
 
+/** Every order of the shop, protected or not, whose ship deadline was missed since `since`. */
+export async function allMissedDeadlines(tx: Db, shopId: string, since: Date): Promise<number> {
+  const [row] = await tx
+    .select({ n: count() })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.shopId, shopId),
+        eq(orders.deadlineMiss, "missed"),
+        gte(orders.deadlineMissedAt, since)
+      )
+    );
+  return row?.n ?? 0;
+}
+
 /** Protected orders of the shop whose ship deadline was missed since `since`. */
 export async function missedDeadlines(tx: Db, shopId: string, since: Date): Promise<number> {
   const [row] = await tx

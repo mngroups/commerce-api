@@ -30,6 +30,7 @@ import { insertAccount } from "../../payments/accounts.js";
 import { createRefundHandler } from "../../refunds/service.js";
 import { applyCourierOrder } from "../../shipping/apply.js";
 import { cancelLateOrders, remindShipDeadlines } from "../deadline.js";
+import { allMissedDeadlines, missedDeadlines } from "../repository.js";
 
 const KEY = randomBytes(32).toString("base64");
 const box = createSecretBox(KEY);
@@ -339,7 +340,9 @@ it("mails the buyer and the seller on the automatic cancel", async () => {
   await cancelLateOrders(h().db, deps, at(73 * H));
   const rows = JSON.stringify(await h().db.select().from(outbox));
   expect(rows).toContain("dibatalkan otomatis");
-  expect(rows).toContain("Toko tidak mengirim pesananmu dalam 3 hari");
+  expect(rows).toContain("Toko tidak mengirim pesananmu tepat waktu");
+  expect(rows).not.toContain("hari");
+  expect(rows).toContain("Dana kamu sedang dikembalikan");
 });
 
 it("reminds the seller once, 24 hours before the deadline", async () => {
@@ -348,4 +351,68 @@ it("reminds the seller once, 24 hours before the deadline", async () => {
   expect(await remindShipDeadlines(h().db, at(49 * H))).toBe(1);
   expect(await remindShipDeadlines(h().db, at(50 * H))).toBe(0);
   expect(JSON.stringify(await h().db.select().from(outbox))).toContain("Pengingat: kirim pesanan");
+});
+
+it("an order that keeps failing goes last, so it cannot fill the batch for good", async () => {
+  const stuck = await paid({ shipDeadlineExtendedAt: at(1 * H), shipDeadlineAt: at(60 * H) });
+  await book(stuck);
+  const next = await paid({ shipDeadlineAt: at(70 * H) });
+  onCancel = async (id) => {
+    if (id === stuck) throw new Error("biteship down");
+  };
+  const small = { ...deps, batch: 1 };
+  // the oldest deadline is the stuck order: it fails and uses the whole batch
+  expect((await cancelLateOrders(h().db, small, at(73 * H))).cancelled).toBe(0);
+  // the next run takes the other order first
+  expect((await cancelLateOrders(h().db, small, at(74 * H))).cancelled).toBe(1);
+  expect((await order(next)).status).toBe("cancelled");
+  expect((await order(stuck)).status).toBe("paid");
+});
+
+it("a booking Biteship never answered is given up at the deadline, then cancelled and refunded", async () => {
+  const id = await paid();
+  const shipmentId = await book(id);
+  await h()
+    .db.update(shipments)
+    .set({ status: "booking", createdAt: at(1 * H) })
+    .where(eq(shipments.id, shipmentId));
+  onCancel = async () =>
+    void (await h().db.update(shipments).set({ status: "failed", failure: "unanswered" }));
+  expect(await cancelLateOrders(h().db, deps, at(73 * H))).toEqual({
+    cancelled: 1,
+    extended: 0,
+    listed: 0,
+  });
+  expect(cancelled).toEqual([id]);
+  expect((await order(id)).status).toBe("cancelled");
+  expect(await refundRows()).toHaveLength(1);
+});
+
+it("a booking younger than ten minutes is still waited for", async () => {
+  const id = await paid();
+  const shipmentId = await book(id);
+  await h()
+    .db.update(shipments)
+    .set({ status: "booking", createdAt: at(73 * H - 60_000) })
+    .where(eq(shipments.id, shipmentId));
+  expect((await cancelLateOrders(h().db, deps, at(73 * H))).extended).toBe(1);
+  expect(cancelled).toEqual([]);
+});
+
+it("the buyer's cancel mail says the shop refunds when the refund goes manual", async () => {
+  await paid({ paymentChannel: "va" });
+  await cancelLateOrders(h().db, deps, at(73 * H));
+  const rows = JSON.stringify(await h().db.select().from(outbox));
+  expect(rows).toContain("Toko akan mengembalikan dana kamu langsung");
+  expect(rows).not.toContain("Dana kamu sedang dikembalikan");
+});
+
+it("the graduated shop's missed deadlines show in the operator count, the freeze ignores them", async () => {
+  await markTrial(h().db, SHOP_A, false);
+  await paid({ buyerProtected: false });
+  await cancelLateOrders(h().db, deps, at(73 * H));
+  const [only] = await h().db.select().from(orders);
+  expect(only?.deadlineMiss).toBe("missed");
+  expect(await missedDeadlines(h().db, SHOP_A, at(0))).toBe(0);
+  expect(await allMissedDeadlines(h().db, SHOP_A, at(0))).toBe(1);
 });

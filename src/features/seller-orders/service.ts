@@ -12,7 +12,6 @@ import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
 import { channelKind } from "../orders/state-machine.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { MESSAGES_PROTECTION } from "../protection/rules.js";
-import { inTrial } from "../protection/trial.js";
 import { refundsRepository } from "../refunds/repository.js";
 import { requestRefund } from "../refunds/service.js";
 import { shipmentsRepository } from "../shipments/repository.js";
@@ -70,7 +69,6 @@ export function createSellerOrdersService(
       repo.ledger(tx, id),
       deps.booking.view(tx, order, channel),
     ]);
-    const shop = await ordersRepository.shop(tx, order.shopId);
     const refund = (await refundsRepository.forOrders(tx, [id])).get(id);
     const phone = order.paymentMethod === "cod" ? order.buyerPhoneE164 : null;
     return {
@@ -100,7 +98,7 @@ export function createSellerOrdersService(
         tracking_number: order.trackingNumber,
       },
       ...courier,
-      can_ship_manually: !(shop && inTrial(shop)) && order.paymentMethod !== "cod",
+      can_ship_manually: !order.buyerProtected && order.paymentMethod !== "cod",
       ship_deadline_at: order.shipDeadlineAt?.toISOString() ?? null,
       buyer_protected: order.buyerProtected,
       refund: refund
@@ -194,8 +192,7 @@ export function createSellerOrdersService(
         const order = await locked(tx, id);
         // The cash is collected by the courier booked here; a seller's own parcel can't do that.
         if (order.paymentMethod === "cod") throw new AppError(422, MESSAGES_COD.courierOnly);
-        const shop = await ordersRepository.shop(tx, order.shopId);
-        if (shop && inTrial(shop)) throw new AppError(422, MESSAGES_PROTECTION.shipByCourier);
+        if (order.buyerProtected) throw new AppError(422, MESSAGES_PROTECTION.shipByCourier);
         await deps.booking.assertNoneComing(tx, id);
         await transitionOrder(tx, {
           order,

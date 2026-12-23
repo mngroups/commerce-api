@@ -12,7 +12,7 @@ import { currentOf, toConsentRecord } from "../shop-consents/service.js";
 import { MESSAGES_SHOPS } from "../shops/service.js";
 import { freezeShop, unfreezeShop } from "./freeze.js";
 import {
-  missedDeadlines,
+  allMissedDeadlines,
   protectionOf,
   recentEvents,
   recordEvent,
@@ -45,6 +45,7 @@ function toOperatorRefund(
     failure: r.refund.failure,
     created_at: r.refund.createdAt.toISOString(),
     settled_at: r.refund.settledAt?.toISOString() ?? null,
+    settle_note: r.refund.settleNote,
   };
 }
 
@@ -61,7 +62,7 @@ async function viewOf(tx: Db, shopId: string): Promise<ProtectionView> {
     in_trial: inTrial(shop),
     trial_graduated_at: shop.trialGraduatedAt?.toISOString() ?? null,
     delivered_count: await deliveredCount(tx, shopId),
-    missed_deadlines_30d: await missedDeadlines(
+    missed_deadlines_30d: await allMissedDeadlines(
       tx,
       shopId,
       new Date(Date.now() - PROTECTION_WINDOW_MS)
@@ -126,9 +127,11 @@ export function createProtectionService(db: Db, deps: { gateways?: GatewayRegist
     },
 
     /** The seller refunded outside Omza: ledger posted once, no buyer mail. 409 otherwise. */
-    async settleRefund(refundId: string, actor: string): Promise<void> {
+    async settleRefund(refundId: string, actor: string, note: string): Promise<void> {
       // system: operators act on any shop's refund; the refund row names its shop.
-      await withSystem(db, (tx) => settleOutsideOmza(tx, refundId, { actor, now: new Date() }));
+      await withSystem(db, (tx) =>
+        settleOutsideOmza(tx, refundId, { actor, note, now: new Date() })
+      );
     },
 
     /** A no-op (already in that state) writes nothing and returns the current view. */

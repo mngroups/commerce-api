@@ -59,6 +59,13 @@ const bookable = (order: OrderRow, channel: SalesChannelRow | null) =>
 export const coming = (s: ShipmentRow | null): s is ShipmentRow =>
   s?.providerKind === "aggregator" && (s.status === "booking" || s.status === "pending");
 
+/** A booking Biteship never answered, old enough for its webhook to have named it by now. */
+export const unansweredBooking = (s: ShipmentRow | null, now: Date): s is ShipmentRow =>
+  s?.providerKind === "aggregator" &&
+  s.status === "booking" &&
+  !s.externalId &&
+  now.getTime() - s.createdAt.getTime() >= GIVE_UP_MS;
+
 /** The cash the courier collects at the door; 0 for a prepaid order. */
 const codAmountOf = (order: OrderRow) => (order.paymentMethod === "cod" ? order.total : 0);
 
@@ -366,6 +373,22 @@ export function createBookingService(
         shipmentsRepository.liveForOrder(tx, orderId)
       );
       if (!coming(live)) return "none";
+      if (unansweredBooking(live, new Date())) {
+        // Nobody will ever name it, and no seller is pressing "release": give it up here.
+        await withShop(db, shopId, async (tx) => {
+          const row = (await shipmentsRepository.lockById(tx, live.id))?.shipment;
+          if (row?.status === "booking" && !row.externalId)
+            await shipmentsRepository.update(tx, row.id, {
+              status: "failed",
+              failure: "unanswered",
+            });
+        });
+        deps.log?.warn(
+          { shipmentId: live.id },
+          "unanswered courier booking given up at the deadline"
+        );
+        return "cancelled";
+      }
       try {
         await cancelShipment(live, shopId);
         return "cancelled";

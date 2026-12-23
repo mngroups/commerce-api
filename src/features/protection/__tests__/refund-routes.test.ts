@@ -138,6 +138,7 @@ describe("operator refund routes", () => {
       provider: "midtrans",
       failure: "balance",
       settled_at: null,
+      settle_note: null,
     });
     const page = (
       await call("GET", `/v1/platform/shops/${SHOP_A}/refunds?page=2&page_size=1`)
@@ -193,7 +194,13 @@ describe("operator refund routes", () => {
       note: "transfer manual",
     });
     expect(res.statusCode).toBe(200);
-    expect(await row(r.id)).toMatchObject({ status: "succeeded", settledBy: expect.any(String) });
+    expect(await row(r.id)).toMatchObject({
+      status: "succeeded",
+      settledBy: expect.any(String),
+      settleNote: "transfer manual",
+    });
+    const listed = (await call("GET", `/v1/platform/shops/${SHOP_A}/refunds`)).json().data;
+    expect(listed.items[0].settle_note).toBe("transfer manual");
     expect((await row(r.id)).settledAt).not.toBeNull();
     expect(await ledger()).toEqual([-50000]);
     const mails = (await h().db.select().from(outbox)).filter(

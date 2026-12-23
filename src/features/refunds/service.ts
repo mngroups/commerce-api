@@ -17,16 +17,13 @@ import { accountById, credentialsOf } from "../payments/accounts.js";
 import { freezeShop } from "../protection/freeze.js";
 import { inTrial } from "../protection/trial.js";
 import { mailRefunded, mailShopMustRefund } from "./mail.js";
-import { refundable } from "./refundable.js";
+import { refundViaApi } from "./refundable.js";
 import { refundsRepository as repo } from "./repository.js";
 
 export type RefundOutcome =
   | { status: "succeeded"; gatewayRef: string }
   | { status: "pending"; gatewayRef: string }
   | { status: "failed"; failure: string };
-
-/** Gateways whose refund API is wired. Xendit is parked: its refunds go manual. */
-const API_REFUND = new Set<OrderRow["paymentMethod"]>(["midtrans"]);
 
 /** Only a shop still in its trial is frozen automatically; a graduated one is left to operators. */
 export async function freezeIfTrial(
@@ -62,12 +59,7 @@ export async function requestRefund(
   order: OrderRow,
   now: Date
 ): Promise<OrderRefundRow | null> {
-  const account = order.paymentAccountId ? await accountById(tx, order.paymentAccountId) : null;
-  const viaApi =
-    refundable(order.paymentMethod, order.paymentChannel) &&
-    API_REFUND.has(order.paymentMethod) &&
-    account?.status === "active" &&
-    account.credentialsEnc !== "";
+  const viaApi = await refundViaApi(tx, order);
   const refund = await repo.insert(tx, {
     shopId: order.shopId,
     orderId: order.id,
@@ -95,9 +87,10 @@ async function succeed(
   tx: Db,
   refundId: string,
   order: OrderRow,
-  p: { gatewayRef?: string; actor: string; now: Date }
+  p: { gatewayRef?: string; actor: string; now: Date; note?: string }
 ): Promise<void> {
   await repo.patch(tx, refundId, {
+    ...(p.note ? { settleNote: p.note } : {}),
     status: "succeeded",
     ...(p.gatewayRef ? { gatewayRef: p.gatewayRef } : {}),
     settledAt: p.now,
@@ -143,7 +136,7 @@ export async function retryRefund(
 export async function settleOutsideOmza(
   tx: Db,
   refundId: string,
-  p: { actor: string; now: Date }
+  p: { actor: string; now: Date; note: string }
 ): Promise<OrderRefundRow> {
   const refund = await repo.lock(tx, refundId);
   if (!refund) throw new AppError(404, MESSAGES_REFUNDS.notFound);
@@ -202,7 +195,7 @@ function sendRefund(
   refund: OrderRefundRow
 ): Promise<RefundResult> {
   return gateway.refund!(credentials, {
-    externalRef: order.paymentRef ?? order.number,
+    externalRef: order.paidRef ?? order.paymentRef ?? order.number,
     refundId: refund.id,
     amount: refund.amount,
     reason: `Pesanan ${order.number} dibatalkan`,
@@ -285,8 +278,14 @@ export async function settleStaleRefunds(
       const { refund, order, account } = load;
       const gateway = deps.gateways[order.paymentMethod as PaymentGateway["method"]];
       if (!gateway?.fetchRefund && !gateway?.refund) continue;
-      // Without a box the worker is misconfigured: leave the refund for the next run.
-      if (!deps.box) continue;
+      // Without a box the worker is misconfigured: leave the refund for the next run, loudly.
+      if (!deps.box) {
+        deps.log?.error(
+          { refundId: row.id },
+          "PAYMENT_CREDENTIALS_KEY is not set in this worker: stale refunds are not recovered"
+        );
+        continue;
+      }
       const credentials = openKeys(deps.box, account);
       let outcome: RefundOutcome;
       if (!credentials) outcome = { status: "failed", failure: "keys" };

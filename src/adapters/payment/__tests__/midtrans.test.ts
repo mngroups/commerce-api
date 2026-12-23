@@ -374,6 +374,22 @@ describe("midtrans refund", () => {
     });
   });
 
+  it("412 on a transaction still in capture is retry-later (502), not a refusal", async () => {
+    const { go } = run({
+      [`POST ${REFUND}`]: { json: { status_code: "412", status_message: "x" } },
+      [`GET ${STATUS}`]: { json: { status_code: "200", transaction_status: "capture" } },
+    });
+    await expect(go()).rejects.toMatchObject({ code: 502 });
+  });
+
+  it("412 on a settled transaction stays not_refundable", async () => {
+    const { go } = run({
+      [`POST ${REFUND}`]: { json: { status_code: "412", status_message: "x" } },
+      [`GET ${STATUS}`]: { json: { status_code: "200", transaction_status: "settlement" } },
+    });
+    expect(await go()).toMatchObject({ status: "refused", reason: "not_refundable" });
+  });
+
   it("maps 414 to balance only when the message mentions funds or balance", async () => {
     const funds = run({
       [`POST ${REFUND}`]: {

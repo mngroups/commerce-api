@@ -215,6 +215,27 @@ describe("the order.refund handler", () => {
     expect(await ledger()).toEqual([-50000]);
   });
 
+  it("a not-yet-settled transaction (retry later) leaves the refund requested and the shop unfrozen", async () => {
+    const order = await protectedOrder();
+    const r = (await requestRefund(t.db, order, now))!;
+    answers = ["502"];
+    await expect(handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db })).rejects.toThrow();
+    expect((await refund()).status).toBe("requested");
+    expect((await shop()).ordersFrozenAt).toBeNull();
+  });
+
+  it("refunds against the paid transaction's ref, falling back to the payment ref", async () => {
+    const order = await protectedOrder({ paidRef: "SNAP-PAID-1" });
+    const r = (await requestRefund(t.db, order, now))!;
+    await handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db });
+    expect(calls[0]?.externalRef).toBe("SNAP-PAID-1");
+    await t.db.delete(orderRefunds);
+    await t.db.update(orders).set({ paidRef: null });
+    const again = (await requestRefund(t.db, { ...order, paidRef: null }, now))!;
+    await handler()({ refund_id: again.id }, { shopId: SHOP_A, tx: t.db });
+    expect(calls[1]?.externalRef).toBe("OMZ-1");
+  });
+
   it("ignores a missing refund, a missing tx and a bad payload", async () => {
     await handler()({}, { shopId: null, tx: t.db });
     await handler()(

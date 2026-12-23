@@ -50,6 +50,8 @@ export const operatorRefundSchema = z.object({
   failure: z.string().nullable(),
   created_at: z.string(),
   settled_at: z.string().nullable(),
+  /** What the operator wrote when marking it refunded outside Omza. */
+  settle_note: z.string().nullable(),
 });
 export const operatorRefundListSchema = z.object({
   items: z.array(operatorRefundSchema),

@@ -120,6 +120,10 @@ export const orders = pgTable(
     deadlineMissedAt: timestamp("deadline_missed_at", { withTimezone: true }),
     /** Why the deadline lapsed: the seller was late, or Biteship's quota ran out. */
     deadlineMiss: text("deadline_miss", { enum: DEADLINE_MISSES }),
+    /** The transaction that was actually paid (can differ from `payment_ref`); refunds target it. */
+    paidRef: varchar("paid_ref", { length: 120 }),
+    /** The last time the ship deadline sweep failed on this order; failing ones go last in a batch. */
+    sweepFailedAt: timestamp("sweep_failed_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

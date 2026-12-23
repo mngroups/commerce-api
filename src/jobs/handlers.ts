@@ -109,7 +109,16 @@ export function createHandlers(deps: {
     },
     "notification.send": (p, ctx) => notify(p, ctx),
     "operator.alert": async (p) => {
-      const line = `shop ${String(p.shop_id)}: ${String(p.kind)}${p.reason ? ` (${String(p.reason)})` : ""}`;
+      // `shops` has no row-level policy, so the plain client can name the shop.
+      const [shop] =
+        typeof p.shop_id === "string"
+          ? await db
+              .select({ name: shops.name, slug: shops.slug })
+              .from(shops)
+              .where(eq(shops.id, p.shop_id))
+          : [];
+      const who = shop ? `${shop.name} (${shop.slug}, ${String(p.shop_id)})` : String(p.shop_id);
+      const line = `shop ${who}: ${String(p.kind)}${p.reason ? ` (${String(p.reason)})` : ""}`;
       if (!deps.alertEmail) return log?.warn(p, `operator alert: ${line}`);
       const content: MailContent = {
         title: "Peringatan operator",

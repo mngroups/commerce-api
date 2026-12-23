@@ -655,6 +655,20 @@ describe("cancelling a coming courier for the system", () => {
     });
   });
 
+  it("gives up a booking Biteship never named once it is old enough, answering cancelled", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    fake.failNext("timeout");
+    await s.book(id);
+    await s
+      .h()
+      .db.update(shipments)
+      .set({ createdAt: new Date(Date.now() - 11 * 60_000) });
+    expect(await service().cancelComing(SHOP_A, id)).toBe("cancelled");
+    expect(await service().cancelComing(SHOP_A, id)).toBe("none");
+    expect((await s.detail(id)).courier).toMatchObject({ status: "failed" });
+  });
+
   it("rejects on a 409 that is not the already-moving refusal", async () => {
     const id = await booked();
     const real = createBiteship({ baseUrl: fake.url });

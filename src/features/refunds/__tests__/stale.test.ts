@@ -155,8 +155,14 @@ describe("settleStaleRefunds", () => {
 
   it("unopenable keys fail the refund; a missing box or gateway skips it", async () => {
     await requestedRefund();
-    const noBox = { gateways: { midtrans: gateway }, box: null };
+    const errors: object[] = [];
+    const noBox = {
+      gateways: { midtrans: gateway },
+      box: null,
+      log: { error: (o: object) => void errors.push(o) },
+    };
     expect(await settleStaleRefunds(t.db, noBox, at(25))).toBe(0);
+    expect(errors).toHaveLength(1);
     expect(await settleStaleRefunds(t.db, { gateways: {}, box }, at(25))).toBe(0);
     await t.db.update(shopPaymentAccounts).set({ credentialsEnc: "garbage" });
     expect(await sweep(at(25))).toBe(1);
