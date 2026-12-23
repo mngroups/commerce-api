@@ -35,6 +35,8 @@ const caller = (shopId: string) => ({
   userId: "u",
   userName: "u",
   shopId,
+  orgId: shopId,
+  orgWide: true,
   permissions: new Set<string>(),
 });
 const configWith = (preset: string) => {

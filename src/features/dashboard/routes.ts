@@ -16,7 +16,7 @@ export const dashboardRoutes: FastifyPluginAsyncZod<{ service: DashboardService 
       schema: { response: { 200: envelopeSchema(dashboardSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.summary(shopCallerOf(request.user)));
+      reply.ok(await service.summary(await shopCallerOf(request)));
     }
   );
 };

@@ -19,7 +19,7 @@ export const storefrontRoutes: FastifyPluginAsyncZod<{ service: StorefrontServic
     "/v1/storefront/config",
     { ...settings, schema: { response: view200 } },
     async (request, reply) => {
-      reply.ok(await service.get(shopCallerOf(request.user)));
+      reply.ok(await service.get(await shopCallerOf(request)));
     }
   );
 
@@ -28,7 +28,7 @@ export const storefrontRoutes: FastifyPluginAsyncZod<{ service: StorefrontServic
     { ...settings, schema: { body: storefrontConfigSchema, response: view200 } },
     async (request, reply) => {
       const view = await service.saveDraft(
-        shopCallerOf(request.user),
+        await shopCallerOf(request),
         request.body,
         actorNameOf(request.user as AuthUser)
       );
@@ -41,7 +41,7 @@ export const storefrontRoutes: FastifyPluginAsyncZod<{ service: StorefrontServic
     { ...settings, schema: { response: view200 } },
     async (request, reply) => {
       const view = await service.publish(
-        shopCallerOf(request.user),
+        await shopCallerOf(request),
         actorNameOf(request.user as AuthUser)
       );
       reply.ok(view, { message: "Tampilan toko diterbitkan" });
@@ -52,7 +52,7 @@ export const storefrontRoutes: FastifyPluginAsyncZod<{ service: StorefrontServic
     "/v1/storefront/preview-token",
     { ...settings, schema: { response: { 200: envelopeSchema(previewTokenSchema) } } },
     async (request, reply) => {
-      reply.ok(service.previewToken(shopCallerOf(request.user)));
+      reply.ok(service.previewToken(await shopCallerOf(request)));
     }
   );
 };

@@ -15,7 +15,14 @@ beforeEach(async () => {
 });
 afterEach(() => t.close());
 
-const caller = { userId: "u", userName: "owner", shopId: SHOP_A, permissions: new Set<string>() };
+const caller = {
+  userId: "u",
+  userName: "owner",
+  shopId: SHOP_A,
+  orgId: SHOP_A,
+  orgWide: true,
+  permissions: new Set<string>(),
+};
 
 async function orderAt(
   iso: string,

@@ -13,7 +13,14 @@ import { createCatalogService } from "../service.js";
 const h = setupApp();
 const MANAGE = ["shop.product:manage"];
 const SETTINGS = ["shop.settings:manage"];
-const caller = { userId: "u", userName: "Sari", shopId: SHOP_A, permissions: new Set<string>() };
+const caller = {
+  userId: "u",
+  userName: "Sari",
+  shopId: SHOP_A,
+  orgId: SHOP_A,
+  orgWide: true,
+  permissions: new Set<string>(),
+};
 
 const product = {
   name: "Baru",

@@ -260,6 +260,8 @@ export async function seedShowcase(
     userId: "seed",
     userName: "seed",
     shopId: SHOWCASE_SHOP_ID,
+    orgId: SHOWCASE_SHOP_ID,
+    orgWide: true,
     permissions: new Set<string>(),
   };
 

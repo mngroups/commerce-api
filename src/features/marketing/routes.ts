@@ -16,7 +16,7 @@ export const marketingRoutes: FastifyPluginAsyncZod<{ service: MarketingService 
       schema: { response: { 200: envelopeSchema(marketingSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.get(shopCallerOf(request.user)));
+      reply.ok(await service.get(await shopCallerOf(request)));
     }
   );
 
@@ -27,7 +27,7 @@ export const marketingRoutes: FastifyPluginAsyncZod<{ service: MarketingService 
       schema: { body: marketingPatchSchema, response: { 200: envelopeSchema(marketingSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.update(shopCallerOf(request.user), request.body), {
+      reply.ok(await service.update(await shopCallerOf(request), request.body), {
         message: "Pengaturan pemasaran disimpan",
       });
     }

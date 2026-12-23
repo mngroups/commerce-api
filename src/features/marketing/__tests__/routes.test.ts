@@ -102,16 +102,16 @@ describe("/v1/shop/marketing", () => {
     expect(other.json().data).toMatchObject(EMPTY);
   });
 
-  it("answers 404 when the org has no shop", async () => {
+  it("answers 403 when the org has no shop", async () => {
     const res = await get(MANAGE, "00000000-0000-4000-8000-0000000000ff");
-    expect(res.statusCode).toBe(404);
+    expect(res.statusCode).toBe(403);
     const p = await h().app.inject({
       method: "PATCH",
       url: "/v1/shop/marketing",
       payload: { ga4_id: "G-ABCD1234" },
       headers: await h().as(MANAGE, { orgId: "00000000-0000-4000-8000-0000000000ff" }),
     });
-    expect(p.statusCode).toBe(404);
+    expect(p.statusCode).toBe(403);
   });
 });
 

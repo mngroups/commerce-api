@@ -50,6 +50,7 @@ describe("loadEnv", () => {
       LOGIN_RATE_LIMIT_MAX: 10,
       TRUST_PROXY: false,
       S3_FORCE_PATH_STYLE: false,
+      SHOP_ACCESS_ENFORCED: false,
       UPLOAD_MAX_BYTES: 10485760,
       UPLOAD_ALLOWED_TYPES: ["application/pdf", "image/jpeg", "image/png"],
     });
@@ -71,10 +72,16 @@ describe("loadEnv", () => {
     const env = loadEnv({
       ...minimal,
       S3_FORCE_PATH_STYLE: "true",
+      SHOP_ACCESS_ENFORCED: "true",
       PORT: "3001",
       DB_POOL_MAX: "2",
     });
-    expect(env).toMatchObject({ S3_FORCE_PATH_STYLE: true, PORT: 3001, DB_POOL_MAX: 2 });
+    expect(env).toMatchObject({
+      S3_FORCE_PATH_STYLE: true,
+      SHOP_ACCESS_ENFORCED: true,
+      PORT: 3001,
+      DB_POOL_MAX: 2,
+    });
   });
 
   it("requires S3 credentials as a pair", () => {

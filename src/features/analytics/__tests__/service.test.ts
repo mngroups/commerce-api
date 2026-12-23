@@ -19,6 +19,8 @@ const caller = {
   userId: "u",
   userName: "U",
   shopId: SHOP_A,
+  orgId: SHOP_A,
+  orgWide: true,
   permissions: new Set<string>(),
 };
 const at = (iso: string, extra: Partial<typeof analyticsEvents.$inferInsert> = {}) =>

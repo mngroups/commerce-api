@@ -26,14 +26,14 @@ export const shippingAccountRoutes: FastifyPluginAsyncZod<{
     publicApiUrl ?? `${request.protocol}://${request.host}`;
 
   app.get(PATH, { preHandler: manage, schema: { response } }, async (request, reply) => {
-    reply.ok(await service.get(shopCallerOf(request.user), baseOf(request)));
+    reply.ok(await service.get(await shopCallerOf(request), baseOf(request)));
   });
 
   app.put(
     PATH,
     { preHandler: manage, schema: { body: connectShippingBodySchema, response } },
     async (request, reply) => {
-      reply.ok(await service.connect(shopCallerOf(request.user), request.body, baseOf(request)), {
+      reply.ok(await service.connect(await shopCallerOf(request), request.body, baseOf(request)), {
         message: "Biteship terhubung",
       });
     }
@@ -43,14 +43,14 @@ export const shippingAccountRoutes: FastifyPluginAsyncZod<{
     PATH,
     { preHandler: manage, schema: { body: updateShippingBodySchema, response } },
     async (request, reply) => {
-      reply.ok(await service.update(shopCallerOf(request.user), request.body, baseOf(request)), {
+      reply.ok(await service.update(await shopCallerOf(request), request.body, baseOf(request)), {
         message: "Pengiriman disimpan",
       });
     }
   );
 
   app.delete(PATH, { preHandler: manage, schema: { response } }, async (request, reply) => {
-    reply.ok(await service.disconnect(shopCallerOf(request.user), baseOf(request)), {
+    reply.ok(await service.disconnect(await shopCallerOf(request), baseOf(request)), {
       message: "Biteship diputuskan",
     });
   });
@@ -59,7 +59,7 @@ export const shippingAccountRoutes: FastifyPluginAsyncZod<{
     `${PATH}/check`,
     { preHandler: manage, schema: { response } },
     async (request, reply) => {
-      reply.ok(await service.check(shopCallerOf(request.user), baseOf(request)));
+      reply.ok(await service.check(await shopCallerOf(request), baseOf(request)));
     }
   );
 
@@ -67,7 +67,7 @@ export const shippingAccountRoutes: FastifyPluginAsyncZod<{
     `${PATH}/quota-check`,
     { preHandler: manage, schema: { response } },
     async (request, reply) => {
-      reply.ok(await service.checkQuota(shopCallerOf(request.user), baseOf(request)));
+      reply.ok(await service.checkQuota(await shopCallerOf(request), baseOf(request)));
     }
   );
 
@@ -81,7 +81,7 @@ export const shippingAccountRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request, reply) => {
-      reply.ok(await service.trial(shopCallerOf(request.user), request.body));
+      reply.ok(await service.trial(await shopCallerOf(request), request.body));
     }
   );
 };

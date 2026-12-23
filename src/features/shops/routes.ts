@@ -77,7 +77,7 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
       schema: { response: { 200: envelopeSchema(shopSettingsSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.getSettings(shopCallerOf(request.user)));
+      reply.ok(await service.getSettings(await shopCallerOf(request)));
     }
   );
 
@@ -88,7 +88,7 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
       schema: { body: settingsPatchSchema, response: { 200: envelopeSchema(shopSettingsSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.updateSettings(shopCallerOf(request.user), request.body), {
+      reply.ok(await service.updateSettings(await shopCallerOf(request), request.body), {
         message: "Pengaturan toko disimpan",
       });
     }
@@ -101,7 +101,7 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
       schema: { response: { 200: envelopeSchema(channelListSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.channels(shopCallerOf(request.user)));
+      reply.ok(await service.channels(await shopCallerOf(request)));
     }
   );
 };

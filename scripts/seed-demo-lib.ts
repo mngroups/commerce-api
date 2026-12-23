@@ -83,6 +83,8 @@ export async function seedDemo(db: Db): Promise<{ created: string[] }> {
     userId: "seed",
     userName: "seed",
     shopId: DEMO_SHOP_ID,
+    orgId: DEMO_SHOP_ID,
+    orgWide: true,
     permissions: new Set<string>(),
   };
   const shopsService = createShopsService(db, createShopsRepository(), {});

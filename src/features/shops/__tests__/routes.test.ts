@@ -178,14 +178,14 @@ describe("shop settings", () => {
     expect(res.statusCode).toBe(422);
   });
 
-  it("answers 404 when the org has no shop yet, 403 without an org", async () => {
+  it("answers 403 when the org has no shop yet or no org", async () => {
     const other = "00000000-0000-4000-8000-0000000000ff";
     const none = await h().app.inject({
       url: "/v1/shop/settings",
       headers: await h().as(["shop:all"], { orgId: other }),
     });
-    expect(none.statusCode).toBe(404);
-    expect(none.json().message).toBe("Toko tidak ditemukan");
+    expect(none.statusCode).toBe(403);
+    expect(none.json().message).toBe("Belum ada toko untuk akun ini");
     const noOrg = await h().app.inject({
       url: "/v1/shop/settings",
       headers: await h().as(["shop:all"], { orgId: null }),

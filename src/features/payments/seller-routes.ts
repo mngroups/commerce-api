@@ -51,7 +51,7 @@ export const paymentAccountRoutes: FastifyPluginAsyncZod<{
     "/v1/shop/payment-account",
     { preHandler: manage, schema: { response } },
     async (request, reply) => {
-      reply.ok(await service.get(shopCallerOf(request.user), baseOf(request)));
+      reply.ok(await service.get(await shopCallerOf(request), baseOf(request)));
     }
   );
 
@@ -59,7 +59,7 @@ export const paymentAccountRoutes: FastifyPluginAsyncZod<{
     "/v1/shop/payment-account",
     { preHandler: manage, schema: { body: connectBodySchema, response } },
     async (request, reply) => {
-      reply.ok(await service.connect(shopCallerOf(request.user), request.body, baseOf(request)), {
+      reply.ok(await service.connect(await shopCallerOf(request), request.body, baseOf(request)), {
         message: `${PROVIDER_NAMES[request.body.provider]} terhubung`,
       });
     }
@@ -69,7 +69,7 @@ export const paymentAccountRoutes: FastifyPluginAsyncZod<{
     "/v1/shop/payment-account",
     { preHandler: manage, schema: { response } },
     async (request, reply) => {
-      reply.ok(await service.disconnect(shopCallerOf(request.user)), {
+      reply.ok(await service.disconnect(await shopCallerOf(request)), {
         message: "Pembayaran online diputuskan",
       });
     }

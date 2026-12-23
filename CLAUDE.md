@@ -28,7 +28,7 @@ Fastify 5 backend on `@mono/server-kit` (read its README for the plugin options)
   Guard routes with `app.requirePermission(PERMISSIONS.x)`, adding the string to `src/permissions.ts` first.
 - No in-memory state across requests. Background work happens **only** through `src/jobs/` (transactional outbox + expiry sweep), run by the worker on Docker or the `/internal/cron/*` routes on Vercel. Never start timers in request code.
 - Never call a courier or payment provider inside a database transaction. A courier's state reaches an order only through `src/features/shipping/apply.ts`.
-- Every shop-owned table has `shop_id` (= the monexa-auth org id). Seller code gets it from `shopCallerOf(request.user)` and runs queries inside `withShop(db, shopId, fn)`, which also turns on Postgres RLS. Another shop's row answers 404.
+- Every shop-owned table has `shop_id`; a shop belongs to one monexa-auth org (`shops.org_id`), and one org can own many shops. Seller code gets the active shop from `await shopCallerOf(request)` (the `X-Omza-Shop` header, checked against the caller's org and shop access) and runs queries inside `withShop(db, shopId, fn)`, which also turns on Postgres RLS. Another shop's row answers 404.
   - `withSystem` (RLS off) only for platform-wide tables or cross-shop flows. Put a `// system: <why>` comment on the line above each call, and name the shop explicitly in every query inside it. A test enforces the comment.
 - Store API routes (`/store/v1`) register inside `src/store/scope.ts`, which marks them public to the staff JWT hook. Buyers authenticate with `authorization: Buyer <token>`.
 - Order status changes only through `transitionOrder`; payment only through `confirmPaid` (idempotent).

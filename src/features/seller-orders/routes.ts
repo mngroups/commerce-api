@@ -31,7 +31,7 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
       },
     },
     async (request, reply) => {
-      reply.ok(await service.list(shopCallerOf(request.user), request.query));
+      reply.ok(await service.list(await shopCallerOf(request), request.query));
     }
   );
 
@@ -39,7 +39,7 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
     "/v1/orders/:id",
     { preHandler: view, schema: { params: orderIdParamsSchema, response: detail } },
     async (request, reply) => {
-      reply.ok(await service.get(shopCallerOf(request.user), request.params.id));
+      reply.ok(await service.get(await shopCallerOf(request), request.params.id));
     }
   );
 
@@ -47,7 +47,7 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
     "/v1/orders/:id/confirm-payment",
     { preHandler: manage, schema: { params: orderIdParamsSchema, response: detail } },
     async (request, reply) => {
-      reply.ok(await service.confirmPayment(shopCallerOf(request.user), request.params.id), {
+      reply.ok(await service.confirmPayment(await shopCallerOf(request), request.params.id), {
         message: "Pembayaran dikonfirmasi",
       });
     }
@@ -57,7 +57,7 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
     "/v1/orders/:id/payment/check",
     { preHandler: manage, schema: { params: orderIdParamsSchema, response: detail } },
     async (request, reply) => {
-      reply.ok(await service.checkPayment(shopCallerOf(request.user), request.params.id));
+      reply.ok(await service.checkPayment(await shopCallerOf(request), request.params.id));
     }
   );
 
@@ -65,7 +65,7 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
     "/v1/orders/:id/accept",
     { preHandler: manage, schema: { params: orderIdParamsSchema, response: detail } },
     async (request, reply) => {
-      reply.ok(await service.accept(shopCallerOf(request.user), request.params.id), {
+      reply.ok(await service.accept(await shopCallerOf(request), request.params.id), {
         message: "Pesanan diterima",
       });
     }
@@ -78,7 +78,7 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
       schema: { params: orderIdParamsSchema, body: shipBodySchema, response: detail },
     },
     async (request, reply) => {
-      reply.ok(await service.ship(shopCallerOf(request.user), request.params.id, request.body), {
+      reply.ok(await service.ship(await shopCallerOf(request), request.params.id, request.body), {
         message: "Pesanan dikirim",
       });
     }
@@ -88,7 +88,7 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
     "/v1/orders/:id/complete",
     { preHandler: manage, schema: { params: orderIdParamsSchema, response: detail } },
     async (request, reply) => {
-      reply.ok(await service.complete(shopCallerOf(request.user), request.params.id), {
+      reply.ok(await service.complete(await shopCallerOf(request), request.params.id), {
         message: "Pesanan selesai",
       });
     }
@@ -98,7 +98,7 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
     "/v1/orders/:id/received",
     { preHandler: manage, schema: { params: orderIdParamsSchema, response: detail } },
     async (request, reply) => {
-      reply.ok(await service.receive(shopCallerOf(request.user), request.params.id), {
+      reply.ok(await service.receive(await shopCallerOf(request), request.params.id), {
         message: "Barang diterima kembali",
       });
     }
@@ -108,7 +108,7 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
     "/v1/orders/:id/refund",
     { preHandler: manage, schema: { params: orderIdParamsSchema, response: detail } },
     async (request, reply) => {
-      reply.ok(await service.refund(shopCallerOf(request.user), request.params.id), {
+      reply.ok(await service.refund(await shopCallerOf(request), request.params.id), {
         message: "Dana dikembalikan",
       });
     }
@@ -121,7 +121,7 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
       schema: { params: orderIdParamsSchema, body: cancelBodySchema, response: detail },
     },
     async (request, reply) => {
-      reply.ok(await service.cancel(shopCallerOf(request.user), request.params.id, request.body), {
+      reply.ok(await service.cancel(await shopCallerOf(request), request.params.id, request.body), {
         message: "Pesanan dibatalkan",
       });
     }
@@ -134,7 +134,7 @@ export const sellerOrderRoutes: FastifyPluginAsyncZod<{ service: SellerOrdersSer
       schema: { params: orderIdParamsSchema, response: { 200: envelopeSchema(statusTokenSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.rotateStatusToken(shopCallerOf(request.user), request.params.id));
+      reply.ok(await service.rotateStatusToken(await shopCallerOf(request), request.params.id));
     }
   );
 };

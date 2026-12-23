@@ -31,7 +31,7 @@ export const analyticsRoutes: FastifyPluginAsyncZod<{ service: AnalyticsService 
       },
     },
     async (request, reply) => {
-      reply.ok(await service.summary(shopCallerOf(request.user), rangeOf(request.query)));
+      reply.ok(await service.summary(await shopCallerOf(request), rangeOf(request.query)));
     }
   );
 
@@ -58,7 +58,7 @@ export const analyticsRoutes: FastifyPluginAsyncZod<{ service: AnalyticsService 
     },
     async (request, reply) => {
       const range = rangeOf(request.query);
-      const csv = await service.exportCsv(shopCallerOf(request.user), range);
+      const csv = await service.exportCsv(await shopCallerOf(request), range);
       return reply
         .header("content-type", "text/csv; charset=utf-8")
         .header("content-disposition", `attachment; filename="analisis-${range}d.csv"`)

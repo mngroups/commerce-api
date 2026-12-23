@@ -31,7 +31,7 @@ export const staffRoutes: FastifyPluginAsyncZod<{ service: StaffService }> = asy
     "/v1/shop/staff",
     { ...manage, schema: { response: { 200: envelopeSchema(staffListSchema) } } },
     async (request, reply) => {
-      reply.ok(await service.list(shopCallerOf(request.user)));
+      reply.ok(await service.list(await shopCallerOf(request)));
     }
   );
 
@@ -39,7 +39,7 @@ export const staffRoutes: FastifyPluginAsyncZod<{ service: StaffService }> = asy
     "/v1/shop/staff/roles",
     { ...manage, schema: { response: { 200: envelopeSchema(staffRoleListSchema) } } },
     async (request, reply) => {
-      reply.ok(await service.roles(shopCallerOf(request.user)));
+      reply.ok(await service.roles(await shopCallerOf(request)));
     }
   );
 
@@ -50,7 +50,7 @@ export const staffRoutes: FastifyPluginAsyncZod<{ service: StaffService }> = asy
       schema: { body: addStaffBodySchema, response: { 201: envelopeSchema(addedStaffSchema) } },
     },
     async (request, reply) => {
-      const added = await service.add(shopCallerOf(request.user), request.body);
+      const added = await service.add(await shopCallerOf(request), request.body);
       noStore(reply).ok(added, { code: 201, message: "Staf ditambahkan" });
     }
   );
@@ -60,7 +60,7 @@ export const staffRoutes: FastifyPluginAsyncZod<{ service: StaffService }> = asy
     { ...manage, schema: { params, body: staffRolesBodySchema, response: member } },
     async (request, reply) => {
       const { userId } = request.params;
-      reply.ok(await service.setRoles(shopCallerOf(request.user), userId, request.body.role_ids), {
+      reply.ok(await service.setRoles(await shopCallerOf(request), userId, request.body.role_ids), {
         message: "Peran staf disimpan",
       });
     }
@@ -70,7 +70,7 @@ export const staffRoutes: FastifyPluginAsyncZod<{ service: StaffService }> = asy
     "/v1/shop/staff/:userId/activate",
     { ...manage, schema: { params, response: member } },
     async (request, reply) => {
-      reply.ok(await service.setActive(shopCallerOf(request.user), request.params.userId, true), {
+      reply.ok(await service.setActive(await shopCallerOf(request), request.params.userId, true), {
         message: "Akses staf diaktifkan",
       });
     }
@@ -80,7 +80,7 @@ export const staffRoutes: FastifyPluginAsyncZod<{ service: StaffService }> = asy
     "/v1/shop/staff/:userId/deactivate",
     { ...manage, schema: { params, response: member } },
     async (request, reply) => {
-      reply.ok(await service.setActive(shopCallerOf(request.user), request.params.userId, false), {
+      reply.ok(await service.setActive(await shopCallerOf(request), request.params.userId, false), {
         message: "Akses staf dinonaktifkan",
       });
     }
@@ -90,7 +90,7 @@ export const staffRoutes: FastifyPluginAsyncZod<{ service: StaffService }> = asy
     "/v1/shop/staff/:userId/remove",
     { ...manage, schema: { params, response: { 200: envelopeSchema(removedStaffSchema) } } },
     async (request, reply) => {
-      reply.ok(await service.remove(shopCallerOf(request.user), request.params.userId), {
+      reply.ok(await service.remove(await shopCallerOf(request), request.params.userId), {
         message: "Staf dikeluarkan",
       });
     }
@@ -100,7 +100,10 @@ export const staffRoutes: FastifyPluginAsyncZod<{ service: StaffService }> = asy
     "/v1/shop/staff/:userId/reset-password",
     { ...manage, schema: { params, response: { 200: envelopeSchema(staffPasswordSchema) } } },
     async (request, reply) => {
-      const answer = await service.resetPassword(shopCallerOf(request.user), request.params.userId);
+      const answer = await service.resetPassword(
+        await shopCallerOf(request),
+        request.params.userId
+      );
       noStore(reply).ok(answer, { message: "Password sementara dibuat" });
     }
   );

@@ -32,7 +32,7 @@ export const orderCourierRoutes: FastifyPluginAsyncZod<{
     },
     async (request, reply) => {
       const { rates, order, pickup } = await booking.rates(
-        shopCallerOf(request.user),
+        await shopCallerOf(request),
         request.params.id
       );
       const { courierCode, serviceCode } = order;
@@ -51,7 +51,7 @@ export const orderCourierRoutes: FastifyPluginAsyncZod<{
     PATH,
     { preHandler: manage, schema: { params, body: serviceChoiceSchema, response } },
     async (request, reply) => {
-      const caller = shopCallerOf(request.user);
+      const caller = await shopCallerOf(request);
       const { id } = request.params;
       await booking.book(caller, id, {
         courierCode: request.body.courier_code,
@@ -66,7 +66,7 @@ export const orderCourierRoutes: FastifyPluginAsyncZod<{
   );
 
   app.delete(PATH, { preHandler: manage, schema: { params, response } }, async (request, reply) => {
-    const caller = shopCallerOf(request.user);
+    const caller = await shopCallerOf(request);
     await booking.cancel(caller, request.params.id);
     reply.ok(await orders.get(caller, request.params.id), { message: "Kurir dibatalkan" });
   });
@@ -75,7 +75,7 @@ export const orderCourierRoutes: FastifyPluginAsyncZod<{
     `${PATH}/link`,
     { preHandler: manage, schema: { params, body: linkCourierBodySchema, response } },
     async (request, reply) => {
-      const caller = shopCallerOf(request.user);
+      const caller = await shopCallerOf(request);
       await booking.link(caller, request.params.id, request.body.external_id);
       reply.ok(await orders.get(caller, request.params.id), { message: "Kurir ditemukan" });
     }
@@ -89,7 +89,7 @@ export const orderCourierRoutes: FastifyPluginAsyncZod<{
       schema: { params, response: { 200: envelopeSchema(shippingLabelSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await booking.label(shopCallerOf(request.user), request.params.id));
+      reply.ok(await booking.label(await shopCallerOf(request), request.params.id));
     }
   );
 
@@ -97,7 +97,7 @@ export const orderCourierRoutes: FastifyPluginAsyncZod<{
     `${PATH}/check`,
     { preHandler: manage, schema: { params, response } },
     async (request, reply) => {
-      const caller = shopCallerOf(request.user);
+      const caller = await shopCallerOf(request);
       await booking.check(caller, request.params.id);
       reply.ok(await orders.get(caller, request.params.id));
     }

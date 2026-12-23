@@ -31,7 +31,7 @@ export const voucherRoutes: FastifyPluginAsyncZod<{ service: VouchersService }> 
       },
     },
     async (request, reply) => {
-      reply.ok(await service.list(shopCallerOf(request.user), request.query));
+      reply.ok(await service.list(await shopCallerOf(request), request.query));
     }
   );
 
@@ -42,7 +42,7 @@ export const voucherRoutes: FastifyPluginAsyncZod<{ service: VouchersService }> 
       schema: { body: voucherInputSchema, response: { 201: envelopeSchema(voucherSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.create(shopCallerOf(request.user), request.body), {
+      reply.ok(await service.create(await shopCallerOf(request), request.body), {
         code: 201,
         message: "Voucher dibuat",
       });
@@ -56,7 +56,7 @@ export const voucherRoutes: FastifyPluginAsyncZod<{ service: VouchersService }> 
       schema: { params: voucherIdParamsSchema, response: { 200: envelopeSchema(voucherSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.get(shopCallerOf(request.user), request.params.id));
+      reply.ok(await service.get(await shopCallerOf(request), request.params.id));
     }
   );
 
@@ -71,7 +71,7 @@ export const voucherRoutes: FastifyPluginAsyncZod<{ service: VouchersService }> 
       },
     },
     async (request, reply) => {
-      reply.ok(await service.update(shopCallerOf(request.user), request.params.id, request.body), {
+      reply.ok(await service.update(await shopCallerOf(request), request.params.id, request.body), {
         message: "Voucher disimpan",
       });
     }

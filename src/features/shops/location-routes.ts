@@ -17,7 +17,7 @@ export const shopLocationRoutes: FastifyPluginAsyncZod<{ service: ShopLocationSe
       schema: { response: { 200: envelopeSchema(shopLocationSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.get(shopCallerOf(request.user).shopId));
+      reply.ok(await service.get((await shopCallerOf(request)).shopId));
     }
   );
 

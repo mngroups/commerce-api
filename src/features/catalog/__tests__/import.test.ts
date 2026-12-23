@@ -7,7 +7,14 @@ import { createCatalogService } from "../service.js";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 let channelId: string;
-const caller = { userId: "u", userName: "Sari", shopId: SHOP_A, permissions: new Set<string>() };
+const caller = {
+  userId: "u",
+  userName: "Sari",
+  shopId: SHOP_A,
+  orgId: SHOP_A,
+  orgWide: true,
+  permissions: new Set<string>(),
+};
 beforeEach(async () => {
   t = await createTestDb();
   channelId = (await seedShop(t.db, SHOP_A)).ownStore.id;

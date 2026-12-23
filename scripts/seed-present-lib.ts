@@ -494,6 +494,8 @@ export async function seedPresent(
     userId: ACTOR,
     userName: ACTOR,
     shopId,
+    orgId: shop.orgId,
+    orgWide: true,
     permissions: new Set<string>(),
   };
 

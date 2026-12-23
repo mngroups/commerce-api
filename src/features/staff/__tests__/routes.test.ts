@@ -1,3 +1,4 @@
+import { seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { type AuthService, AuthServiceError } from "../../../integrations/auth-service.js";
@@ -27,7 +28,10 @@ const auth = {
 const h = setupApp({}, { authService: auth as unknown as AuthService });
 const MANAGE = ["shop.staff:manage"];
 
-beforeEach(() => {
+beforeEach(async () => {
+  // The caller acts in its org's shop, so the org needs one.
+  await seedShop(h().db, SHOP_A);
+  await seedShop(h().db, SHOP_B);
   for (const fn of Object.values(auth)) fn.mockReset();
   auth.listMembers.mockResolvedValue([member(ID), member(ME)]);
   auth.listRoles.mockResolvedValue([{ id: ROLE, name: "Kasir", description: "" }]);

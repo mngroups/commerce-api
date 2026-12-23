@@ -33,7 +33,7 @@ export const billingRoutes: FastifyPluginAsyncZod<{ service: BillingService }> =
       },
     },
     async (request, reply) => {
-      reply.ok(await service.sellerList(shopCallerOf(request.user), request.query));
+      reply.ok(await service.sellerList(await shopCallerOf(request), request.query));
     }
   );
 
@@ -47,7 +47,7 @@ export const billingRoutes: FastifyPluginAsyncZod<{ service: BillingService }> =
       },
     },
     async (request, reply) => {
-      reply.ok(await service.sellerGet(shopCallerOf(request.user), request.params.id));
+      reply.ok(await service.sellerGet(await shopCallerOf(request), request.params.id));
     }
   );
 
