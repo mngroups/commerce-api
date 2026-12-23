@@ -108,7 +108,10 @@ export async function cancelLateOrders(
       });
       await returnStock(tx, order, { actor: "system", note: "Tidak dikirim sebelum batas waktu" });
       await releaseRedemption(tx, order.id);
-      await ordersRepository.markDeadlineMissed(tx, order.id, now);
+      // Biteship refusing the booking over the seller's quota is not the seller's miss.
+      const attempt = await shipmentsRepository.latestForOrder(tx, order.id);
+      const quota = attempt?.providerKind === "aggregator" && attempt.failure === "limit";
+      await ordersRepository.markDeadlineMissed(tx, order.id, now, quota ? "quota" : "missed");
       await requestRefund(tx, order, now);
       const shop = await ordersRepository.shop(tx, order.shopId);
       if (shop) await mailAutoCancelled(tx, order, shop);

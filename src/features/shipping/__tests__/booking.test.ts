@@ -4,13 +4,15 @@ import { eq } from "drizzle-orm";
 import { type FakeFailure, startFakeBiteship } from "../../../../scripts/fake-biteship-lib.js";
 import { enableCod, placeCod } from "../../../__tests__/cod.js";
 import { courierClient, courierEnv, PICKUP, TEST_KEY } from "../../../__tests__/couriers.js";
-import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import { markTrial, seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { ADDRESS, storeClient } from "../../../__tests__/store.js";
 import { createBiteship } from "../../../adapters/shipping/biteship.js";
-import { orders, salesChannels, shipments, variants } from "../../../db/schema/index.js";
+import { orders, salesChannels, shipments, shops, variants } from "../../../db/schema/index.js";
 import { createSecretBox } from "../../../lib/secret-box.js";
+import { insertAccount } from "../../payments/accounts.js";
+import { cancelLateOrders } from "../../protection/deadline.js";
 import { createBookingService } from "../booking.js";
 import { MESSAGES_COD } from "../cod.js";
 import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "../messages.js";
@@ -678,5 +680,68 @@ describe("cancelling a coming courier for the system", () => {
     const id = await booked();
     await s.call("DELETE", id, "/courier");
     expect(await service().cancelComing(SHOP_A, id)).toBe("none");
+  });
+});
+
+describe("a ship deadline missed after a courier refusal", () => {
+  const s = setup();
+  const lateDeps = { couriers: { cancelComing: async () => "none" as const } };
+  let payAccount = "";
+  beforeEach(async () => {
+    payAccount = (
+      await insertAccount(s.h().db, {
+        shopId: SHOP_A,
+        provider: "midtrans",
+        credentialsEnc: "sealed",
+      })
+    ).id;
+  });
+  /** Paid online through Midtrans, so the automatic refund goes through the API. */
+  const protect = async (id: string) => {
+    await s
+      .h()
+      .db.update(orders)
+      .set({
+        paymentMethod: "midtrans",
+        paymentChannel: "gopay",
+        paymentAccountId: payAccount,
+        buyerProtected: true,
+        shipDeadlineAt: new Date(Date.now() - 3_600_000),
+      })
+      .where(eq(orders.id, id));
+  };
+  const miss = async () =>
+    (await s.h().db.select().from(orders).orderBy(orders.createdAt)).map((o) => o.deadlineMiss);
+
+  it("a quota refusal refunds the buyer but does not count toward a freeze", async () => {
+    const ids = [await s.placed(), await s.placed()];
+    await markTrial(s.h().db, SHOP_A);
+    await s.couriers.connect();
+    for (const id of ids) {
+      fake.failNext("limit");
+      expect((await s.book(id)).statusCode).toBe(422);
+      await protect(id);
+    }
+    expect((await cancelLateOrders(s.h().db, lateDeps, new Date())).cancelled).toBe(2);
+    expect(await miss()).toEqual(["quota", "quota"]);
+    expect((await s.h().db.select().from(orders)).map((o) => o.status)).toEqual([
+      "cancelled",
+      "cancelled",
+    ]);
+    const [shop] = await s.h().db.select().from(shops).where(eq(shops.id, SHOP_A));
+    expect(shop?.ordersFrozenAt).toBeNull();
+  });
+
+  it("a late order with no quota refusal counts, and the second one freezes a trial shop", async () => {
+    const ids = [await s.placed(), await s.placed()];
+    await markTrial(s.h().db, SHOP_A);
+    await s.couriers.connect();
+    fake.failNext("balance");
+    await s.book(ids[0] as string);
+    for (const id of ids) await protect(id);
+    expect((await cancelLateOrders(s.h().db, lateDeps, new Date())).cancelled).toBe(2);
+    expect(await miss()).toEqual(["missed", "missed"]);
+    const [shop] = await s.h().db.select().from(shops).where(eq(shops.id, SHOP_A));
+    expect(shop?.ordersFrozenReason).toBe("missed_deadlines");
   });
 });

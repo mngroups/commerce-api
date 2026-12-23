@@ -308,10 +308,15 @@ export const ordersRepository = {
       .limit(limit);
   },
 
-  async markDeadlineMissed(tx: Db, id: string, at: Date): Promise<void> {
+  async markDeadlineMissed(
+    tx: Db,
+    id: string,
+    at: Date,
+    miss: "missed" | "quota" = "missed"
+  ): Promise<void> {
     await tx
       .update(orders)
-      .set({ deadlineMissedAt: at, deadlineMiss: "missed" })
+      .set({ deadlineMissedAt: at, deadlineMiss: miss })
       .where(eq(orders.id, id));
   },
 
