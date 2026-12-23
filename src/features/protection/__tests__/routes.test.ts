@@ -1,7 +1,7 @@
 import { markTrial, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
-import { outbox } from "../../../db/schema/index.js";
+import { outbox, shopShippingAccounts } from "../../../db/schema/index.js";
 
 const h = setupApp();
 const url = (id = SHOP_A) => `/v1/platform/shops/${id}/protection`;
@@ -43,8 +43,24 @@ describe("operator protection", () => {
       trial_graduated_at: null,
       delivered_count: 0,
       frozen: null,
+      quota_problem: null,
       events: [],
     });
+  });
+
+  it("shows when Biteship refused a booking for the quota", async () => {
+    await h()
+      .db.insert(shopShippingAccounts)
+      .values({
+        shopId: SHOP_A,
+        credentialsEnc: "x",
+        webhookSecretEnc: "x",
+        mode: "live",
+        couriers: ["jne"],
+        pickup: { name: "a", phone: "1", address: "b", postal_code: "90231" },
+        quotaProblem: { code: 1, since: "2026-12-01T00:00:00.000Z" },
+      });
+    expect((await get()).json().data.quota_problem).toEqual({ since: "2026-12-01T00:00:00.000Z" });
   });
 
   it("graduate, back to trial, freeze and unfreeze each write an event with the note", async () => {

@@ -5,6 +5,7 @@ import { enqueue } from "../../jobs/outbox.js";
 import type { GatewayRegistry } from "../../ports/payment.js";
 import { refundsRepository } from "../refunds/repository.js";
 import { retryRefund, settleOutsideOmza } from "../refunds/service.js";
+import { activeShippingAccount } from "../shipping/accounts.js";
 import { MESSAGES_SHOPS } from "../shops/service.js";
 import { freezeShop, unfreezeShop } from "./freeze.js";
 import {
@@ -51,6 +52,7 @@ async function viewOf(tx: Db, shopId: string): Promise<ProtectionView> {
   const refunds: ProtectionView["refunds"] = { requested: 0, succeeded: 0, failed: 0, manual: 0 };
   for (const c of await refundsRepository.countByStatus(tx, shopId))
     refunds[c.status as keyof typeof refunds] = c.n;
+  const quotaProblem = (await activeShippingAccount(tx, shopId))?.quotaProblem ?? null;
   return {
     in_trial: inTrial(shop),
     trial_graduated_at: shop.trialGraduatedAt?.toISOString() ?? null,
@@ -61,6 +63,7 @@ async function viewOf(tx: Db, shopId: string): Promise<ProtectionView> {
       new Date(Date.now() - PROTECTION_WINDOW_MS)
     ),
     refunds,
+    quota_problem: quotaProblem && { since: quotaProblem.since },
     frozen:
       shop.ordersFrozenAt && shop.ordersFrozenReason
         ? { at: shop.ordersFrozenAt.toISOString(), reason: shop.ordersFrozenReason }

@@ -69,7 +69,7 @@ describe("Biteship order quota", () => {
     const alerts = await queued("operator.alert");
     expect(alerts).toHaveLength(1);
     expect(alerts[0]?.payload).toEqual({ shop_id: SHOP_A, kind: "biteship_quota" });
-    expect((await couriers.get()).json().data.account.quota_problem).toMatchObject({
+    expect((await couriers.get()).json().data.account.quota.problem).toMatchObject({
       message: MESSAGES_BITESHIP.limit,
     });
   });
@@ -103,7 +103,7 @@ describe("Biteship order quota", () => {
     await book(id);
     const res = await couriers.call("POST", "/quota-check");
     expect(res.statusCode).toBe(200);
-    expect(res.json().data.account.quota_problem).toBeNull();
+    expect(res.json().data.account.quota.problem).toBeNull();
     expect((await account()).quotaProblem).toBeNull();
   });
 

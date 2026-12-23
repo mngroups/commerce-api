@@ -4175,6 +4175,19 @@
                           ],
                           "additionalProperties": false
                         },
+                        "quota_problem": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "since": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "since"
+                          ],
+                          "additionalProperties": false
+                        },
                         "frozen": {
                           "nullable": true,
                           "type": "object",
@@ -4236,6 +4249,7 @@
                         "delivered_count",
                         "missed_deadlines_30d",
                         "refunds",
+                        "quota_problem",
                         "frozen",
                         "events"
                       ],
@@ -4375,6 +4389,19 @@
                           ],
                           "additionalProperties": false
                         },
+                        "quota_problem": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "since": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "since"
+                          ],
+                          "additionalProperties": false
+                        },
                         "frozen": {
                           "nullable": true,
                           "type": "object",
@@ -4436,6 +4463,7 @@
                         "delivered_count",
                         "missed_deadlines_30d",
                         "refunds",
+                        "quota_problem",
                         "frozen",
                         "events"
                       ],
@@ -17062,20 +17090,57 @@
                               ],
                               "additionalProperties": false
                             },
-                            "quota_problem": {
+                            "quota": {
                               "nullable": true,
                               "type": "object",
                               "properties": {
-                                "message": {
-                                  "type": "string"
+                                "plan": {
+                                  "type": "string",
+                                  "enum": [
+                                    "starter",
+                                    "grow",
+                                    "scale",
+                                    "enterprise"
+                                  ]
                                 },
-                                "since": {
-                                  "type": "string"
+                                "limit": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "used": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "warn": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "message",
+                                    "since"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
-                                "message",
-                                "since"
+                                "plan",
+                                "limit",
+                                "used",
+                                "warn",
+                                "problem"
                               ],
                               "additionalProperties": false
                             },
@@ -17108,7 +17173,7 @@
                             "last_webhook_at",
                             "cod",
                             "problem",
-                            "quota_problem",
+                            "quota",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -17359,20 +17424,57 @@
                               ],
                               "additionalProperties": false
                             },
-                            "quota_problem": {
+                            "quota": {
                               "nullable": true,
                               "type": "object",
                               "properties": {
-                                "message": {
-                                  "type": "string"
+                                "plan": {
+                                  "type": "string",
+                                  "enum": [
+                                    "starter",
+                                    "grow",
+                                    "scale",
+                                    "enterprise"
+                                  ]
                                 },
-                                "since": {
-                                  "type": "string"
+                                "limit": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "used": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "warn": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "message",
+                                    "since"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
-                                "message",
-                                "since"
+                                "plan",
+                                "limit",
+                                "used",
+                                "warn",
+                                "problem"
                               ],
                               "additionalProperties": false
                             },
@@ -17405,7 +17507,7 @@
                             "last_webhook_at",
                             "cod",
                             "problem",
-                            "quota_problem",
+                            "quota",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -17548,6 +17650,15 @@
                       "enabled",
                       "limit"
                     ]
+                  },
+                  "biteship_plan": {
+                    "type": "string",
+                    "enum": [
+                      "starter",
+                      "grow",
+                      "scale",
+                      "enterprise"
+                    ]
                   }
                 }
               }
@@ -17663,20 +17774,57 @@
                               ],
                               "additionalProperties": false
                             },
-                            "quota_problem": {
+                            "quota": {
                               "nullable": true,
                               "type": "object",
                               "properties": {
-                                "message": {
-                                  "type": "string"
+                                "plan": {
+                                  "type": "string",
+                                  "enum": [
+                                    "starter",
+                                    "grow",
+                                    "scale",
+                                    "enterprise"
+                                  ]
                                 },
-                                "since": {
-                                  "type": "string"
+                                "limit": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "used": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "warn": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "message",
+                                    "since"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
-                                "message",
-                                "since"
+                                "plan",
+                                "limit",
+                                "used",
+                                "warn",
+                                "problem"
                               ],
                               "additionalProperties": false
                             },
@@ -17709,7 +17857,7 @@
                             "last_webhook_at",
                             "cod",
                             "problem",
-                            "quota_problem",
+                            "quota",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -17890,20 +18038,57 @@
                               ],
                               "additionalProperties": false
                             },
-                            "quota_problem": {
+                            "quota": {
                               "nullable": true,
                               "type": "object",
                               "properties": {
-                                "message": {
-                                  "type": "string"
+                                "plan": {
+                                  "type": "string",
+                                  "enum": [
+                                    "starter",
+                                    "grow",
+                                    "scale",
+                                    "enterprise"
+                                  ]
                                 },
-                                "since": {
-                                  "type": "string"
+                                "limit": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "used": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "warn": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "message",
+                                    "since"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
-                                "message",
-                                "since"
+                                "plan",
+                                "limit",
+                                "used",
+                                "warn",
+                                "problem"
                               ],
                               "additionalProperties": false
                             },
@@ -17936,7 +18121,7 @@
                             "last_webhook_at",
                             "cod",
                             "problem",
-                            "quota_problem",
+                            "quota",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -18119,20 +18304,57 @@
                               ],
                               "additionalProperties": false
                             },
-                            "quota_problem": {
+                            "quota": {
                               "nullable": true,
                               "type": "object",
                               "properties": {
-                                "message": {
-                                  "type": "string"
+                                "plan": {
+                                  "type": "string",
+                                  "enum": [
+                                    "starter",
+                                    "grow",
+                                    "scale",
+                                    "enterprise"
+                                  ]
                                 },
-                                "since": {
-                                  "type": "string"
+                                "limit": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "used": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "warn": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "message",
+                                    "since"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
-                                "message",
-                                "since"
+                                "plan",
+                                "limit",
+                                "used",
+                                "warn",
+                                "problem"
                               ],
                               "additionalProperties": false
                             },
@@ -18165,7 +18387,7 @@
                             "last_webhook_at",
                             "cod",
                             "problem",
-                            "quota_problem",
+                            "quota",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -18348,20 +18570,57 @@
                               ],
                               "additionalProperties": false
                             },
-                            "quota_problem": {
+                            "quota": {
                               "nullable": true,
                               "type": "object",
                               "properties": {
-                                "message": {
-                                  "type": "string"
+                                "plan": {
+                                  "type": "string",
+                                  "enum": [
+                                    "starter",
+                                    "grow",
+                                    "scale",
+                                    "enterprise"
+                                  ]
                                 },
-                                "since": {
-                                  "type": "string"
+                                "limit": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "used": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "warn": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "message",
+                                    "since"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
-                                "message",
-                                "since"
+                                "plan",
+                                "limit",
+                                "used",
+                                "warn",
+                                "problem"
                               ],
                               "additionalProperties": false
                             },
@@ -18394,7 +18653,7 @@
                             "last_webhook_at",
                             "cod",
                             "problem",
-                            "quota_problem",
+                            "quota",
                             "webhook"
                           ],
                           "additionalProperties": false

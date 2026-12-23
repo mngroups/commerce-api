@@ -17,6 +17,8 @@ export const protectionViewSchema = z.object({
       z.ZodNumber
     >
   ),
+  /** Biteship refused a booking for the monthly order quota, since when. */
+  quota_problem: z.object({ since: z.string() }).nullable(),
   frozen: z.object({ at: z.string(), reason: z.enum(FREEZE_REASONS) }).nullable(),
   events: z.array(
     z.object({

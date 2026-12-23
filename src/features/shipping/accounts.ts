@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, ne, notExists, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
+  type BiteshipPlan,
   type Pickup,
   type QuotaProblem,
   type RatesProblem,
@@ -102,6 +103,7 @@ export async function updateShippingAccount(
     lastWebhookAt?: Date;
     ratesProblem?: RatesProblem | null;
     quotaProblem?: QuotaProblem | null;
+    biteshipPlan?: BiteshipPlan;
     codEnabled?: boolean;
     codLimit?: number;
   }

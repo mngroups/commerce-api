@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  BITESHIP_PLANS,
   COD_LIMIT_MAX,
   COD_LIMIT_MIN,
   SHIPMENT_STATUSES,
@@ -40,6 +41,7 @@ export const updateShippingBodySchema = z.object({
   couriers: couriersBody.optional(),
   pickup: pickupBody.optional(),
   cod: codBody.optional(),
+  biteship_plan: z.enum(BITESHIP_PLANS).optional(),
 });
 
 const pickupView = z.object({
@@ -59,8 +61,17 @@ export const shippingSettingsSchema = z.object({
       cod: z.object({ enabled: z.boolean(), limit: z.number() }),
       /** Why buyers cannot get courier prices now, from the last price check that was refused. */
       problem: z.object({ message: z.string(), since: z.string() }).nullable(),
-      /** Set after Biteship refused a booking for the monthly order quota. */
-      quota_problem: z.object({ message: z.string(), since: z.string() }).nullable(),
+      /** Biteship accounts only: the plan, this month's bookings and the quota warning. */
+      quota: z
+        .object({
+          plan: z.enum(BITESHIP_PLANS),
+          limit: z.number().int().nullable(),
+          used: z.number().int(),
+          warn: z.boolean(),
+          /** Set after Biteship refused a booking for the monthly order quota. */
+          problem: z.object({ message: z.string(), since: z.string() }).nullable(),
+        })
+        .nullable(),
       webhook: z.object({ url: z.string(), header: z.string(), secret: z.string() }),
     })
     .nullable(),
