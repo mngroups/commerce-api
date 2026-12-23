@@ -4,6 +4,7 @@ import {
   createTikTokEvents,
 } from "../adapters/ads/conversions.js";
 import type { Db } from "../db/client.js";
+import { createIndexNow, type IndexNow } from "../features/indexnow/service.js";
 import type { MailContent } from "../features/mail/content.js";
 import { loadLook, OMZA_LOOK } from "../features/mail/look.js";
 import { renderMail } from "../features/mail/render.js";
@@ -35,6 +36,10 @@ export function createHandlers(deps: {
   hostSuffix?: string;
   /** Meta and TikTok clients; tests pass fakes. */
   ads?: AdsClients;
+  /** `INDEXNOW_KEY`: pings Bing when a shop's catalog or config changes. Unset = off. */
+  indexnowKey?: string;
+  /** Tests pass a fake. */
+  indexnow?: IndexNow;
 }): OutboxHandlers {
   const { db, auth, log } = deps;
   /** Tells the shop's storefront which cache tags went stale; no URL, nothing to do. */
@@ -43,6 +48,16 @@ export function createHandlers(deps: {
     fetch: deps.fetch,
     storefront: deps.storefront,
   });
+
+  const indexnow =
+    deps.indexnow ??
+    createIndexNow({
+      db,
+      fetch: deps.fetch,
+      key: deps.indexnowKey,
+      hostSuffix: deps.hostSuffix,
+      log,
+    });
 
   /**
    * Dresses a mail in its shop's look. A look that fails to load or render never costs the
@@ -67,12 +82,22 @@ export function createHandlers(deps: {
   }
 
   return {
-    "product.changed": (p, { shopId }) =>
-      revalidate(shopId, ["products", ...ids(p, "product_ids").map((id) => `product:${id}`)]),
+    "product.changed": async (p, { shopId }) => {
+      const productIds = ids(p, "product_ids");
+      await revalidate(shopId, ["products", ...productIds.map((id) => `product:${id}`)]);
+      await indexnow.ping(shopId, { productIds });
+    },
     "stock.changed": (p, { shopId }) =>
       revalidate(shopId, ["products", ...ids(p, "variant_ids").map((id) => `variant:${id}`)]),
-    "storefront.changed": (p, { shopId }) => revalidate(shopId, ids(p, "tags")),
-    "category.changed": (_p, { shopId }) => revalidate(shopId, ["categories"]),
+    "storefront.changed": async (p, { shopId }) => {
+      const tags = ids(p, "tags");
+      await revalidate(shopId, tags);
+      if (tags.includes("products") || tags.includes("config")) await indexnow.ping(shopId);
+    },
+    "category.changed": async (_p, { shopId }) => {
+      await revalidate(shopId, ["categories"]);
+      await indexnow.ping(shopId);
+    },
     "notification.send": (p, ctx) => notify(p, ctx),
     "server_event.send": createServerEventSender({
       db,

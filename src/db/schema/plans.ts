@@ -40,6 +40,8 @@ export type PlanLimits = {
   server_events: boolean;
   /** Google Merchant Center and Meta catalog feed. */
   catalog_feed: boolean;
+  /** Store info page, product FAQ and the AI crawler report. Missing reads false. */
+  ai_visibility: boolean;
   marketplace_channels: number | null;
 };
 

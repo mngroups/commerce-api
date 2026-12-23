@@ -34,6 +34,7 @@ export const MESSAGES_PLANS = {
   analyticsExport: "Unduh CSV analisis tersedia mulai paket Tumbuh",
   serverEvents: "Conversions API tersedia mulai paket Tumbuh",
   seoOverrides: "SEO per produk tersedia mulai paket Tumbuh",
+  aiVisibility: "Info toko dan visibilitas AI tersedia mulai paket Tumbuh",
   noPlan: "Paket tidak ditemukan",
   badTransition: "Status langganan tidak bisa diubah ke sini",
 } as const;
@@ -143,7 +144,8 @@ export type GrowthFeature =
   | "analytics_advanced"
   | "server_events"
   | "seo_overrides"
-  | "catalog_feed";
+  | "catalog_feed"
+  | "ai_visibility";
 
 export async function hasFeature(
   tx: Db,

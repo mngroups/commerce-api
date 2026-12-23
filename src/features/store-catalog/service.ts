@@ -23,12 +23,17 @@ export type StoreCatalogOptions = { mediaBaseUrl?: string; singleShopId?: string
 /**
  * Products in the Store API shape. `bufferOf` gives each product's shop the stock buffer of
  * the channel it is shown on (own store for a storefront, mall for the mall). `seo`: the shop's
- * plan has `seo_overrides`; without it the seller's SEO texts stay hidden (a downgrade).
+ * plan has `seo_overrides`; without it the seller's SEO texts stay hidden (a downgrade). `faq`: the plan has `ai_visibility`; likewise.
  */
 export async function shapeProducts(
   tx: Db,
   rows: ProductRow[],
-  o: { mediaUrl: (key: string) => string; bufferOf: (shopId: string) => number; seo?: boolean }
+  o: {
+    mediaUrl: (key: string) => string;
+    bufferOf: (shopId: string) => number;
+    seo?: boolean;
+    faq?: boolean;
+  }
 ): Promise<StoreProduct[]> {
   const ids = rows.map((p) => p.id);
   const [vs, media] = await Promise.all([repo.variantsOf(tx, ids), repo.mediaOf(tx, ids)]);
@@ -62,6 +67,7 @@ export async function shapeProducts(
       updated_at: p.updatedAt.toISOString(),
       seo_title: o.seo ? p.seoTitle : null,
       seo_description: o.seo ? p.seoDescription : null,
+      faq: o.faq ? p.faq : [],
     };
   });
 }
@@ -81,7 +87,8 @@ export function createStoreCatalogService(db: Db, opts: StoreCatalogOptions = {}
     if (!shopId) return [];
     const buffer = await repo.ownStoreBuffer(tx);
     const seo = await hasFeature(tx, shopId, "seo_overrides", limits);
-    return shapeProducts(tx, rows, { mediaUrl, bufferOf: () => buffer, seo });
+    const faq = await hasFeature(tx, shopId, "ai_visibility", limits);
+    return shapeProducts(tx, rows, { mediaUrl, bufferOf: () => buffer, seo, faq });
   }
 
   return {

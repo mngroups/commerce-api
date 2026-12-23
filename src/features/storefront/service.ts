@@ -1,11 +1,13 @@
 import {
   configMediaKeys,
   defaultStorefrontConfig,
+  hasShopInfo,
   STOREFRONT_PRESETS,
   type StorefrontConfig,
   type StorefrontView,
   sectionCategoryIds,
   sectionProductIds,
+  shopInfoSchema,
   storefrontConfigSchema,
 } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
@@ -19,7 +21,7 @@ import { signPreviewToken, verifyPreviewToken } from "../../lib/preview-token.js
 import type { SecretBox } from "../../lib/secret-box.js";
 import type { GatewayRegistry } from "../../ports/payment.js";
 import { activeAccount, servingPaymentAccount } from "../payments/accounts.js";
-import { limitsFor } from "../plans/service.js";
+import { hasFeature, limitsFor } from "../plans/service.js";
 import { storefrontRepository as repo } from "./repository.js";
 import type { PreviewToken, StorefrontSellerView } from "./schema.js";
 import { allowedPresets, type ThemesInUse, themeFor, themesOf, usable } from "./themes.js";
@@ -81,6 +83,7 @@ const NO_MARKETING = {
   meta_pixel_id: null,
   tiktok_pixel_id: null,
   google_site_verification: null,
+  bing_site_verification: null,
 };
 
 /** The ids the storefront loads; none for sandbox, demo and preview, which send no events. */
@@ -92,6 +95,7 @@ function marketingFor(shop: ShopRow, preview: boolean) {
     meta_pixel_id: m.meta_pixel_id ?? null,
     tiktok_pixel_id: m.tiktok_pixel_id ?? null,
     google_site_verification: m.google_site_verification ?? null,
+    bing_site_verification: m.bing_site_verification ?? null,
   };
 }
 
@@ -108,6 +112,13 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
       .where(eq(shops.id, shopId));
     if (!shop) throw new AppError(404, MESSAGES_STOREFRONT.shopNotFound);
     return shop;
+  }
+
+  /** The seller's store info: only with `ai_visibility` and something filled in. */
+  async function shopInfoFor(tx: Db, shop: ShopRow) {
+    const parsed = shopInfoSchema.safeParse(shop.shopInfo ?? {});
+    if (!parsed.success || !hasShopInfo(parsed.data)) return null;
+    return (await hasFeature(tx, shop.id, "ai_visibility", { singleShop })) ? parsed.data : null;
   }
 
   async function limitsOf(tx: Db, shopId: string): Promise<PlanLimits | null> {
@@ -204,6 +215,7 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
             is_demo: shop.isDemo,
             is_sandbox: shop.isSandbox,
             marketing: marketingFor(shop, preview),
+            orders_frozen: false,
           },
           config,
           theme: tried ?? (await themeFor(tx, config.theme.preset)),
@@ -214,6 +226,9 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
             ...(gateway ? [gateway.provider] : []),
           ],
           preview,
+          // Buyer protection (contract 0.17) is not in this API yet: no channel limits.
+          payment_channels: null,
+          shop_info: await shopInfoFor(tx, shop),
         };
       });
     },

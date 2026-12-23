@@ -1,6 +1,16 @@
-import { DEVICE_CLASSES, STORE_EVENT_TYPES } from "@mono/commerce";
+import { AI_OPERATORS, CRAWL_PAGE_KINDS, DEVICE_CLASSES, STORE_EVENT_TYPES } from "@mono/commerce";
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import {
+  check,
+  date,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  timestamp,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
 import { inList, shopId } from "./columns.js";
 
 /** Where a visit came from: `utm_source` first, else the referrer's host. */
@@ -10,6 +20,7 @@ export const TRAFFIC_SOURCES = [
   "tiktok",
   "google",
   "whatsapp",
+  "ai",
   "direct",
   "other",
 ] as const;
@@ -48,3 +59,25 @@ export const analyticsEvents = pgTable(
 );
 
 export type AnalyticsEventRow = typeof analyticsEvents.$inferSelect;
+
+/**
+ * AI crawler hits per shop day, operator and page kind. `day` is the shop's calendar day.
+ * Kept 90 days (the sweep purges older rows).
+ */
+export const aiCrawlDaily = pgTable(
+  "ai_crawl_daily",
+  {
+    shopId: shopId(),
+    day: date("day", { mode: "string" }).notNull(),
+    operator: varchar("operator", { length: 20, enum: AI_OPERATORS }).notNull(),
+    pageKind: varchar("page_kind", { length: 10, enum: CRAWL_PAGE_KINDS }).notNull(),
+    hits: integer("hits").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.shopId, t.day, t.operator, t.pageKind] }),
+    check("ai_crawl_daily_operator_check", sql.raw(`operator in (${inList(AI_OPERATORS)})`)),
+    check("ai_crawl_daily_page_kind_check", sql.raw(`page_kind in (${inList(CRAWL_PAGE_KINDS)})`)),
+    // The purge runs across shops by age.
+    index("ai_crawl_daily_day_idx").on(t.day),
+  ]
+);

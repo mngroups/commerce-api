@@ -1,6 +1,12 @@
-import { and, count, desc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNotNull, lt, lte, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { analyticsEvents as e, orders, products, salesChannels } from "../../db/schema/index.js";
+import {
+  aiCrawlDaily as crawls,
+  analyticsEvents as e,
+  orders,
+  products,
+  salesChannels,
+} from "../../db/schema/index.js";
 import type { ShopTimezone } from "../../lib/local-time.js";
 
 const n = (q: ReturnType<typeof sql>) => sql<number>`${q}`.mapWith(Number);
@@ -124,6 +130,44 @@ export const analyticsRepository = {
       .groupBy(products.id, products.name)
       .orderBy(desc(views), products.name)
       .limit(limit);
+  },
+
+  /** Counts one more hit for the shop day, operator and page kind. */
+  async upsertCrawl(tx: Db, row: Omit<typeof crawls.$inferInsert, "hits">): Promise<void> {
+    await tx
+      .insert(crawls)
+      .values({ ...row, hits: 1 })
+      .onConflictDoUpdate({
+        target: [crawls.shopId, crawls.day, crawls.operator, crawls.pageKind],
+        set: { hits: sql`${crawls.hits} + 1` },
+      });
+  },
+
+  /** Hits per `by` over shop days `[fromDay, toDay]` (`YYYY-MM-DD`), most first. */
+  crawlHits(
+    tx: Db,
+    by: "operator" | "pageKind" | "day",
+    fromDay: string,
+    toDay: string
+  ): Promise<{ key: string; hits: number }[]> {
+    const column =
+      by === "operator" ? crawls.operator : by === "pageKind" ? crawls.pageKind : crawls.day;
+    const hits = n(sql`coalesce(sum(${crawls.hits}), 0)`);
+    return tx
+      .select({ key: sql<string>`${column}::text`, hits })
+      .from(crawls)
+      .where(and(gte(crawls.day, fromDay), lte(crawls.day, toDay)))
+      .groupBy(column)
+      .orderBy(by === "day" ? column : desc(hits), column);
+  },
+
+  /** Crawl rows of days before `beforeDay`, every shop. Call inside withSystem. */
+  async purgeCrawlsBefore(tx: Db, beforeDay: string): Promise<number> {
+    const gone = await tx
+      .delete(crawls)
+      .where(lt(crawls.day, beforeDay))
+      .returning({ shopId: crawls.shopId });
+    return gone.length;
   },
 
   /** Rows older than `before`, every shop. Call inside withSystem. */

@@ -5,6 +5,7 @@ export const MESSAGES_MARKETING = {
   meta: "ID Meta Pixel berupa 10–20 angka",
   tiktok: "ID TikTok Pixel tidak valid",
   google: "Kode verifikasi Google tidak valid",
+  bing: "Kode verifikasi Bing tidak valid",
   testCode: "Kode uji Meta tidak valid",
   token: "Token tidak valid",
 } as const;
@@ -35,6 +36,7 @@ export const marketingPatchSchema = z.object({
   meta_pixel_id: id(/^\d{10,20}$/, MESSAGES_MARKETING.meta),
   tiktok_pixel_id: id(/^[A-Z0-9]{15,25}$/, MESSAGES_MARKETING.tiktok, true),
   google_site_verification: id(/^[A-Za-z0-9_-]{10,100}$/, MESSAGES_MARKETING.google),
+  bing_site_verification: id(/^[A-Fa-f0-9]{32}$/, MESSAGES_MARKETING.bing),
   meta_test_event_code: id(/^[A-Za-z0-9_-]{4,40}$/, MESSAGES_MARKETING.testCode),
   meta_capi_token: token,
   tiktok_events_token: token,
@@ -49,6 +51,7 @@ export const marketingSchema = z.object({
   meta_pixel_id: z.string().nullable(),
   tiktok_pixel_id: z.string().nullable(),
   google_site_verification: z.string().nullable(),
+  bing_site_verification: z.string().nullable(),
   meta_test_event_code: z.string().nullable(),
   /** Tokens are never returned, only whether one is stored. */
   meta_capi_token_set: z.boolean(),

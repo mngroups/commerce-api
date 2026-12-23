@@ -322,6 +322,8 @@ export function toStoreOrder(
     shop_id: order.shopId,
     shop_name: shop.name,
     shop_timezone: shop.timezone,
+    // Buyer protection (contract 0.17) is not in this API yet: no refund to show.
+    refund: null,
     status: order.status,
     lines: lines
       .filter((l) => l.orderId === order.id)

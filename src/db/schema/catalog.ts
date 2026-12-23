@@ -1,3 +1,4 @@
+import type { FaqItem } from "@mono/commerce";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -48,6 +49,8 @@ export const products = pgTable(
     /** The seller's search title and description; null = derived from name and description. */
     seoTitle: varchar("seo_title", { length: 70 }),
     seoDescription: varchar("seo_description", { length: 160 }),
+    /** Questions and answers the seller wrote (plans with `ai_visibility`); kept after a downgrade. */
+    faq: jsonb("faq").$type<FaqItem[]>().notNull().default([]),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
