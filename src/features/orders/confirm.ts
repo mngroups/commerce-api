@@ -107,10 +107,7 @@ export async function confirmPaid(
     patch: {
       paymentChannel: p.channel ?? null,
       paidAt: p.now,
-      shipDeadlineAt:
-        direct && (protectedNow || !(shop && inTrial(shop)))
-          ? new Date(p.now.getTime() + SHIP_DEADLINE_MS)
-          : null,
+      shipDeadlineAt: direct ? new Date(p.now.getTime() + SHIP_DEADLINE_MS) : null,
       buyerProtected: protectedNow,
     },
   });

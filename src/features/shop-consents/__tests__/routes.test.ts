@@ -10,7 +10,7 @@ import {
 } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
-import { orders, outbox, shopConsents, shops } from "../../../db/schema/index.js";
+import { orderRefunds, orders, outbox, shopConsents, shops } from "../../../db/schema/index.js";
 import { createHandlers } from "../../../jobs/handlers.js";
 import { drainOutbox } from "../../../jobs/outbox.js";
 import { createSecretBox } from "../../../lib/secret-box.js";
@@ -280,7 +280,7 @@ describe("refund consent", () => {
       expect((await row(id)).paymentUrl).toBeNull();
     });
 
-    it("an order whose link predates the withdrawal is not protected when paid", async () => {
+    it("an order whose link predates the withdrawal is unprotected but keeps its deadline when paid", async () => {
       await accept();
       const id = await pending({ paymentUrl: "https://pay.test/x" });
       await call("DELETE");
@@ -292,7 +292,13 @@ describe("refund consent", () => {
       const o = await row(id);
       expect(o.status).toBe("paid");
       expect(o.buyerProtected).toBe(false);
-      expect(o.shipDeadlineAt).toBeNull();
+      expect(o.shipDeadlineAt).not.toBeNull();
+      // Past the deadline the sweep leaves it alone: no cancel, no refund.
+      const deps = { couriers: { cancelComing: async () => "none" as const } };
+      const late = new Date(o.shipDeadlineAt!.getTime() + 3_600_000);
+      expect((await cancelLateOrders(h().db, deps, late)).cancelled).toBe(0);
+      expect((await row(id)).status).toBe("paid");
+      expect(await h().db.select().from(orderRefunds)).toHaveLength(0);
     });
 
     it("an order paid while the consent stands is protected with a deadline", async () => {
