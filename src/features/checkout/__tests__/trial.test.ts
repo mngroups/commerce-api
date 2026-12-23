@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { startFakeBiteship } from "../../../../scripts/fake-biteship-lib.js";
 import { courierClient, courierEnv } from "../../../__tests__/couriers.js";
-import { markTrial, seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { markTrial, seedConsent, seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { ADDRESS, storeClient } from "../../../__tests__/store.js";
@@ -121,7 +121,33 @@ describe("checkout rules in the trial", () => {
     expect((await place("cod")).statusCode).toBe(201);
   });
 
+  it("a trial shop with a gateway but no refund consent is COD only, until it consents", async () => {
+    await couriers.connect();
+    await withGateway("midtrans");
+    expect((await view()).json().data.payment_methods).toEqual([]);
+    const cart = await cartWithItem();
+    const options = (await quote(cart)).json().data as { option_id: string; courier: string }[];
+    const jne = options.find((q) => q.courier === "JNE")!;
+    const place = () =>
+      store.checkout(cart, {
+        shops: [SHOP_A],
+        expected_total: 68500,
+        extra: {
+          shipping: { [SHOP_A]: { option_id: jne.option_id } },
+          address: ADDRESS,
+          payment: "online",
+        },
+      });
+    const refused = await place();
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json().message).toBe("Toko ini hanya menerima bayar di tempat (COD)");
+    await seedConsent(h().db);
+    expect((await view()).json().data.payment_methods).toEqual(["midtrans"]);
+    expect((await place()).statusCode).toBe(201);
+  });
+
   it("trial checkout never offers manual transfer or VA, in both gateways", async () => {
+    await seedConsent(h().db);
     await h()
       .db.update(shops)
       .set({ bankTransfer: { bank: "BCA", account_number: "1", account_name: "Ani" } })

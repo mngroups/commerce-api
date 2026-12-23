@@ -4210,6 +4210,56 @@
                           ],
                           "additionalProperties": false
                         },
+                        "consent": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "boolean"
+                            },
+                            "latest_version": {
+                              "type": "string"
+                            },
+                            "history": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "version": {
+                                    "type": "string"
+                                  },
+                                  "accepted_at": {
+                                    "type": "string"
+                                  },
+                                  "accepted_by_name": {
+                                    "type": "string"
+                                  },
+                                  "withdrawn_at": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "withdrawn_by_name": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "version",
+                                  "accepted_at",
+                                  "accepted_by_name",
+                                  "withdrawn_at",
+                                  "withdrawn_by_name"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "latest_version",
+                            "history"
+                          ],
+                          "additionalProperties": false
+                        },
                         "events": {
                           "type": "array",
                           "items": {
@@ -4251,6 +4301,7 @@
                         "refunds",
                         "quota_problem",
                         "frozen",
+                        "consent",
                         "events"
                       ],
                       "additionalProperties": false
@@ -4424,6 +4475,56 @@
                           ],
                           "additionalProperties": false
                         },
+                        "consent": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "boolean"
+                            },
+                            "latest_version": {
+                              "type": "string"
+                            },
+                            "history": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "version": {
+                                    "type": "string"
+                                  },
+                                  "accepted_at": {
+                                    "type": "string"
+                                  },
+                                  "accepted_by_name": {
+                                    "type": "string"
+                                  },
+                                  "withdrawn_at": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "withdrawn_by_name": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "version",
+                                  "accepted_at",
+                                  "accepted_by_name",
+                                  "withdrawn_at",
+                                  "withdrawn_by_name"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "latest_version",
+                            "history"
+                          ],
+                          "additionalProperties": false
+                        },
                         "events": {
                           "type": "array",
                           "items": {
@@ -4465,6 +4566,7 @@
                         "refunds",
                         "quota_problem",
                         "frozen",
+                        "consent",
                         "events"
                       ],
                       "additionalProperties": false
@@ -5163,6 +5265,212 @@
                     "data"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/refund-consent": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "consent": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "type": "string"
+                            },
+                            "accepted_at": {
+                              "type": "string"
+                            },
+                            "accepted_by_name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "accepted_at",
+                            "accepted_by_name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "current": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "required",
+                        "version",
+                        "consent",
+                        "current"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  }
+                },
+                "required": [
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "consent": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "type": "string"
+                            },
+                            "accepted_at": {
+                              "type": "string"
+                            },
+                            "accepted_by_name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "accepted_at",
+                            "accepted_by_name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "current": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "required",
+                        "version",
+                        "consent",
+                        "current"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
                 }
               }
             }

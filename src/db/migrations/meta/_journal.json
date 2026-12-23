@@ -344,6 +344,13 @@
       "when": 1798008682386,
       "tag": "0048_shipping_quota",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798016700946,
+      "tag": "0049_shop_consents",
+      "breakpoints": true
     }
   ]
 }

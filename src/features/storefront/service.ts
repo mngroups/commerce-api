@@ -24,6 +24,7 @@ import { activeAccount, servingPaymentAccount } from "../payments/accounts.js";
 import { hasFeature, limitsFor } from "../plans/service.js";
 import { TRIAL_CHANNELS } from "../protection/rules.js";
 import { inTrial } from "../protection/trial.js";
+import { hasCurrentConsent } from "../shop-consents/service.js";
 import { storefrontRepository as repo } from "./repository.js";
 import type { PreviewToken, StorefrontSellerView } from "./schema.js";
 import { allowedPresets, type ThemesInUse, themeFor, themesOf, usable } from "./themes.js";
@@ -209,6 +210,8 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
               ?.account
           : await activeAccount(tx, shopId);
         const trial = inTrial(shop);
+        // No consent, no online payment: a trial shop is then COD only.
+        const consented = !trial || (await hasCurrentConsent(tx, shopId));
         return {
           shop: {
             id: shop.id,
@@ -227,10 +230,10 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
             // A sandbox shop takes no real money, so never a bank transfer; a trial shop
             // only takes refundable gateway payments.
             ...(shop.bankTransfer && !shop.isSandbox && !trial ? ["manual_transfer"] : []),
-            ...(gateway ? [gateway.provider] : []),
+            ...(gateway && consented ? [gateway.provider] : []),
           ],
           payment_channels:
-            trial && gateway
+            trial && gateway && consented
               ? TRIAL_CHANNELS[gateway.provider as keyof typeof TRIAL_CHANNELS]
               : null,
           preview,

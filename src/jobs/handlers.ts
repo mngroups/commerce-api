@@ -1,9 +1,11 @@
+import { eq } from "drizzle-orm";
 import {
   type AdsClients,
   createMetaCapi,
   createTikTokEvents,
 } from "../adapters/ads/conversions.js";
 import type { Db } from "../db/client.js";
+import { shops } from "../db/schema/index.js";
 import { createIndexNow, type IndexNow } from "../features/indexnow/service.js";
 import { type MailContent, mailPayload } from "../features/mail/content.js";
 import { loadLook, OMZA_LOOK } from "../features/mail/look.js";
@@ -11,6 +13,7 @@ import { renderMail } from "../features/mail/render.js";
 import { deliverStaffLimit } from "../features/plans/staff-limit.js";
 import { createRefundHandler } from "../features/refunds/service.js";
 import { createServerEventSender } from "../features/server-events/service.js";
+import { type ConsentChange, consentMail } from "../features/shop-consents/mail.js";
 import type { AuthService } from "../integrations/auth-service.js";
 import type { SecretBox } from "../lib/secret-box.js";
 import type { Notification, NotificationSender } from "../ports/notifications.js";
@@ -126,6 +129,17 @@ export function createHandlers(deps: {
         tiktok: createTikTokEvents({ fetch: deps.fetch }),
       },
     }),
+    "shop.consent_changed": async (p, { shopId, tx }) => {
+      if (!shopId) return;
+      // The drain's transaction reads the shop; `shops` has no row-level policy.
+      const [shop] = await (tx ?? db)
+        .select({ billingEmail: shops.billingEmail, timezone: shops.timezone })
+        .from(shops)
+        .where(eq(shops.id, shopId));
+      if (!shop?.billingEmail) return;
+      const change = { ...(p as unknown as ConsentChange), at: new Date(String(p.at)) };
+      await notify(consentMail(change, shop, shop.billingEmail) as OutboxPayload, { shopId, tx });
+    },
     "order.refund": createRefundHandler({ gateways: deps.gateways ?? {}, box: deps.box ?? null }),
     ...(auth && {
       "staff_limit.changed": async (_p, { shopId }) => {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { REFUND_CONSENT_VERSION } from "@mono/commerce";
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import {
@@ -9,6 +10,7 @@ import {
   type ShopSubscriptionRow,
   type SubscriptionStatus,
   salesChannels,
+  shopConsents,
   shopSubscriptions,
   shops,
   variants,
@@ -139,4 +141,25 @@ export async function seedPlatformCategory(db: Db, slug = "pakaian-wanita"): Pro
     .from(platformCategories)
     .where(eq(platformCategories.slug, slug));
   return row!.id;
+}
+
+/** A refund consent the shop gave (current unless `withdrawn`); trial shops need one for online payment. */
+export async function seedConsent(
+  db: Db,
+  shopId = SHOP_A,
+  over: Partial<typeof shopConsents.$inferInsert> = {}
+) {
+  const [row] = await db
+    .insert(shopConsents)
+    .values({
+      shopId,
+      kind: "auto_refund",
+      version: REFUND_CONSENT_VERSION,
+      textSha256: "seed",
+      acceptedByUserId: "u1",
+      acceptedByName: "Ani",
+      ...over,
+    })
+    .returning();
+  return row!;
 }

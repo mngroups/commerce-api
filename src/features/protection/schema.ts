@@ -1,5 +1,6 @@
 import { FREEZE_REASONS, REFUND_STATUSES } from "@mono/commerce";
 import { z } from "zod";
+import { consentRecordSchema } from "../shop-consents/schema.js";
 
 export const protectionActionBodySchema = z.object({
   action: z.enum(["graduate", "trial", "freeze", "unfreeze"]),
@@ -20,6 +21,12 @@ export const protectionViewSchema = z.object({
   /** Biteship refused a booking for the monthly order quota, since when. */
   quota_problem: z.object({ since: z.string() }).nullable(),
   frozen: z.object({ at: z.string(), reason: z.enum(FREEZE_REASONS) }).nullable(),
+  /** The refund consent: whether one stands, and every row ever given, newest first. */
+  consent: z.object({
+    current: z.boolean(),
+    latest_version: z.string(),
+    history: z.array(consentRecordSchema),
+  }),
   events: z.array(
     z.object({
       action: z.string(),

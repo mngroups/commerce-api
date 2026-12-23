@@ -39,6 +39,7 @@ import { inTrial } from "../protection/trial.js";
 import { refundsRepository } from "../refunds/repository.js";
 import { COD_CONFIRM_MS, codHistory, codOffer, MESSAGE_COD_UNAVAILABLE } from "../shipping/cod.js";
 import type { ChosenQuote, QuoteItem, ShippingQuotes } from "../shipping/quotes.js";
+import { hasCurrentConsent } from "../shop-consents/service.js";
 import { releaseReservation, reserve } from "../stock/service.js";
 import { calcDiscount } from "../vouchers/calc.js";
 import { vouchersRepository } from "../vouchers/repository.js";
@@ -292,6 +293,9 @@ export function createCheckoutService(
               throw new AppError(422, MESSAGES_PROTECTION.codOnly);
             return { method: r.gateway.method, accountId: r.accountId };
           });
+      // A trial shop without the seller's refund consent is COD only as well.
+      if (!cod && inTrial(p.shop) && !(await hasCurrentConsent(tx, p.shop.id)))
+        throw new AppError(422, MESSAGES_PROTECTION.codOnly);
       const firstStatus = cod ? "awaiting_confirmation" : "pending_payment";
       const order = await orders.insertOrder(tx, {
         shopId: p.shop.id,

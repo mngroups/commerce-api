@@ -127,7 +127,9 @@ export function renderMail(
         code +
         rows +
         button +
-        (c.note ? para(c.note, "margin:22px 0 0;font-size:14px;line-height:22px;") : "")
+        (c.note
+          ? para(c.note, "margin:22px 0 0;font-size:14px;line-height:22px;white-space:pre-line;")
+          : "")
     ) +
     band(look.footer, "32px 24px 28px", footer) +
     `</table></body></html>`;

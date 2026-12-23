@@ -1,3 +1,4 @@
+import { REFUND_CONSENT_VERSION } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
 import { withSystem } from "../../db/with-shop.js";
@@ -6,6 +7,8 @@ import type { GatewayRegistry } from "../../ports/payment.js";
 import { refundsRepository } from "../refunds/repository.js";
 import { retryRefund, settleOutsideOmza } from "../refunds/service.js";
 import { activeShippingAccount } from "../shipping/accounts.js";
+import { consentHistory } from "../shop-consents/repository.js";
+import { currentOf, toConsentRecord } from "../shop-consents/service.js";
 import { MESSAGES_SHOPS } from "../shops/service.js";
 import { freezeShop, unfreezeShop } from "./freeze.js";
 import {
@@ -53,6 +56,7 @@ async function viewOf(tx: Db, shopId: string): Promise<ProtectionView> {
   for (const c of await refundsRepository.countByStatus(tx, shopId))
     refunds[c.status as keyof typeof refunds] = c.n;
   const quotaProblem = (await activeShippingAccount(tx, shopId))?.quotaProblem ?? null;
+  const consents = await consentHistory(tx, shopId, EVENTS_SHOWN);
   return {
     in_trial: inTrial(shop),
     trial_graduated_at: shop.trialGraduatedAt?.toISOString() ?? null,
@@ -68,6 +72,11 @@ async function viewOf(tx: Db, shopId: string): Promise<ProtectionView> {
       shop.ordersFrozenAt && shop.ordersFrozenReason
         ? { at: shop.ordersFrozenAt.toISOString(), reason: shop.ordersFrozenReason }
         : null,
+    consent: {
+      current: currentOf(consents[0] ?? null) !== null,
+      latest_version: REFUND_CONSENT_VERSION,
+      history: consents.map(toConsentRecord),
+    },
     events: events.map((e) => ({
       action: e.action,
       reason: e.reason,

@@ -28,3 +28,9 @@ export const MESSAGES_PROTECTION = {
     "Toko di masa awal mengirim lewat kurir Biteship. Pesan kurir dari halaman pesanan.",
   frozen: "Toko sedang tidak menerima pesanan",
 } as const;
+
+/**
+ * Refund-consent versions that are no longer current. Empty until an owner decides that a new
+ * text widens what Omza may do; older versions not listed here stay current.
+ */
+export const SUPERSEDED_REFUND_CONSENT_VERSIONS: readonly string[] = [];

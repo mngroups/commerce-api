@@ -4,7 +4,7 @@ import { AppError } from "@mono/server-kit";
 import { eq } from "drizzle-orm";
 import { startFakeBiteship } from "../../../../scripts/fake-biteship-lib.js";
 import { courierClient, courierEnv } from "../../../__tests__/couriers.js";
-import { markTrial, seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { markTrial, seedConsent, seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { ADDRESS, storeClient } from "../../../__tests__/store.js";
@@ -157,6 +157,7 @@ describe("checkout with xendit", () => {
 describe("trial payment methods", () => {
   it("limits methods for a trial shop", async () => {
     await markTrial(h().db, SHOP_A);
+    await seedConsent(h().db, SHOP_A);
     // A trial shop ships by Biteship only.
     await courierClient(h).connect();
     const { variant } = await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 });

@@ -62,6 +62,8 @@ import { orderCourierRoutes } from "./features/shipping/order-routes.js";
 import { createShippingQuotes } from "./features/shipping/quotes.js";
 import { shippingAccountRoutes } from "./features/shipping/seller-routes.js";
 import { createShippingAccountService } from "./features/shipping/seller-service.js";
+import { consentRoutes } from "./features/shop-consents/routes.js";
+import { createConsentService } from "./features/shop-consents/service.js";
 import { shopInfoRoutes } from "./features/shop-info/routes.js";
 import { createShopInfoService } from "./features/shop-info/service.js";
 import { createShopLocationService } from "./features/shops/location.js";
@@ -257,6 +259,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       hostSuffix: env.PLATFORM_HOST_SUFFIX,
     }),
   });
+  await app.register(consentRoutes, { service: createConsentService(opts.db) });
   await app.register(shopInfoRoutes, {
     service: createShopInfoService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
   });
