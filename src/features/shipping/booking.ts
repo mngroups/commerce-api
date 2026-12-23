@@ -28,7 +28,13 @@ import { ordersRepository } from "../orders/repository.js";
 import { MESSAGES_ORDERS } from "../orders/service.js";
 import { channelKind } from "../orders/state-machine.js";
 import { shipmentsRepository } from "../shipments/repository.js";
-import { keyOf, noteQuotaProblem, servingAccount, shippingAccountById } from "./accounts.js";
+import {
+  clearQuotaProblem,
+  keyOf,
+  noteQuotaProblem,
+  servingAccount,
+  shippingAccountById,
+} from "./accounts.js";
 import { applyCourierOrder } from "./apply.js";
 import { MESSAGES_COD } from "./cod.js";
 import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "./messages.js";
@@ -159,14 +165,16 @@ export function createBookingService(
   ): Promise<void> {
     const shopId = shipment.operatorShopId;
     if (result.ok) {
-      await apply(shopId, shipment.id, result.order, askedAt, by);
-      // A booking that works means the quota is not used up (any more).
-      await withShop(db, shopId, async (tx) => {
-        const account =
-          shipment.shippingAccountId && (await shippingAccountById(tx, shipment.shippingAccountId));
-        if (account) await noteQuotaProblem(tx, account, null);
+      // The same transaction records the booking and clears the quota mark: it worked.
+      return withShop(db, shopId, async (tx) => {
+        await applyCourierOrder(tx, {
+          shipmentId: shipment.id,
+          answer: result.order,
+          fetchedAt: askedAt,
+          ...by,
+        });
+        if (shipment.shippingAccountId) await clearQuotaProblem(tx, shipment.shippingAccountId);
       });
-      return;
     }
     switch (result.reason) {
       case "unknown":

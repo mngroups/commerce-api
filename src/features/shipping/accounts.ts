@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, notExists, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type Pickup,
@@ -127,27 +127,34 @@ export async function noteRatesProblem(
   });
 }
 
+/** Clears the order-quota mark. Writes (and locks) only when one is set. */
+export async function clearQuotaProblem(tx: Db, accountId: string): Promise<void> {
+  await tx
+    .update(t)
+    .set({ quotaProblem: null })
+    .where(and(eq(t.id, accountId), isNotNull(t.quotaProblem)));
+}
+
 /**
- * Marks (`code`) or clears (null) the order-quota refusal. True only when a mark was newly set,
- * so the seller is mailed once per problem; a second refusal changes nothing.
+ * Marks the order-quota refusal, or clears it (`code` null). True only when a mark was newly
+ * set, so the seller is mailed once per problem; a second refusal changes nothing.
  */
 export async function noteQuotaProblem(
   tx: Db,
   account: ShopShippingAccountRow,
   code: number | null
 ): Promise<boolean> {
-  // Read under the row lock: two refusals at once must not both count as the first.
-  const [row] = await tx.select().from(t).where(eq(t.id, account.id)).for("update");
-  const before = row?.quotaProblem ?? null;
   if (code === null) {
-    if (before) await updateShippingAccount(tx, account.id, { quotaProblem: null });
+    await clearQuotaProblem(tx, account.id);
     return false;
   }
-  if (before) return false;
-  await updateShippingAccount(tx, account.id, {
-    quotaProblem: { code, since: new Date().toISOString() },
-  });
-  return true;
+  // Set only where none is: two refusals at once cannot both count as the first.
+  const marked = await tx
+    .update(t)
+    .set({ quotaProblem: { code, since: new Date().toISOString() } })
+    .where(and(eq(t.id, account.id), isNull(t.quotaProblem)))
+    .returning({ id: t.id });
+  return marked.length > 0;
 }
 
 export async function disconnectActiveShipping(tx: Db, shopId: string): Promise<void> {

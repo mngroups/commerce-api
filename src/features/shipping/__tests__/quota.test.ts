@@ -84,6 +84,18 @@ describe("Biteship order quota", () => {
     expect((await account()).quotaProblem).toBeNull();
   });
 
+  it("a booking refused for another reason leaves the mark unset", async () => {
+    const id = await placed();
+    await couriers.connect();
+    for (const how of ["server", "balance", "unavailable"] as const) {
+      fake.failNext(how);
+      await book(id);
+    }
+    expect((await account()).quotaProblem).toBeNull();
+    expect(await mailSubjects()).not.toContain("Kuota pesanan Biteship habis");
+    expect(await queued("operator.alert")).toHaveLength(0);
+  });
+
   it("Periksa lagi clears the mark", async () => {
     const id = await placed();
     await couriers.connect();
