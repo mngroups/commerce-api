@@ -62,6 +62,8 @@ import { orderCourierRoutes } from "./features/shipping/order-routes.js";
 import { createShippingQuotes } from "./features/shipping/quotes.js";
 import { shippingAccountRoutes } from "./features/shipping/seller-routes.js";
 import { createShippingAccountService } from "./features/shipping/seller-service.js";
+import { shopInfoRoutes } from "./features/shop-info/routes.js";
+import { createShopInfoService } from "./features/shop-info/service.js";
 import { createShopLocationService } from "./features/shops/location.js";
 import { shopLocationRoutes } from "./features/shops/location-routes.js";
 import { createShopsRepository } from "./features/shops/repository.js";
@@ -254,6 +256,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       hostSuffix: env.PLATFORM_HOST_SUFFIX,
     }),
   });
+  await app.register(shopInfoRoutes, {
+    service: createShopInfoService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
+  });
   const storefront = createStorefrontService(opts.db, {
     singleShopId: env.SINGLE_SHOP_ID,
     previewSecret: env.STOREFRONT_PREVIEW_SECRET,
@@ -357,6 +362,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       box,
       hostSuffix: env.PLATFORM_HOST_SUFFIX,
       ads: opts.ads,
+      indexnowKey: env.INDEXNOW_KEY,
     }),
   });
 

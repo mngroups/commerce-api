@@ -60,6 +60,7 @@ export function createMarketingService(
       meta_pixel_id: m.meta_pixel_id ?? null,
       tiktok_pixel_id: m.tiktok_pixel_id ?? null,
       google_site_verification: m.google_site_verification ?? null,
+      bing_site_verification: m.bing_site_verification ?? null,
       meta_test_event_code: m.meta_test_event_code ?? null,
       meta_capi_token_set: Boolean(secrets.meta_capi_token),
       tiktok_events_token_set: Boolean(secrets.tiktok_events_token),

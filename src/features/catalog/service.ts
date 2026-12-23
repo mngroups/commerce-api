@@ -1,3 +1,4 @@
+import type { FaqItem } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
@@ -53,6 +54,7 @@ async function detail(tx: Db, product: ProductRow): Promise<ProductDetail> {
     status: product.status,
     seo_title: product.seoTitle,
     seo_description: product.seoDescription,
+    faq: product.faq,
     variants: vs.map((v) => ({
       id: v.id,
       sku: v.sku,
@@ -142,6 +144,17 @@ async function assertSeo(
   }
 }
 
+/** The FAQ to write: the seller's own on a plan with `ai_visibility`, else none (stored one kept). */
+async function faqToWrite(
+  tx: Db,
+  shopId: string,
+  faq: FaqItem[] | undefined,
+  limits: { singleShop: boolean }
+): Promise<FaqItem[] | undefined> {
+  if (faq === undefined) return undefined;
+  return (await hasFeature(tx, shopId, "ai_visibility", limits)) ? faq : undefined;
+}
+
 const changed = (tx: Db, shopId: string, productIds: string[]) =>
   enqueue(tx, { shopId, topic: "product.changed", payload: { product_ids: productIds } });
 
@@ -204,6 +217,7 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
           status: input.status,
           seoTitle: input.seo_title ?? null,
           seoDescription: input.seo_description ?? null,
+          faq: (await faqToWrite(tx, caller.shopId, input.faq, limits)) ?? [],
         });
         for (const v of input.variants) await addVariant(tx, caller, product.id, v);
         await changed(tx, caller.shopId, [product.id]);
@@ -229,6 +243,7 @@ export function createCatalogService(db: Db, opts: { singleShopId?: string } = {
           status: patch.status,
           seoTitle: patch.seo_title,
           seoDescription: patch.seo_description,
+          faq: await faqToWrite(tx, caller.shopId, patch.faq, limits),
         });
         await changed(tx, caller.shopId, [id]);
         return detail(tx, await mustProduct(tx, id));

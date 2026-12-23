@@ -9,6 +9,13 @@ const UTM_SHORT: Record<string, TrafficSource> = {
   wa: "whatsapp",
 };
 const UTM_KEYWORDS: [string, TrafficSource][] = [
+  // AI engines first: "gemini" must not fall through to a broader keyword.
+  ["chatgpt", "ai"],
+  ["openai", "ai"],
+  ["perplexity", "ai"],
+  ["gemini", "ai"],
+  ["copilot", "ai"],
+  ["claude", "ai"],
   ["instagram", "instagram"],
   ["facebook", "facebook"],
   ["tiktok", "tiktok"],
@@ -19,7 +26,21 @@ const UTM_KEYWORDS: [string, TrafficSource][] = [
 /** `host` is `domain` or a subdomain of it. */
 const under = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
+/** AI assistants. Checked before google: gemini.google.com matches the google pattern. */
+const AI_DOMAINS = [
+  "chatgpt.com",
+  "chat.openai.com",
+  "openai.com",
+  "perplexity.ai",
+  "gemini.google.com",
+  "copilot.microsoft.com",
+  "claude.ai",
+  "meta.ai",
+  "you.com",
+];
+
 const HOSTS: [(host: string) => boolean, TrafficSource][] = [
+  [(h) => AI_DOMAINS.some((d) => under(h, d)), "ai"],
   [(h) => under(h, "instagram.com"), "instagram"],
   [(h) => under(h, "facebook.com") || under(h, "fb.com") || under(h, "fb.me"), "facebook"],
   [(h) => under(h, "tiktok.com"), "tiktok"],

@@ -17,6 +17,7 @@ const EMPTY = {
   meta_pixel_id: null,
   tiktok_pixel_id: null,
   google_site_verification: null,
+  bing_site_verification: null,
 };
 
 beforeEach(async () => {
@@ -75,6 +76,8 @@ describe("/v1/shop/marketing", () => {
       ["meta_pixel_id", "12ab", "ID Meta Pixel berupa 10–20 angka"],
       ["tiktok_pixel_id", "short", "ID TikTok Pixel tidak valid"],
       ["google_site_verification", "a b", "Kode verifikasi Google tidak valid"],
+      ["bing_site_verification", "xyz", "Kode verifikasi Bing tidak valid"],
+      ["bing_site_verification", "A".repeat(33), "Kode verifikasi Bing tidak valid"],
     ];
     for (const [field, value, message] of cases) {
       const res = await patch({ [field]: value });
@@ -143,10 +146,43 @@ describe("storefront view marketing", () => {
   });
 });
 
+describe("Bing site verification", () => {
+  const code = "0123456789ABCDEFabcdef0123456789";
+
+  it("saves a 32-character hex code, clears it with a blank, and shows it in the view", async () => {
+    expect((await patch({ bing_site_verification: ` ${code} ` })).json().data).toMatchObject({
+      bing_site_verification: code,
+    });
+    expect((await storefront()).json().data.shop.marketing.bing_site_verification).toBe(code);
+    expect((await patch({ bing_site_verification: "" })).json().data).toMatchObject({
+      bing_site_verification: null,
+    });
+  });
+
+  it("is null in the view of a sandbox shop, a demo shop and a preview", async () => {
+    await patch({ bing_site_verification: code });
+    await markSandbox(h().db);
+    expect((await storefront()).json().data.shop.marketing.bing_site_verification).toBeNull();
+    await markSandbox(h().db, SHOP_A, false);
+    await h().db.update(shops).set({ isDemo: true }).where(eq(shops.id, SHOP_A));
+    expect((await storefront()).json().data.shop.marketing.bing_site_verification).toBeNull();
+    await h().db.update(shops).set({ isDemo: false }).where(eq(shops.id, SHOP_A));
+    const token = signPreviewToken(SECRET, SHOP_A, new Date(), 900);
+    const preview = await storefront({ "x-preview-token": token });
+    expect(preview.json().data.shop.marketing.bing_site_verification).toBeNull();
+  });
+});
+
 describe("growth plan limits", () => {
   it("are false on mulai and true on tumbuh and multichannel", async () => {
     const rows = await h().db.select().from(plans);
-    const keys = ["analytics_advanced", "seo_overrides", "server_events", "catalog_feed"] as const;
+    const keys = [
+      "analytics_advanced",
+      "seo_overrides",
+      "server_events",
+      "catalog_feed",
+      "ai_visibility",
+    ] as const;
     for (const r of rows) {
       for (const k of keys) expect(r.limits[k]).toBe(r.code !== "mulai");
     }

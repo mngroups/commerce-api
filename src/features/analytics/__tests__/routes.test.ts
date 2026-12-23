@@ -208,6 +208,18 @@ describe("GET /v1/analytics", () => {
     ]);
   });
 
+  it("counts a visit from an AI assistant as ai, and google stays google", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "tumbuh" });
+    await track(event({ referrer_host: "gemini.google.com" }));
+    await track(event({ utm_source: "chatgpt.com", referrer_host: "www.google.com" }));
+    await track(event({ referrer_host: "www.google.com" }));
+    const { sources } = (await analytics()).json().data;
+    expect(sources).toEqual([
+      { source: "ai", visitors: 2, sessions: 2 },
+      { source: "google", visitors: 1, sessions: 1 },
+    ]);
+  });
+
   it("needs shop.order:view and keeps shops apart", async () => {
     expect((await analytics("", ["shop.product:view"])).statusCode).toBe(403);
     expect((await csv("", ["shop.product:view"])).statusCode).toBe(403);

@@ -1,4 +1,4 @@
-import type { ShopAddress } from "@mono/commerce";
+import type { ShopAddress, ShopInfo } from "@mono/commerce";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -9,6 +9,7 @@ import {
   numeric,
   pgTable,
   text,
+  timestamp,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -24,6 +25,7 @@ export type ShopMarketing = {
   meta_pixel_id?: string | null;
   tiktok_pixel_id?: string | null;
   google_site_verification?: string | null;
+  bing_site_verification?: string | null;
   /** Meta's Test Events code: server events go to the test tab while it is set. */
   meta_test_event_code?: string | null;
 };
@@ -62,6 +64,10 @@ export const shops = pgTable(
       .notNull()
       .default({}),
     serverEvents: jsonb("server_events").$type<ShopServerEvents>().notNull().default({}),
+    /** The seller's store info page (plans with `ai_visibility`); kept after a downgrade. */
+    shopInfo: jsonb("shop_info").$type<ShopInfo>(),
+    /** When the last IndexNow ping went out; throttles the next one. */
+    indexnowPingedAt: timestamp("indexnow_pinged_at", { withTimezone: true }),
     orderExpiryHours: integer("order_expiry_hours").notNull().default(24),
     bankTransfer: jsonb("bank_transfer").$type<BankTransfer>(),
     flatShippingCost: money("flat_shipping_cost").notNull().default(0),

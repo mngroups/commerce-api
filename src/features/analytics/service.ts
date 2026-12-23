@@ -1,11 +1,11 @@
-import type { StoreEvent } from "@mono/commerce";
+import type { AiOperator, CrawlPageKind, StoreCrawl, StoreEvent } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import type { ShopRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { localDate, localDayStart, type ShopTimezone } from "../../lib/local-time.js";
-import { hasAdvancedAnalytics, MESSAGES_PLANS } from "../plans/service.js";
+import { hasAdvancedAnalytics, hasFeature, MESSAGES_PLANS } from "../plans/service.js";
 import { shopTimezone } from "../shops/timezone.js";
 import { analyticsRepository as repo } from "./repository.js";
 import type { Analytics, AnalyticsRange } from "./schema.js";
@@ -15,6 +15,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Events older than this are purged; the 90-day range is the longest a shop can see. */
 export const ANALYTICS_RETENTION_DAYS = 90;
 const TOP_PRODUCTS = 20;
+/** Crawl hits one shop may record per minute; the rest are dropped (the answer stays 204). */
+export const CRAWLS_PER_MINUTE = 600;
 
 /** `[from, to)` of the last `range` shop days, today included, and the period before it. */
 function periods(now: Date, range: number, tz: ShopTimezone) {
@@ -37,6 +39,53 @@ const CSV_HEADER = [
 
 export function createAnalyticsService(db: Db, opts: { singleShopId?: string } = {}) {
   const limitOpts = { singleShop: Boolean(opts.singleShopId) };
+  /** Per shop: the minute (epoch minutes) and the hits taken in it. Per instance, best effort. */
+  const crawlWindow = new Map<string, { minute: number; taken: number }>();
+
+  /** True while the shop is under its crawl budget for the minute `now` falls in. */
+  function crawlBudget(shopId: string, now: Date): boolean {
+    const minute = Math.floor(now.getTime() / 60_000);
+    const w = crawlWindow.get(shopId);
+    if (!w || w.minute !== minute) {
+      // A new minute resets everyone: stale entries never pile up.
+      if (crawlWindow.size > 5000) crawlWindow.clear();
+      crawlWindow.set(shopId, { minute, taken: 1 });
+      return true;
+    }
+    w.taken += 1;
+    return w.taken <= CRAWLS_PER_MINUTE;
+  }
+
+  /** The AI crawler report for shop days `[from, to)`; empty when the plan lacks it. */
+  async function aiCrawls(tx: Db, shopId: string, from: Date, to: Date, tz: ShopTimezone) {
+    const locked = !(await hasFeature(tx, shopId, "ai_visibility", limitOpts));
+    const fromDay = localDate(from, tz);
+    const toDay = localDate(new Date(to.getTime() - 1), tz);
+    const rows = locked
+      ? { operator: [], pageKind: [], day: [] }
+      : {
+          operator: await repo.crawlHits(tx, "operator", fromDay, toDay),
+          pageKind: await repo.crawlHits(tx, "pageKind", fromDay, toDay),
+          day: await repo.crawlHits(tx, "day", fromDay, toDay),
+        };
+    const onDay = new Map(rows.day.map((r) => [r.key, r.hits]));
+    const range = Math.round((to.getTime() - from.getTime()) / DAY_MS);
+    return {
+      locked,
+      total: rows.day.reduce((sum, r) => sum + r.hits, 0),
+      by_operator: rows.operator.map((r) => ({ operator: r.key as AiOperator, hits: r.hits })),
+      by_day: locked
+        ? []
+        : Array.from({ length: range }, (_, i) => {
+            const day = localDate(new Date(from.getTime() + i * DAY_MS), tz);
+            return { day, hits: onDay.get(day) ?? 0 };
+          }),
+      by_page_kind: rows.pageKind.map((r) => ({
+        page_kind: r.key as CrawlPageKind,
+        hits: r.hits,
+      })),
+    };
+  }
 
   /** The plan check and the shop's zone, both inside the caller's shop. */
   const context = async (tx: Db, shopId: string) => ({
@@ -95,6 +144,23 @@ export function createAnalyticsService(db: Db, opts: { singleShopId?: string } =
           device: event.device,
         });
       });
+    },
+
+    /**
+     * Counts one AI crawler hit on the shop's own day. Nothing for a demo or sandbox shop, and
+     * nothing once the shop is over its per-minute budget. Collected on every plan.
+     */
+    async trackCrawl(shop: ShopRow, crawl: StoreCrawl, now: Date = new Date()): Promise<void> {
+      if (shop.isSandbox || shop.isDemo) return;
+      if (!crawlBudget(shop.id, now)) return;
+      await withShop(db, shop.id, (tx) =>
+        repo.upsertCrawl(tx, {
+          shopId: shop.id,
+          day: localDate(now, shop.timezone),
+          operator: crawl.operator,
+          pageKind: crawl.page_kind,
+        })
+      );
     },
 
     summary(caller: ShopCaller, range: AnalyticsRange, now: Date = new Date()): Promise<Analytics> {
@@ -167,6 +233,7 @@ export function createAnalyticsService(db: Db, opts: { singleShopId?: string } =
               views: p.views,
               add_to_cart: p.addToCart,
             })) ?? null,
+          ai_crawls: await aiCrawls(tx, caller.shopId, from, to, tz),
         };
       });
     },
@@ -188,11 +255,15 @@ export function createAnalyticsService(db: Db, opts: { singleShopId?: string } =
   };
 }
 
-/** The sweep's retention: drops events older than 90 days, every shop. */
+/** The sweep's retention: drops events and crawl counts older than 90 days, every shop. */
 export function purgeOldEvents(db: Db, now: Date = new Date()): Promise<number> {
   const before = new Date(now.getTime() - ANALYTICS_RETENTION_DAYS * DAY_MS);
   // system: platform-wide housekeeping across shops; it returns no shop data.
-  return withSystem(db, (tx) => repo.purgeBefore(tx, before));
+  return withSystem(db, async (tx) => {
+    // A day's rows go once the day is more than 90 days back (UTC date; a day's slack at most).
+    await repo.purgeCrawlsBefore(tx, before.toISOString().slice(0, 10));
+    return repo.purgeBefore(tx, before);
+  });
 }
 
 export type AnalyticsService = ReturnType<typeof createAnalyticsService>;

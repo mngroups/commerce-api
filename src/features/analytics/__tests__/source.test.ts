@@ -46,4 +46,40 @@ describe("sourceOf", () => {
     expect(from("TOKOA.com:443")).toBe("direct");
     expect(from("www.tokoa.com")).toBe("direct");
   });
+
+  it("maps AI assistants to ai, before google, whatever the case", () => {
+    expect(from("gemini.google.com")).toBe("ai");
+    expect(from("google.com")).toBe("google");
+    expect(from("www.google.co.id")).toBe("google");
+    for (const host of [
+      "chatgpt.com",
+      "chat.openai.com",
+      "openai.com",
+      "www.perplexity.ai",
+      "copilot.microsoft.com",
+      "claude.ai",
+      "meta.ai",
+      "you.com",
+    ]) {
+      expect(from(host)).toBe("ai");
+    }
+    expect(from("notyou.com")).toBe("other");
+    expect(from("microsoft.com")).toBe("other");
+  });
+
+  it("maps AI utm_source values to ai, before the other keywords", () => {
+    for (const utm of [
+      "chatgpt.com",
+      "ChatGPT",
+      "perplexity",
+      "openai",
+      "gemini",
+      "copilot",
+      "claude",
+    ]) {
+      expect(from(null, utm)).toBe("ai");
+      expect(from("www.google.com", utm)).toBe("ai");
+    }
+    expect(from(null, "google")).toBe("google");
+  });
 });

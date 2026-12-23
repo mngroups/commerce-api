@@ -1,3 +1,4 @@
+import { faqItemSchema, PRODUCT_FAQ_MAX } from "@mono/commerce";
 import { z } from "zod";
 
 const money = z.number().int().min(0).max(1_000_000_000);
@@ -24,6 +25,9 @@ const seoText = (max: number) =>
     .transform((v) => (v === "" ? null : v))
     .nullable();
 
+/** Needs `ai_visibility`: without it a write is ignored and the stored FAQ kept. */
+const faqList = z.array(faqItemSchema).max(PRODUCT_FAQ_MAX);
+
 export const productCreateSchema = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().max(10_000).default(""),
@@ -34,6 +38,7 @@ export const productCreateSchema = z.object({
   /** Needs `seo_overrides` when not null. */
   seo_title: seoText(70).optional(),
   seo_description: seoText(160).optional(),
+  faq: faqList.optional(),
   variants: z.array(variantInputSchema).min(1).max(100),
 });
 
@@ -46,6 +51,7 @@ export const productPatchSchema = z
     status: z.enum(["draft", "active"]),
     seo_title: seoText(70),
     seo_description: seoText(160),
+    faq: faqList,
   })
   .partial();
 
@@ -93,6 +99,8 @@ export const productDetailSchema = z.object({
   status: z.enum(["draft", "active", "archived"]),
   seo_title: z.string().nullable(),
   seo_description: z.string().nullable(),
+  /** What is stored, whatever the plan. */
+  faq: z.array(faqItemSchema),
   variants: z.array(variantSchema),
   media: z.array(
     z.object({ id: z.string(), s3_key: z.string(), alt: z.string(), position: z.number() })

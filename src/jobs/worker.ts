@@ -35,6 +35,7 @@ const jobs = createJobs({
   auth: syncsStaffLimits(env) ? authServiceFromEnv(env) : undefined,
   box,
   hostSuffix: env.PLATFORM_HOST_SUFFIX,
+  indexnowKey: env.INDEXNOW_KEY,
 });
 const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => stop.abort());

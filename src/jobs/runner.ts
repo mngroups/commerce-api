@@ -61,6 +61,8 @@ export function createJobs(deps: {
   /** `PLATFORM_HOST_SUFFIX`, for the storefront URL in server events. */
   hostSuffix?: string;
   ads?: AdsClients;
+  /** `INDEXNOW_KEY`; unset = no IndexNow pings. */
+  indexnowKey?: string;
 }): Jobs {
   const handlers = createHandlers({
     db: deps.db,
@@ -73,6 +75,7 @@ export function createJobs(deps: {
     box: deps.box,
     hostSuffix: deps.hostSuffix,
     ads: deps.ads,
+    indexnowKey: deps.indexnowKey,
   });
   return {
     sweep: async () => {

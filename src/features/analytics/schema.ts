@@ -1,4 +1,4 @@
-import { DEVICE_CLASSES } from "@mono/commerce";
+import { AI_OPERATORS, CRAWL_PAGE_KINDS, DEVICE_CLASSES } from "@mono/commerce";
 import { z } from "zod";
 import { TRAFFIC_SOURCES } from "../../db/schema/index.js";
 import { SHOP_TIMEZONES } from "../../lib/local-time.js";
@@ -11,6 +11,18 @@ export const analyticsQuerySchema = z.object({
 });
 
 const metric = z.object({ value: z.number(), previous: z.number() });
+
+/** AI crawler hits over the range (`ai_visibility`); zeros and empty arrays when locked. */
+export const aiCrawlsSchema = z.object({
+  locked: z.boolean(),
+  total: z.number(),
+  /** Most hits first. */
+  by_operator: z.array(z.object({ operator: z.enum(AI_OPERATORS), hits: z.number() })),
+  /** Every shop day in the range, oldest first, zero-filled. */
+  by_day: z.array(z.object({ day: z.string(), hits: z.number() })),
+  /** Most hits first. */
+  by_page_kind: z.array(z.object({ page_kind: z.enum(CRAWL_PAGE_KINDS), hits: z.number() })),
+});
 
 export const analyticsSchema = z.object({
   range: z.number(),
@@ -66,6 +78,7 @@ export const analyticsSchema = z.object({
       })
     )
     .nullable(),
+  ai_crawls: aiCrawlsSchema,
 });
 
 export type Analytics = z.infer<typeof analyticsSchema>;

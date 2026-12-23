@@ -94,6 +94,11 @@ export const envSchema = z
     /** The Omza storefront's revalidate endpoint, for shops without their own. */
     STOREFRONT_REVALIDATE_URL: z.url().optional(),
     STOREFRONT_REVALIDATE_SECRET: z.string().min(32).optional(),
+    /** IndexNow key (8-128 of A-Z, a-z, 0-9, -): shops serve it at /indexnow.txt. Unset → no pings. */
+    INDEXNOW_KEY: z
+      .string()
+      .regex(/^[A-Za-z0-9-]{8,128}$/)
+      .optional(),
 
     // The mall frontend's server credential for /store/v1/mall/*: 1–2 comma-separated
     // secrets (two while rotating), each ≥ 32 chars. Unset → no mall routes.
