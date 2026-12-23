@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { AdClick } from "@mono/commerce";
 import { desc, eq } from "drizzle-orm";
 import {
   markSandbox,
@@ -25,6 +26,7 @@ import {
   voucherRedemptions,
   vouchers,
 } from "../../../db/schema/index.js";
+import { adClickOf } from "../service.js";
 
 const h = setupApp();
 const store = storeClient(h);
@@ -87,6 +89,90 @@ describe("ad attribution", () => {
       extra: { attribution: { ...attribution, user_agent: "x".repeat(501) } },
     });
     expect(res.statusCode).toBe(422);
+  });
+});
+
+describe("ad click", () => {
+  const DAY = 86_400_000;
+  const click = (over: Record<string, unknown> = {}) => ({
+    utm_source: "facebook",
+    utm_medium: "paid",
+    utm_campaign: "promo",
+    utm_content: "video-1",
+    ad_id: "120385",
+    campaign_id: "9001",
+    clicked_at: new Date(Date.now() - 2 * DAY).toISOString(),
+    ...over,
+  });
+  async function place(ad_click: unknown) {
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    const res = await store.checkout(cart, {
+      expected_total: 60000,
+      shops: [SHOP_A],
+      extra: { ad_click },
+    });
+    const rows = await h().db.select().from(orders);
+    return { res, row: rows[0] };
+  }
+
+  it("stores the whole click on a normal shop's order", async () => {
+    const sent = click();
+    const { res, row } = await place(sent);
+    expect(res.statusCode).toBe(201);
+    expect(row?.adClick).toEqual(sent);
+  });
+
+  it("clips a 300-char campaign name to 100 and still places the order", async () => {
+    const { res, row } = await place(click({ utm_campaign: "c".repeat(300) }));
+    expect(res.statusCode).toBe(201);
+    expect(row?.adClick?.utm_campaign).toBe("c".repeat(100));
+  });
+
+  it("keeps no click older than the 7-day window", async () => {
+    const { res, row } = await place(
+      click({ clicked_at: new Date(Date.now() - 8 * DAY).toISOString() })
+    );
+    expect(res.statusCode).toBe(201);
+    expect(row?.adClick).toBeNull();
+  });
+});
+
+describe("adClickOf", () => {
+  const NOW = new Date("2026-12-23T00:00:00Z");
+  const shop = { isSandbox: false, isDemo: false };
+  const base: Omit<AdClick, "clicked_at"> = {
+    utm_source: "facebook",
+    utm_medium: "paid",
+    utm_campaign: "promo",
+    utm_content: null,
+    ad_id: null,
+    campaign_id: null,
+  };
+  const at = (ms: number): AdClick => ({
+    ...base,
+    clicked_at: new Date(NOW.getTime() + ms).toISOString(),
+  });
+  const call = (c: AdClick | null, s = shop, ch = "own_store") =>
+    adClickOf({ ad_click: c }, s, ch, NOW);
+
+  it("keeps a recent click and drops the unusable ones", () => {
+    expect(call(at(-1000))).toEqual(at(-1000));
+    expect(call(null)).toBeNull();
+    expect(call({ ...at(-1000), utm_campaign: null })).toBeNull();
+    expect(call(at(-1000), { isSandbox: false, isDemo: true })).toBeNull();
+    expect(call(at(-1000), { isSandbox: true, isDemo: false })).toBeNull();
+    expect(call(at(-1000), shop, "mall")).toBeNull();
+  });
+
+  it("keeps a click from the future (fast buyer clock), stamped now", () => {
+    expect(call(at(2 * 3_600_000))).toEqual({ ...at(0) });
+    expect(call(at(2 * 3_600_000))?.clicked_at).toBe(NOW.toISOString());
+  });
+
+  it("drops a click at the window edge and beyond", () => {
+    expect(call(at(-7 * 86_400_000 + 1000))).not.toBeNull();
+    expect(call(at(-7 * 86_400_000 - 1000))).toBeNull();
   });
 });
 

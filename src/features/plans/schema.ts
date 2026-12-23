@@ -15,6 +15,7 @@ export const planLimitsSchema = z.object({
   server_events: z.boolean().default(false),
   catalog_feed: z.boolean().default(false),
   ai_visibility: z.boolean().default(false),
+  ads_report: z.boolean().default(false),
   marketplace_channels: z.number().nullable(),
 });
 

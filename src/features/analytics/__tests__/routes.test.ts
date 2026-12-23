@@ -44,6 +44,15 @@ const csv = async (query = "", perms = VIEW) =>
   h().app.inject({ url: `/v1/analytics/export.csv${query}`, headers: await h().as(perms) });
 
 describe("POST /store/v1/events", () => {
+  it("stores the ad fields", async () => {
+    const res = await track(
+      event({ utm_content: "video-1", ad_id: "120385", campaign_id: "9001" })
+    );
+    expect(res.statusCode).toBe(204);
+    const [row] = await stored();
+    expect(row).toMatchObject({ utmContent: "video-1", adId: "120385", campaignId: "9001" });
+  });
+
   it("stores the event with its source and answers 204", async () => {
     const res = await track(
       event({ referrer_host: "l.instagram.com", utm_campaign: "promo-des", path: "/produk/kaos" })

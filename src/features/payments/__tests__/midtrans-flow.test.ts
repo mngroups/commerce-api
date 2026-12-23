@@ -60,11 +60,11 @@ const connect = async (serverKey = SERVER_KEY, extra: Record<string, string> = {
     },
   });
 
-async function placeOrder() {
+async function placeOrder(extra: Record<string, unknown> = {}) {
   const { variant } = await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 });
   const cart = await store.newCart();
   await store.add(cart, variant.id, 1);
-  const res = await store.checkout(cart, { expected_total: 50000, shops: [SHOP_A] });
+  const res = await store.checkout(cart, { expected_total: 50000, shops: [SHOP_A], extra });
   return res.json().data.orders[0] as { id: string; payment: { method: string } };
 }
 
@@ -192,6 +192,20 @@ describe("Midtrans as a shop's gateway", () => {
     expect(sandbox.json().message).toBe(MESSAGES_KEY_MODE.sandboxShop);
     expect((await connect(SANDBOX_KEY)).statusCode).toBe(200);
     expect((await placeOrder()).payment.method).toBe("midtrans");
+  });
+
+  it("keeps no ad click on a sandbox shop's order", async () => {
+    await markSandbox(h().db);
+    expect((await connect(SANDBOX_KEY)).statusCode).toBe(200);
+    const order = await placeOrder({
+      ad_click: {
+        utm_campaign: "promo",
+        ad_id: "120385",
+        clicked_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+      },
+    });
+    const [row] = await h().db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row?.adClick).toBeNull();
   });
 
   it("takes no order in mode uji without a sandbox gateway: no real money", async () => {

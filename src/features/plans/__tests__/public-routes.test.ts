@@ -47,6 +47,8 @@ describe("GET /v1/public/plans", () => {
     expect(has(mulai, "custom_logo")).toBe(false);
     expect(has(mulai, "custom_domain")).toBe(false);
     expect(has(mulai, "ai_visibility")).toBe(false);
+    expect(has(mulai, "ads_report")).toBe(false);
+    expect(has(tumbuh, "ads_report")).toBe(true);
     expect(has(tumbuh, "custom_domain")).toBe(true);
     const first = PLAN_FEATURES[0];
     expect(mulai.features[0]).toEqual({

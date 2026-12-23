@@ -1,7 +1,9 @@
 import {
+  AD_CLICK_WINDOW_DAYS,
   type Address,
   type CheckoutInput,
   type CheckoutResult,
+  hasAd,
   isMallChannel,
   type ShippingQuote,
   type StoreOrder,
@@ -11,6 +13,7 @@ import type { Db } from "../../db/client.js";
 import type {
   BuyerRow,
   CartItemRow,
+  OrderAdClick,
   OrderAttribution,
   OrderRow,
   ShopRow,
@@ -114,6 +117,25 @@ export function attributionOf(input: Pick<CheckoutInput, "attribution">): OrderA
     ttclid: a.ttclid || null,
     user_agent: a.user_agent || null,
   };
+}
+
+/**
+ * The Meta ad click to record on an order, or null. Only a storefront order on a real shop keeps
+ * one, and only while the click names an ad or campaign and sits inside the attribution window
+ * (a click stamped in the future is a fast buyer clock: kept, with clicked_at set to now).
+ */
+export function adClickOf(
+  input: Pick<CheckoutInput, "ad_click">,
+  shop: { isSandbox: boolean; isDemo: boolean },
+  channelType: string,
+  now: Date
+): OrderAdClick | null {
+  const click = input.ad_click;
+  if (!click || !hasAd(click)) return null;
+  if (shop.isSandbox || shop.isDemo || channelType !== "own_store") return null;
+  const age = now.getTime() - new Date(click.clicked_at).getTime();
+  if (age > AD_CLICK_WINDOW_DAYS * 24 * HOUR_MS) return null;
+  return age < 0 ? { ...click, clicked_at: now.toISOString() } : click;
 }
 
 export function createCheckoutService(
@@ -322,6 +344,7 @@ export function createCheckoutService(
         courierCode: p.quote.courierCode,
         serviceCode: p.quote.serviceCode,
         attribution: attributionOf(input),
+        adClick: adClickOf(input, p.shop, channel.type, ctx.now),
       });
       const lines = await orders.insertLines(
         tx,

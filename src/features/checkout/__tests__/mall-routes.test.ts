@@ -69,6 +69,27 @@ describe("mall checkout", () => {
     expect(order?.platformFeeBps).toBe(300);
   });
 
+  it("keeps no ad click on a mall order", async () => {
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    const res = await store.checkout(cart, {
+      expected_total: 10000,
+      shops: [SHOP_A],
+      url: "/store/v1/mall/checkout",
+      headers: MALL,
+      extra: {
+        ad_click: {
+          utm_campaign: "promo",
+          ad_id: "120385",
+          clicked_at: new Date(Date.now() - 86_400_000).toISOString(),
+        },
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    const [row] = await h().db.select().from(orders);
+    expect(row?.adClick).toBeNull();
+  });
+
   it("refuses a product the seller kept off the mall", async () => {
     const kept = (await seedProduct(h().db, SHOP_A, { slug: "polos", onHand: 5, price: 10000 }))
       .variant.id;

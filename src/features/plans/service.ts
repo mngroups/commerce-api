@@ -37,6 +37,7 @@ export const MESSAGES_PLANS = {
   serverEvents: "Conversions API tersedia mulai paket Tumbuh",
   seoOverrides: "SEO per produk tersedia mulai paket Tumbuh",
   aiVisibility: "Info toko dan visibilitas AI tersedia mulai paket Tumbuh",
+  adsReport: "Laporan iklan tersedia mulai paket Tumbuh",
   noPlan: "Paket tidak ditemukan",
   badTransition: "Status langganan tidak bisa diubah ke sini",
 } as const;
@@ -147,7 +148,8 @@ export type GrowthFeature =
   | "server_events"
   | "seo_overrides"
   | "catalog_feed"
-  | "ai_visibility";
+  | "ai_visibility"
+  | "ads_report";
 
 export async function hasFeature(
   tx: Db,

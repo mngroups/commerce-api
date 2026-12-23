@@ -42,6 +42,8 @@ export type PlanLimits = {
   catalog_feed: boolean;
   /** Store info page, product FAQ and the AI crawler report. Missing reads false. */
   ai_visibility: boolean;
+  /** The ads report (orders and revenue per ad). Missing reads false. */
+  ads_report: boolean;
   marketplace_channels: number | null;
 };
 

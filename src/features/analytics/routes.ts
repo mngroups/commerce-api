@@ -6,7 +6,12 @@ import { z } from "zod";
 import { shopCallerOf } from "../../auth-context.js";
 import type { ShopRow } from "../../db/schema/index.js";
 import { PERMISSIONS } from "../../permissions.js";
-import { type AnalyticsRange, analyticsQuerySchema, analyticsSchema } from "./schema.js";
+import {
+  type AnalyticsRange,
+  adsReportSchema,
+  analyticsQuerySchema,
+  analyticsSchema,
+} from "./schema.js";
 import { type AnalyticsService, CRAWLS_PER_MINUTE } from "./service.js";
 
 const rangeOf = (q: { range: "7" | "30" | "90" }) => Number(q.range) as AnalyticsRange;
@@ -27,6 +32,20 @@ export const analyticsRoutes: FastifyPluginAsyncZod<{ service: AnalyticsService 
     },
     async (request, reply) => {
       reply.ok(await service.summary(shopCallerOf(request.user), rangeOf(request.query)));
+    }
+  );
+
+  app.get(
+    "/v1/analytics/ads",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.orderView),
+      schema: {
+        querystring: analyticsQuerySchema,
+        response: { 200: envelopeSchema(adsReportSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await service.ads(shopCallerOf(request.user), rangeOf(request.query)));
     }
   );
 

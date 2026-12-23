@@ -88,6 +88,7 @@ describe("GET /v1/shop/plan", () => {
       "server_events",
       "catalog_feed",
       "ai_visibility",
+      "ads_report",
     ]) {
       expect(by[key]).toMatchObject({ has: false, unlocked_by: "Omza Tumbuh" });
     }
@@ -100,6 +101,7 @@ describe("GET /v1/shop/plan", () => {
     const by = Object.fromEntries(features.map((f: { key: string }) => [f.key, f]));
     expect(by.vouchers).toMatchObject({ has: true, unlocked_by: null });
     expect(by.ai_visibility).toMatchObject({ has: true, unlocked_by: null });
+    expect(by.ads_report).toMatchObject({ has: true, unlocked_by: null });
     expect(by.custom_logo).toMatchObject({ has: false, unlocked_by: "Omza Multi-channel" });
   });
 

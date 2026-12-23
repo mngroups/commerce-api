@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, isNotNull, lt, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNotNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   aiCrawlDaily as crawls,
@@ -8,6 +8,7 @@ import {
   salesChannels,
 } from "../../db/schema/index.js";
 import type { ShopTimezone } from "../../lib/local-time.js";
+import type { AdOrderRow, AdSessionRow } from "./ads.js";
 
 const n = (q: ReturnType<typeof sql>) => sql<number>`${q}`.mapWith(Number);
 const visitors = () => n(sql`count(distinct ${e.visitorId})`);
@@ -130,6 +131,49 @@ export const analyticsRepository = {
       .groupBy(products.id, products.name)
       .orderBy(desc(views), products.name)
       .limit(limit);
+  },
+
+  /** Events carrying an ad field, per campaign, ad and raw (lower-cased) `utm_source`. */
+  async adSessions(tx: Db, from: Date, to: Date): Promise<AdSessionRow[]> {
+    const source = sql<string | null>`lower(${e.utmSource})`;
+    return tx
+      .select({
+        campaignId: e.campaignId,
+        campaign: e.utmCampaign,
+        adId: e.adId,
+        content: e.utmContent,
+        source,
+        sessions: sessions(),
+        addToCart: sessionsWith("add_to_cart"),
+        lastSeen: sql<string>`max(${e.occurredAt})`.mapWith((v) => new Date(v)),
+      })
+      .from(e)
+      .where(
+        and(
+          inEvents(from, to),
+          or(isNotNull(e.utmCampaign), isNotNull(e.adId), isNotNull(e.campaignId))
+        )
+      )
+      .groupBy(e.campaignId, e.utmCampaign, e.adId, e.utmContent, source);
+  },
+
+  /** Own-store orders paid in `[from, to)` that came from an ad click. */
+  async adOrders(tx: Db, from: Date, to: Date): Promise<AdOrderRow[]> {
+    const rows = await tx
+      .select({ adClick: orders.adClick, paidAt: orders.paidAt, total: orders.total })
+      .from(orders)
+      .innerJoin(salesChannels, channelOf)
+      .where(and(paidIn(from, to), isNotNull(orders.adClick)));
+    return rows.map((r) => ({ adClick: r.adClick!, paidAt: r.paidAt!, total: r.total }));
+  },
+
+  /** When the shop's earliest ad-click order was placed, or null before any. */
+  async firstAdOrderAt(tx: Db): Promise<Date | null> {
+    const [row] = await tx
+      .select({ at: sql<string | null>`min(${orders.createdAt})` })
+      .from(orders)
+      .where(isNotNull(orders.adClick));
+    return row?.at ? new Date(row.at) : null;
   },
 
   /** Counts one more hit for the shop day, operator and page kind. */
