@@ -1,12 +1,26 @@
+import { randomBytes } from "node:crypto";
+import { AppError } from "@mono/server-kit";
 import { eq } from "drizzle-orm";
 import { type FakeFailure, startFakeBiteship } from "../../../../scripts/fake-biteship-lib.js";
 import { enableCod, placeCod } from "../../../__tests__/cod.js";
 import { courierClient, courierEnv, PICKUP, TEST_KEY } from "../../../__tests__/couriers.js";
-import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import { markTrial, seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { ADDRESS, storeClient } from "../../../__tests__/store.js";
-import { orders, salesChannels, shipments, variants } from "../../../db/schema/index.js";
+import { createBiteship } from "../../../adapters/shipping/biteship.js";
+import {
+  orderRefunds,
+  orders,
+  salesChannels,
+  shipments,
+  shops,
+  variants,
+} from "../../../db/schema/index.js";
+import { createSecretBox } from "../../../lib/secret-box.js";
+import { insertAccount } from "../../payments/accounts.js";
+import { cancelLateOrders } from "../../protection/deadline.js";
+import { createBookingService } from "../booking.js";
 import { MESSAGES_COD } from "../cod.js";
 import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "../messages.js";
 
@@ -589,5 +603,194 @@ describe("booking a COD parcel", () => {
     expect(s.bookings()[0]?.body).not.toHaveProperty("destination_cash_on_delivery");
     const [row] = await s.rows();
     expect(row?.codAmount).toBe(0);
+  });
+});
+
+describe("cancelling a coming courier for the system", () => {
+  const KEY = randomBytes(32).toString("base64");
+  const s = setup({ PAYMENT_CREDENTIALS_KEY: KEY });
+  const service = () =>
+    createBookingService(s.h().db, {
+      aggregator: createBiteship({ baseUrl: fake.url }),
+      box: createSecretBox(KEY),
+      sandboxCheckout: false,
+    });
+  const booked = async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    return id;
+  };
+
+  it("cancels a pending courier", async () => {
+    const id = await booked();
+    expect(await service().cancelComing(SHOP_A, id)).toBe("cancelled");
+    expect(fake.requests.at(-1)?.path).toMatch(/cancel$/);
+    expect([...fake.parcels.values()][0]?.status).toBe("cancelled");
+    expect((await s.detail(id)).courier).toMatchObject({ status: "failed" });
+  });
+
+  it("answers picked when the parcel already moved, and records it", async () => {
+    const id = await booked();
+    fake.setStatus([...fake.parcels.keys()][0]!, "picked");
+    expect(await service().cancelComing(SHOP_A, id)).toBe("picked");
+    expect((await s.detail(id)).status).toBe("shipped");
+  });
+
+  it("throws when Biteship does not answer, so the caller retries", async () => {
+    const id = await booked();
+    fake.failNext("timeout", "timeout");
+    await expect(service().cancelComing(SHOP_A, id)).rejects.toThrow();
+    expect((await s.detail(id)).courier).toMatchObject({ status: "pending" });
+  });
+
+  it("rejects, never answers picked, for a booking Biteship has not named yet", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    fake.failNext("timeout");
+    await s.book(id);
+    await expect(service().cancelComing(SHOP_A, id)).rejects.toMatchObject({
+      code: 409,
+      message: MESSAGES_SHIPPING.checking,
+    });
+  });
+
+  it("gives up a booking Biteship never named once it is old enough, answering cancelled", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    fake.failNext("timeout");
+    await s.book(id);
+    await s
+      .h()
+      .db.update(shipments)
+      .set({ createdAt: new Date(Date.now() - 11 * 60_000) });
+    expect(await service().cancelComing(SHOP_A, id)).toBe("cancelled");
+    expect(await service().cancelComing(SHOP_A, id)).toBe("none");
+    expect((await s.detail(id)).courier).toMatchObject({ status: "failed" });
+  });
+
+  it("rejects on a 409 that is not the already-moving refusal", async () => {
+    const id = await booked();
+    const real = createBiteship({ baseUrl: fake.url });
+    const other = createBookingService(s.h().db, {
+      aggregator: {
+        ...real,
+        cancel: async () => {
+          throw new AppError(409, "lain");
+        },
+      },
+      box: createSecretBox(KEY),
+      sandboxCheckout: false,
+    });
+    await expect(other.cancelComing(SHOP_A, id)).rejects.toMatchObject({ code: 409 });
+  });
+
+  it("answers cancelled when the refusal comes with a parcel that sync shows as failed", async () => {
+    const id = await booked();
+    fake.setStatus([...fake.parcels.keys()][0]!, "rejected");
+    expect(await service().cancelComing(SHOP_A, id)).toBe("cancelled");
+    expect((await s.detail(id)).courier).toMatchObject({ status: "failed" });
+  });
+
+  it("answers none without a courier", async () => {
+    const id = await s.placed();
+    expect(await service().cancelComing(SHOP_A, id)).toBe("none");
+  });
+
+  it("answers none once the courier is no longer coming", async () => {
+    const id = await booked();
+    await s.call("DELETE", id, "/courier");
+    expect(await service().cancelComing(SHOP_A, id)).toBe("none");
+  });
+});
+
+describe("a ship deadline missed after a courier refusal", () => {
+  const KEY = randomBytes(32).toString("base64");
+  const s = setup({ PAYMENT_CREDENTIALS_KEY: KEY });
+  const lateDeps = { couriers: { cancelComing: async () => "none" as const } };
+  let payAccount = "";
+  beforeEach(async () => {
+    payAccount = (
+      await insertAccount(s.h().db, {
+        shopId: SHOP_A,
+        provider: "midtrans",
+        credentialsEnc: "sealed",
+      })
+    ).id;
+  });
+  /** Paid online through Midtrans, so the automatic refund goes through the API. */
+  const protect = async (id: string) => {
+    await s
+      .h()
+      .db.update(orders)
+      .set({
+        paymentMethod: "midtrans",
+        paymentChannel: "gopay",
+        paymentAccountId: payAccount,
+        buyerProtected: true,
+        shipDeadlineAt: new Date(Date.now() - 3_600_000),
+      })
+      .where(eq(orders.id, id));
+  };
+  const miss = async () =>
+    (await s.h().db.select().from(orders).orderBy(orders.createdAt)).map((o) => o.deadlineMiss);
+
+  it("a quota refusal refunds the buyer but does not count toward a freeze", async () => {
+    const ids = [await s.placed(), await s.placed()];
+    await markTrial(s.h().db, SHOP_A);
+    await s.couriers.connect();
+    for (const id of ids) {
+      fake.failNext("limit");
+      expect((await s.book(id)).statusCode).toBe(422);
+      await protect(id);
+    }
+    expect((await cancelLateOrders(s.h().db, lateDeps, new Date())).cancelled).toBe(2);
+    expect(await miss()).toEqual(["quota", "quota"]);
+    expect((await s.h().db.select().from(orderRefunds)).map((r) => r.status)).toEqual([
+      "requested",
+      "requested",
+    ]);
+    expect((await s.h().db.select().from(orders)).map((o) => o.status)).toEqual([
+      "cancelled",
+      "cancelled",
+    ]);
+    const [shop] = await s.h().db.select().from(shops).where(eq(shops.id, SHOP_A));
+    expect(shop?.ordersFrozenAt).toBeNull();
+  });
+
+  it("a late order with no quota refusal counts, and the second one freezes a trial shop", async () => {
+    const ids = [await s.placed(), await s.placed()];
+    await markTrial(s.h().db, SHOP_A);
+    await s.couriers.connect();
+    fake.failNext("balance");
+    await s.book(ids[0] as string);
+    for (const id of ids) await protect(id);
+    expect((await cancelLateOrders(s.h().db, lateDeps, new Date())).cancelled).toBe(2);
+    expect(await miss()).toEqual(["missed", "missed"]);
+    const [shop] = await s.h().db.select().from(shops).where(eq(shops.id, SHOP_A));
+    expect(shop?.ordersFrozenReason).toBe("missed_deadlines");
+  });
+
+  it("a quota refusal followed by a booking that was then cancelled is a plain miss", async () => {
+    const id = await s.placed();
+    await markTrial(s.h().db, SHOP_A);
+    await s.couriers.connect();
+    fake.failNext("limit");
+    expect((await s.book(id)).statusCode).toBe(422);
+    expect((await s.book(id)).statusCode).toBe(200);
+    await s
+      .h()
+      .db.update(shipments)
+      .set({ createdAt: new Date(Date.now() + 1000) })
+      .where(eq(shipments.status, "pending"));
+    const service = createBookingService(s.h().db, {
+      aggregator: createBiteship({ baseUrl: fake.url }),
+      box: createSecretBox(KEY),
+      sandboxCheckout: false,
+    });
+    expect(await service.cancelComing(SHOP_A, id)).toBe("cancelled");
+    await protect(id);
+    expect((await cancelLateOrders(s.h().db, lateDeps, new Date())).cancelled).toBe(1);
+    expect(await miss()).toEqual(["missed"]);
   });
 });

@@ -5,6 +5,8 @@ import { purgeOldEvents } from "../features/analytics/service.js";
 import { buildDrafts } from "../features/billing/build.js";
 import { applyOverdue } from "../features/billing/overdue.js";
 import { queueDailyStaffLimits } from "../features/plans/staff-limit.js";
+import { cancelLateOrders, remindShipDeadlines } from "../features/protection/deadline.js";
+import { settleStaleRefunds } from "../features/refunds/service.js";
 import { purgeDisconnectedShippingKeys } from "../features/shipping/accounts.js";
 import type { BookingService } from "../features/shipping/booking.js";
 import { deleteExpiredQuotes } from "../features/shipping/quotes.js";
@@ -16,6 +18,7 @@ import {
   createSmtpSender,
   type NotificationSender,
 } from "../ports/notifications.js";
+import type { GatewayRegistry } from "../ports/payment.js";
 import { createHandlers } from "./handlers.js";
 import { drainOutbox } from "./outbox.js";
 import { recoverShipments } from "./shipments.js";
@@ -51,7 +54,7 @@ export function createJobs(deps: {
   fetch?: typeof fetch;
   log?: { warn(obj: object, msg: string): void; error(obj: object, msg: string): void };
   storefront?: { url?: string; secret?: string };
-  couriers: Pick<BookingService, "sync">;
+  couriers: Pick<BookingService, "sync" | "cancelComing">;
   /** Public base of media keys, for shop logos in mails. */
   mediaBaseUrl?: string;
   /** Set where monexa-auth enforces staff limits. */
@@ -63,6 +66,10 @@ export function createJobs(deps: {
   ads?: AdsClients;
   /** `INDEXNOW_KEY`; unset = no IndexNow pings. */
   indexnowKey?: string;
+  /** `PLATFORM_ALERT_EMAIL`. */
+  alertEmail?: string;
+  /** Seller gateways, for the `order.refund` job. */
+  gateways?: GatewayRegistry;
 }): Jobs {
   const handlers = createHandlers({
     db: deps.db,
@@ -76,11 +83,21 @@ export function createJobs(deps: {
     hostSuffix: deps.hostSuffix,
     ads: deps.ads,
     indexnowKey: deps.indexnowKey,
+    alertEmail: deps.alertEmail,
+    gateways: deps.gateways,
   });
   return {
     sweep: async () => {
       const { expiredOrders } = await sweepExpired(deps.db, new Date());
       await remindCod(deps.db, new Date());
+      await remindShipDeadlines(deps.db, new Date());
+      await cancelLateOrders(deps.db, deps, new Date());
+      if (deps.gateways)
+        await settleStaleRefunds(
+          deps.db,
+          { gateways: deps.gateways, box: deps.box ?? null, log: deps.log },
+          new Date()
+        );
       await purgeDisconnectedKeys(deps.db);
       await purgeDisconnectedShippingKeys(deps.db);
       await deleteExpiredQuotes(deps.db, new Date());

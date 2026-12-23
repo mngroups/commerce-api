@@ -34,8 +34,12 @@ import { accountById, resolveGateway } from "../payments/accounts.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { isMallEligible, isVariantOnMall, MESSAGES_MALL } from "../plans/eligibility.js";
 import { entitlementOf } from "../plans/service.js";
+import { MESSAGES_PROTECTION } from "../protection/rules.js";
+import { inTrial } from "../protection/trial.js";
+import { refundsRepository } from "../refunds/repository.js";
 import { COD_CONFIRM_MS, codHistory, codOffer, MESSAGE_COD_UNAVAILABLE } from "../shipping/cod.js";
 import type { ChosenQuote, QuoteItem, ShippingQuotes } from "../shipping/quotes.js";
+import { hasCurrentConsent } from "../shop-consents/service.js";
 import { releaseReservation, reserve } from "../stock/service.js";
 import { calcDiscount } from "../vouchers/calc.js";
 import { vouchersRepository } from "../vouchers/repository.js";
@@ -127,6 +131,7 @@ export function createCheckoutService(
   async function shopOrFail(tx: Db, id: string): Promise<ShopRow> {
     const shop = await orders.shop(tx, id);
     if (shop?.status !== "active") throw new AppError(404, "Toko tidak ditemukan");
+    if (shop.ordersFrozenAt) throw new AppError(409, MESSAGES_PROTECTION.frozen);
     return shop;
   }
 
@@ -282,10 +287,15 @@ export function createCheckoutService(
       );
       const { method, accountId } = cod
         ? { method: "cod" as const, accountId: null }
-        : await resolveGateway(tx, p.shop, deps.gateways, deps.box).then((r) => ({
-            method: r.gateway.method,
-            accountId: r.accountId,
-          }));
+        : await resolveGateway(tx, p.shop, deps.gateways, deps.box).then((r) => {
+            // A trial shop takes no manual transfer: without a gateway it is COD only.
+            if (inTrial(p.shop) && r.gateway.method === "manual_transfer")
+              throw new AppError(422, MESSAGES_PROTECTION.codOnly);
+            return { method: r.gateway.method, accountId: r.accountId };
+          });
+      // A trial shop without the seller's refund consent is COD only as well.
+      if (!cod && inTrial(p.shop) && !(await hasCurrentConsent(tx, p.shop.id)))
+        throw new AppError(422, MESSAGES_PROTECTION.codOnly);
       const firstStatus = cod ? "awaiting_confirmation" : "pending_payment";
       const order = await orders.insertOrder(tx, {
         shopId: p.shop.id,
@@ -491,13 +501,15 @@ export function createCheckoutService(
           ? await accountById(tx, order.paymentAccountId)
           : null;
         const lines = await orders.linesOf(tx, [order.id]);
+        const refund = (await refundsRepository.forOrders(tx, [order.id])).get(order.id) ?? null;
         return toStoreOrder(
           order,
           lines,
           shop,
           null,
           account?.clientKey ?? null,
-          (await trackingOf(tx, [order])).get(order.id)
+          (await trackingOf(tx, [order])).get(order.id),
+          refund
         );
       });
     },
@@ -543,13 +555,15 @@ export function createCheckoutService(
         const order = await orders.byTokenHash(tx, hashToken(token));
         if (!order) throw new AppError(404, MESSAGES_ORDERS.notFound);
         const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
+        const refund = (await refundsRepository.forOrders(tx, [order.id])).get(order.id) ?? null;
         return toStoreOrder(
           order,
           await orders.linesOf(tx, [order.id]),
           shop,
           null,
           null,
-          (await trackingOf(tx, [order])).get(order.id)
+          (await trackingOf(tx, [order])).get(order.id),
+          refund
         );
       });
     },
@@ -567,9 +581,21 @@ export function createCheckoutService(
         for (const id of new Set(rows.map((o) => o.shopId)))
           shops.set(id, (await orders.shop(tx, id)) as ShopRow);
         const tracking = await trackingOf(tx, rows);
+        const refunds = await refundsRepository.forOrders(
+          tx,
+          rows.map((o) => o.id)
+        );
         return {
           items: rows.map((o) =>
-            toStoreOrder(o, lines, shops.get(o.shopId) as ShopRow, null, null, tracking.get(o.id))
+            toStoreOrder(
+              o,
+              lines,
+              shops.get(o.shopId) as ShopRow,
+              null,
+              null,
+              tracking.get(o.id),
+              refunds.get(o.id) ?? null
+            )
           ),
         };
       });
@@ -582,13 +608,15 @@ export function createCheckoutService(
         const order = await orders.ofBuyer(tx, buyerId, id, shopId);
         if (!order) throw new AppError(404, MESSAGES_ORDERS.notFound);
         const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
+        const refund = (await refundsRepository.forOrders(tx, [order.id])).get(order.id) ?? null;
         return toStoreOrder(
           order,
           await orders.linesOf(tx, [order.id]),
           shop,
           null,
           null,
-          (await trackingOf(tx, [order])).get(order.id)
+          (await trackingOf(tx, [order])).get(order.id),
+          refund
         );
       });
     },

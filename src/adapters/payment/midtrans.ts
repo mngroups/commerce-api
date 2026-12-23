@@ -26,13 +26,16 @@
  * because Midtrans takes an order_id once; the payable id is its first 36 characters.
  */
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import type { PaymentChannel } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import type {
   GatewayCredentials,
   GatewayPayment,
   PaymentGateway,
+  RefundResult,
   WebhookEvent,
 } from "../../ports/payment.js";
+import { midtransChannel } from "./channels.js";
 
 export const MESSAGES_MIDTRANS = {
   badKey: "Server key Midtrans tidak valid",
@@ -48,11 +51,23 @@ const MIN_MINUTES = 5;
 const ITEM_NAME_MAX = 50;
 const WIB_OFFSET_MS = 7 * 60 * MINUTE_MS;
 
+/** Snap `enabled_payments` codes; a channel not listed here is dropped, not sent. */
+// qris -> "other_qris": a sandbox probe must confirm the Snap code, with fallback "qris".
+const SNAP_METHODS: Partial<Record<PaymentChannel, string>> = {
+  card: "credit_card",
+  gopay: "gopay",
+  shopeepay: "shopeepay",
+  qris: "other_qris",
+};
+
 type Notification = {
   order_id?: unknown;
   status_code?: unknown;
   gross_amount?: unknown;
   transaction_status?: unknown;
+  payment_type?: unknown;
+  issuer?: unknown;
+  acquirer?: unknown;
   fraud_status?: unknown;
   signature_key?: unknown;
 };
@@ -92,6 +107,7 @@ function toEvent(n: Notification): WebhookEvent | null {
     externalRef: n.order_id,
     status,
     amount: Math.round(amount),
+    channel: status === "paid" ? midtransChannel(n) : undefined,
   };
 }
 
@@ -105,10 +121,16 @@ export function createMidtrans(
   const now = opts.now ?? (() => new Date());
 
   /** Snap and Core API hosts for this key; one origin for both when `baseUrl` is set (fakes). */
-  function hosts(credentials: GatewayCredentials): { app: string; api: string } {
+  function hosts(credentials: GatewayCredentials): {
+    app: string;
+    api: string;
+  } {
     if (opts.baseUrl) return { app: opts.baseUrl, api: opts.baseUrl };
     const sandbox = credentials.secretKey.startsWith("SB-") ? ".sandbox" : "";
-    return { app: `https://app${sandbox}.midtrans.com`, api: `https://api${sandbox}.midtrans.com` };
+    return {
+      app: `https://app${sandbox}.midtrans.com`,
+      api: `https://api${sandbox}.midtrans.com`,
+    };
   }
 
   /** Never puts the key or Midtrans' body into an error: callers may log it. */
@@ -153,6 +175,7 @@ export function createMidtrans(
       expiresAt,
       description,
       returnUrl,
+      channels,
     }) {
       if (!credentials) throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
       const at = now();
@@ -170,12 +193,24 @@ export function createMidtrans(
         {
           transaction_details: { order_id: orderId, gross_amount: gross },
           item_details: [
-            { id: payable.number, price: gross, quantity: 1, name: name.slice(0, ITEM_NAME_MAX) },
+            {
+              id: payable.number,
+              price: gross,
+              quantity: 1,
+              name: name.slice(0, ITEM_NAME_MAX),
+            },
           ],
           ...(buyer.email && { customer_details: { email: buyer.email } }),
-          expiry: { start_time: wibTime(at), unit: "minute", duration: minutes },
+          expiry: {
+            start_time: wibTime(at),
+            unit: "minute",
+            duration: minutes,
+          },
           page_expiry: { unit: "minute", duration: minutes },
           ...(returnUrl && { callbacks: { finish: returnUrl } }),
+          ...(channels && {
+            enabled_payments: channels.flatMap((c) => SNAP_METHODS[c] ?? []),
+          }),
         }
       );
       const url = res.json?.redirect_url;
@@ -212,6 +247,62 @@ export function createMidtrans(
       const code = codeOf(res);
       if (code === 404 || (code >= 200 && code < 300) || code === 407) return;
       throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
+    },
+
+    /**
+     * Synchronous: Midtrans answers in the body's status_code. A sandbox probe must still confirm
+     * the 406 repeat behaviour and the "window passed" code (none documented: refused/other).
+     */
+    async refund(credentials, p) {
+      const api = hosts(credentials).api;
+      const ref = encodeURIComponent(p.externalRef);
+      const res = await call(credentials, "POST", `${api}/v2/${ref}/refund`, {
+        refund_key: p.refundId,
+        amount: p.amount,
+        reason: p.reason,
+      });
+      if (res.status >= 500) throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
+      const raw = res.json?.status_code;
+      // No body code on an HTTP 2xx is no readable answer; a non-2xx HTTP status stands in.
+      const code = raw === undefined && res.status >= 300 ? res.status : Number(raw);
+      if (!Number.isInteger(code)) throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
+      const providerCode = String(code);
+      if (code >= 200 && code < 300) {
+        // Only a confirmed refund status counts; 201 (pending) or a bare 200 is retried.
+        const ts = res.json?.transaction_status;
+        if (res.status < 300 && code === 200 && (ts === "refund" || ts === "partial_refund"))
+          return { status: "succeeded", gatewayRef: p.refundId };
+        throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
+      }
+      if (code === 406) {
+        const st = await call(credentials, "GET", `${api}/v2/${ref}/status`);
+        const sc = codeOf(st);
+        if (sc < 200 || sc >= 300) throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
+        const done = Number(st.json?.refund_amount ?? 0) >= p.amount;
+        return {
+          status: done ? "succeeded" : "pending",
+          gatewayRef: p.refundId,
+        };
+      }
+      if (code < 400 || code >= 500) throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
+      if (code === 412) {
+        // A card payment still in `capture` is not settled yet: it is refundable tomorrow, so
+        // this is "retry later" (the outbox and the stale-refund sweep re-send), not a refusal.
+        const st = await call(credentials, "GET", `${api}/v2/${ref}/status`);
+        // No readable answer is not an answer: retry too, never a wrong "not refundable".
+        if (codeOf(st) < 200 || codeOf(st) >= 300)
+          throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
+        if (st.json?.transaction_status === "capture")
+          throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
+      }
+      const message = String(res.json?.status_message ?? "");
+      const reason: Extract<RefundResult, { status: "refused" }>["reason"] =
+        code === 412
+          ? "not_refundable"
+          : code === 414 && /funds|balance/i.test(message)
+            ? "balance"
+            : "other";
+      return { status: "refused", reason, providerCode };
     },
 
     verifyWebhook(_headers, credentials, body) {

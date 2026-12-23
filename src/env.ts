@@ -75,6 +75,8 @@ export const envSchema = z
     // Unset outside production: mail is logged instead of sent.
     SMTP_URL: z.string().min(1).optional(),
     MAIL_FROM: z.string().min(1).default("Monexa <no-reply@monexa.id>"),
+    // Where operator alerts (a shop frozen) go; unset = they are only logged.
+    PLATFORM_ALERT_EMAIL: z.email().optional(),
 
     // Jual putus: pin the Store API to this shop and disable creating more.
     SINGLE_SHOP_ID: z.uuid().optional(),

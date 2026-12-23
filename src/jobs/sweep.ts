@@ -1,6 +1,6 @@
-import { and, eq, gt, inArray, ne, notExists, or, sql } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, ne, notExists, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { orders, shopPaymentAccounts } from "../db/schema/index.js";
+import { orderRefunds, orders, shopPaymentAccounts } from "../db/schema/index.js";
 import { withShop, withSystem } from "../db/with-shop.js";
 import { codReminderMail } from "../features/orders/cod-mail.js";
 import { LATE_CONFIRM_MS } from "../features/orders/confirm.js";
@@ -71,7 +71,8 @@ export async function remindCod(db: Db, now: Date): Promise<number> {
 /**
  * Wipes the keys of disconnected gateway accounts that no order still needs (spec §8): a
  * pending order, or an expired or cancelled one whose invoice may still be paid (a late
- * payment is accepted for 7 days, and a refused one must still verify to be recorded).
+ * payment is accepted for 7 days, and a refused one must still verify to be recorded), or a
+ * refund that is still `requested`.
  */
 export async function purgeDisconnectedKeys(db: Db, now = new Date()): Promise<number> {
   const lateSince = new Date(now.getTime() - LATE_CONFIRM_MS);
@@ -88,6 +89,15 @@ export async function purgeDisconnectedKeys(db: Db, now = new Date()): Promise<n
             and(
               inArray(orders.status, ["expired", "cancelled"]),
               gt(orders.paymentExpiresAt, lateSince)
+            ),
+            // A refund still being sent or asked about needs the keys to finish.
+            exists(
+              tx
+                .select({ one: sql`1` })
+                .from(orderRefunds)
+                .where(
+                  and(eq(orderRefunds.orderId, orders.id), eq(orderRefunds.status, "requested"))
+                )
             )
           )
         )

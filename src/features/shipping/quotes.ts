@@ -14,6 +14,8 @@ import { normalizePhone } from "../../lib/phone.js";
 import type { SecretBox } from "../../lib/secret-box.js";
 import { type CourierAggregator, type CourierRate, RatesRefused } from "../../ports/courier.js";
 import type { ShippingProvider } from "../../ports/shipping.js";
+import { MESSAGES_PROTECTION } from "../protection/rules.js";
+import { inTrial } from "../protection/trial.js";
 import { keyOf, noteRatesProblem, servingAccount } from "./accounts.js";
 import { codHistory, codOffer } from "./cod.js";
 import { MESSAGES_SHIPPING } from "./messages.js";
@@ -149,6 +151,9 @@ export function createShippingQuotes(
           : [];
         return { account: found, saved: rows, refused: history.refused };
       });
+      // A trial shop sells through Biteship only: no flat rate, even without an account.
+      if (!account && inTrial(shop) && !shop.isDemo)
+        throw new AppError(409, MESSAGES_PROTECTION.needsBiteship);
       if (!account) return deps.flat.quote({ shop, destination: p.destination, items: p.items });
       // Before any voucher: a voucher only lowers the total, so checkout never allows less.
       // A sandbox shop (mode uji) never offers COD: no courier would really collect the cash.
@@ -165,7 +170,8 @@ export function createShippingQuotes(
 
       const rates = await askCouriers(account, p);
       // Zero means "free" only for a shop that chose it, never because Biteship was down.
-      if (rates.length === 0 && shop.flatShippingCost <= 0)
+      // A trial shop never falls back to its flat rate.
+      if (rates.length === 0 && (inTrial(shop) || shop.flatShippingCost <= 0))
         throw new AppError(503, MESSAGES_SHIPPING.cannotQuote);
       const base = {
         shopId: shop.id,
@@ -211,6 +217,7 @@ export function createShippingQuotes(
       p: QuoteFor & { optionId: string; now: Date }
     ): Promise<ChosenQuote | null> {
       const account = await serving(tx, p.shop);
+      if (!account && inTrial(p.shop) && !p.shop.isDemo) return null;
       if (!account) {
         const options = await deps.flat.quote({
           shop: p.shop,

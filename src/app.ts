@@ -21,9 +21,7 @@ import {
   validatorCompiler,
 } from "fastify-type-provider-zod";
 import type { AdsClients } from "./adapters/ads/conversions.js";
-import { createManualTransferProvider } from "./adapters/payment/manual-transfer.js";
-import { createMidtrans } from "./adapters/payment/midtrans.js";
-import { createXendit } from "./adapters/payment/xendit.js";
+import { gatewaysFromEnv } from "./adapters/payment/registry.js";
 import { createBiteship } from "./adapters/shipping/biteship.js";
 import { createFlatRateProvider } from "./adapters/shipping/flat-rate.js";
 import type { Db } from "./db/client.js";
@@ -52,6 +50,8 @@ import { planRoutes } from "./features/plans/routes.js";
 import { createPlansService, createPlatformPlansService } from "./features/plans/service.js";
 import { platformCategoryRoutes } from "./features/platform-categories/routes.js";
 import { createPlatformCategoriesService } from "./features/platform-categories/service.js";
+import { protectionRoutes } from "./features/protection/routes.js";
+import { createProtectionService } from "./features/protection/service.js";
 import { regionRoutes } from "./features/regions/routes.js";
 import { reportRoutes } from "./features/reports/routes.js";
 import { createReportsService } from "./features/reports/service.js";
@@ -62,6 +62,8 @@ import { orderCourierRoutes } from "./features/shipping/order-routes.js";
 import { createShippingQuotes } from "./features/shipping/quotes.js";
 import { shippingAccountRoutes } from "./features/shipping/seller-routes.js";
 import { createShippingAccountService } from "./features/shipping/seller-service.js";
+import { consentRoutes } from "./features/shop-consents/routes.js";
+import { createConsentService } from "./features/shop-consents/service.js";
 import { shopInfoRoutes } from "./features/shop-info/routes.js";
 import { createShopInfoService } from "./features/shop-info/service.js";
 import { createShopLocationService } from "./features/shops/location.js";
@@ -247,11 +249,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(staffRoutes, { service: createStaffService(authService, app.log) });
 
   const gateways: GatewayRegistry = {
-    manual_transfer: createManualTransferProvider(),
-    xendit: createXendit({ fetch: opts.fetch, baseUrl: env.XENDIT_BASE_URL }),
-    midtrans: createMidtrans({ fetch: opts.fetch, baseUrl: env.MIDTRANS_BASE_URL }),
+    ...gatewaysFromEnv(env, opts.fetch),
     ...opts.gateways,
   };
+  await app.register(protectionRoutes, {
+    service: createProtectionService(opts.db, { gateways }),
+  });
   const box = env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null;
   await app.register(marketingRoutes, {
     service: createMarketingService(opts.db, {
@@ -262,6 +265,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       log: app.log,
     }),
   });
+  await app.register(consentRoutes, { service: createConsentService(opts.db) });
   await app.register(shopInfoRoutes, {
     service: createShopInfoService(opts.db, {
       singleShopId: env.SINGLE_SHOP_ID,
@@ -372,6 +376,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       hostSuffix: env.PLATFORM_HOST_SUFFIX,
       ads: opts.ads,
       indexnowKey: env.INDEXNOW_KEY,
+      alertEmail: env.PLATFORM_ALERT_EMAIL,
+      gateways,
     }),
   });
 

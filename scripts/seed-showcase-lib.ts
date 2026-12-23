@@ -5,7 +5,7 @@ import {
   type StorefrontSection,
   storefrontConfigSchema,
 } from "@mono/commerce";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Presigner } from "../src/app.js";
 import type { ShopCaller } from "../src/auth-context.js";
 import type { Db } from "../src/db/client.js";
@@ -281,7 +281,10 @@ export async function seedShowcase(
     );
     created.push("shop");
   }
-  await db.update(shops).set({ isDemo: true }).where(eq(shops.id, SHOWCASE_SHOP_ID));
+  await db
+    .update(shops)
+    .set({ isDemo: true, trialGraduatedAt: sql`coalesce(${shops.trialGraduatedAt}, now())` })
+    .where(eq(shops.id, SHOWCASE_SHOP_ID));
 
   const catalog = createCatalogService(db);
   const categoryIds = new Map<string, string>();

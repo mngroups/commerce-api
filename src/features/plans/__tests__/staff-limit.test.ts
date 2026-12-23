@@ -128,7 +128,7 @@ describe("the daily resend", () => {
 
   it("runs with the billing job when there is an auth service", async () => {
     const log = { warn: vi.fn(), error: vi.fn() };
-    const couriers = { sync: async () => undefined };
+    const couriers = { sync: async () => undefined, cancelComing: async () => "none" as const };
     const deps = { db: t.db, notifier: createConsoleSender(), log, couriers };
     await createJobs(deps).billing();
     expect(await events()).toHaveLength(0);

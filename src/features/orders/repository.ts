@@ -1,4 +1,18 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  not,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type CheckoutRow,
@@ -225,6 +239,107 @@ export const ordersRepository = {
       )
       .orderBy(asc(orders.paymentExpiresAt))
       .limit(limit);
+  },
+
+  /** Protected orders whose ship deadline falls within `before` and whose seller has an address. */
+  async dueShipReminders(
+    tx: Db,
+    now: Date,
+    before: Date,
+    limit: number
+  ): Promise<{ id: string; shopId: string }[]> {
+    return tx
+      .select({ id: orders.id, shopId: orders.shopId })
+      .from(orders)
+      .innerJoin(shops, eq(shops.id, orders.shopId))
+      .where(
+        and(
+          eq(orders.buyerProtected, true),
+          inArray(orders.status, ["paid", "processing"]),
+          isNull(orders.shipRemindedAt),
+          gt(orders.shipDeadlineAt, now),
+          lte(orders.shipDeadlineAt, before),
+          isNotNull(shops.billingEmail)
+        )
+      )
+      .orderBy(asc(orders.shipDeadlineAt))
+      .limit(limit);
+  },
+
+  async markShipReminded(tx: Db, id: string, at: Date): Promise<void> {
+    await tx.update(orders).set({ shipRemindedAt: at }).where(eq(orders.id, id));
+  },
+
+  /**
+   * Paid orders past their ship deadline that no sweep has settled yet. An order whose courier
+   * already moved (past `pending`) is left to the courier's own update, so it never crowds the batch.
+   */
+  async dueShipDeadlines(
+    tx: Db,
+    now: Date,
+    limit: number
+  ): Promise<{ id: string; shopId: string; buyerProtected: boolean }[]> {
+    return (
+      tx
+        .select({ id: orders.id, shopId: orders.shopId, buyerProtected: orders.buyerProtected })
+        .from(orders)
+        .where(
+          and(
+            inArray(orders.status, ["paid", "processing"]),
+            isNull(orders.deadlineMissedAt),
+            lt(orders.shipDeadlineAt, now),
+            not(
+              exists(
+                tx
+                  .select({ one: sql`1` })
+                  .from(shipmentOrders)
+                  .innerJoin(shipments, eq(shipments.id, shipmentOrders.shipmentId))
+                  .where(
+                    and(
+                      eq(shipmentOrders.orderId, orders.id),
+                      eq(shipments.providerKind, "aggregator"),
+                      inArray(shipments.status, [
+                        "picked_up",
+                        "in_transit",
+                        "delivered",
+                        "returning",
+                      ])
+                    )
+                  )
+              )
+            )
+          )
+        )
+        // Orders the sweep just failed on go last, so they cannot fill every batch for good.
+        .orderBy(sql`${orders.sweepFailedAt} asc nulls first`, asc(orders.shipDeadlineAt))
+        .limit(limit)
+    );
+  },
+
+  async markSweepFailed(tx: Db, id: string, at: Date): Promise<void> {
+    await tx.update(orders).set({ sweepFailedAt: at }).where(eq(orders.id, id));
+  },
+
+  async markDeadlineMissed(
+    tx: Db,
+    id: string,
+    at: Date,
+    miss: "missed" | "quota" = "missed"
+  ): Promise<void> {
+    await tx
+      .update(orders)
+      .set({ deadlineMissedAt: at, deadlineMiss: miss })
+      .where(eq(orders.id, id));
+  },
+
+  async extendShipDeadline(tx: Db, order: OrderRow, ms: number, at: Date): Promise<void> {
+    await tx
+      .update(orders)
+      .set({
+        shipDeadlineExtendedAt: at,
+        shipDeadlineAt: new Date((order.shipDeadlineAt ?? at).getTime() + ms),
+      })
+      .where(eq(orders.id, order.id));
   },
 
   async markCodReminded(tx: Db, id: string, at: Date): Promise<void> {

@@ -3,6 +3,7 @@
 // about quiet couriers every 15 minutes.
 // Run next to the API (same image): `node dist/jobs/worker.js`.
 import { setTimeout as sleep } from "node:timers/promises";
+import { gatewaysFromEnv } from "../adapters/payment/registry.js";
 import { createBiteship } from "../adapters/shipping/biteship.js";
 import { createDb } from "../db/client.js";
 import { loadEnv } from "../env.js";
@@ -36,6 +37,8 @@ const jobs = createJobs({
   box,
   hostSuffix: env.PLATFORM_HOST_SUFFIX,
   indexnowKey: env.INDEXNOW_KEY,
+  alertEmail: env.PLATFORM_ALERT_EMAIL,
+  gateways: gatewaysFromEnv(env),
 });
 const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => stop.abort());

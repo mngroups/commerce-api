@@ -1,4 +1,6 @@
 import { AppError } from "@mono/server-kit";
+import { eq } from "drizzle-orm";
+import { AlreadyMovingError, QUOTA_CODE } from "../../adapters/shipping/biteship.js";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import type {
@@ -9,7 +11,9 @@ import type {
   ShopRow,
   ShopShippingAccountRow,
 } from "../../db/schema/index.js";
+import { shops } from "../../db/schema/index.js";
 import { withShop } from "../../db/with-shop.js";
+import { enqueue } from "../../jobs/outbox.js";
 import type { SecretBox } from "../../lib/secret-box.js";
 import type {
   BookResult,
@@ -19,11 +23,18 @@ import type {
   CourierOrder,
   CourierRate,
 } from "../../ports/courier.js";
+import { mailPayload } from "../mail/content.js";
 import { ordersRepository } from "../orders/repository.js";
 import { MESSAGES_ORDERS } from "../orders/service.js";
 import { channelKind } from "../orders/state-machine.js";
 import { shipmentsRepository } from "../shipments/repository.js";
-import { keyOf, servingAccount, shippingAccountById } from "./accounts.js";
+import {
+  clearQuotaProblem,
+  keyOf,
+  noteQuotaProblem,
+  servingAccount,
+  shippingAccountById,
+} from "./accounts.js";
 import { applyCourierOrder } from "./apply.js";
 import { MESSAGES_COD } from "./cod.js";
 import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "./messages.js";
@@ -45,8 +56,15 @@ const bookable = (order: OrderRow, channel: SalesChannelRow | null) =>
   channelKind(channel?.type ?? "own_store") === "direct";
 
 /** A courier is asked for or on its way to the shop: it must be cancelled before anything else. */
-const coming = (s: ShipmentRow | null): s is ShipmentRow =>
+export const coming = (s: ShipmentRow | null): s is ShipmentRow =>
   s?.providerKind === "aggregator" && (s.status === "booking" || s.status === "pending");
+
+/** A booking Biteship never answered, old enough for its webhook to have named it by now. */
+export const unansweredBooking = (s: ShipmentRow | null, now: Date): s is ShipmentRow =>
+  s?.providerKind === "aggregator" &&
+  s.status === "booking" &&
+  !s.externalId &&
+  now.getTime() - s.createdAt.getTime() >= GIVE_UP_MS;
 
 /** The cash the courier collects at the door; 0 for a prepaid order. */
 const codAmountOf = (order: OrderRow) => (order.paymentMethod === "cod" ? order.total : 0);
@@ -118,6 +136,33 @@ export function createBookingService(
   ) =>
     withShop(db, shopId, (tx) => applyCourierOrder(tx, { shipmentId, answer, fetchedAt, ...by }));
 
+  /** Marks the account, and tells the seller and the operators, the first time only. */
+  async function reportQuota(tx: Db, shopId: string, accountId: string | null): Promise<void> {
+    const account = accountId && (await shippingAccountById(tx, accountId));
+    if (!account || !(await noteQuotaProblem(tx, account, QUOTA_CODE))) return;
+    const [shop] = await tx
+      .select({ email: shops.billingEmail, name: shops.name })
+      .from(shops)
+      .where(eq(shops.id, shopId));
+    if (shop?.email) {
+      await enqueue(tx, {
+        shopId,
+        topic: "notification.send",
+        payload: mailPayload(shop.email, "Kuota pesanan Biteship habis", {
+          title: "Kuota pesanan Biteship habis",
+          intro: `Biteship menolak pesanan kurir untuk ${shop.name} karena kuota pesanan bulanan paketnya sudah habis, jadi kurir belum bisa dipesan.`,
+          note: "Naikkan paket di dasbor Biteship, lalu buka Pengaturan pengiriman di Omza dan tekan “Periksa lagi”.",
+          from: "omza",
+        }),
+      });
+    }
+    await enqueue(tx, {
+      shopId,
+      topic: "operator.alert",
+      payload: { shop_id: shopId, kind: "biteship_quota" },
+    });
+  }
+
   /** The second half of a booking: what the aggregator answered goes into the database. */
   async function settle(
     shipment: ShipmentRow,
@@ -126,7 +171,18 @@ export function createBookingService(
     by: By
   ): Promise<void> {
     const shopId = shipment.operatorShopId;
-    if (result.ok) return apply(shopId, shipment.id, result.order, askedAt, by);
+    if (result.ok) {
+      // The same transaction records the booking and clears the quota mark: it worked.
+      return withShop(db, shopId, async (tx) => {
+        await applyCourierOrder(tx, {
+          shipmentId: shipment.id,
+          answer: result.order,
+          fetchedAt: askedAt,
+          ...by,
+        });
+        if (shipment.shippingAccountId) await clearQuotaProblem(tx, shipment.shippingAccountId);
+      });
+    }
     switch (result.reason) {
       case "unknown":
         // The webhook or the seller (`link`) names it.
@@ -138,6 +194,7 @@ export function createBookingService(
           const now = await shipmentsRepository.lockById(tx, shipment.id);
           if (now?.shipment.status !== "booking") return;
           await shipmentsRepository.update(tx, shipment.id, { status: "failed", failure: reason });
+          if (reason === "limit") await reportQuota(tx, shopId, shipment.shippingAccountId);
         });
         if (by.source === "seller") throw new AppError(422, BOOK_MESSAGES[reason]);
       }
@@ -197,9 +254,9 @@ export function createBookingService(
     deps.log?.warn({ shipmentId, actor: caller.userName }, "unanswered courier booking given up");
   }
 
-  async function cancelShipment(shipment: ShipmentRow, caller: ShopCaller): Promise<void> {
+  async function cancelShipment(shipment: ShipmentRow, shopId: string): Promise<void> {
     if (!shipment.externalId) throw new AppError(409, MESSAGES_SHIPPING.checking);
-    const account = await withShop(db, caller.shopId, (tx) =>
+    const account = await withShop(db, shopId, (tx) =>
       shippingAccountById(tx, shipment.shippingAccountId ?? "")
     );
     const key = keyFor(account as ShopShippingAccountRow);
@@ -207,15 +264,13 @@ export function createBookingService(
       await deps.aggregator.cancel(key, shipment.externalId);
     } catch (err) {
       // Refused or unanswered: what Biteship says now decides.
-      await sync(shipment.id, caller.shopId).catch(() => undefined);
-      const now = await withShop(db, caller.shopId, (tx) =>
-        shipmentsRepository.lockById(tx, shipment.id)
-      );
+      await sync(shipment.id, shopId).catch(() => undefined);
+      const now = await withShop(db, shopId, (tx) => shipmentsRepository.lockById(tx, shipment.id));
       if (now?.shipment.status === "failed") return;
       throw err;
     }
     await apply(
-      caller.shopId,
+      shopId,
       shipment.id,
       {
         id: shipment.externalId,
@@ -297,7 +352,7 @@ export function createBookingService(
       if (live?.providerKind !== "aggregator") throw new AppError(409, MESSAGES_SHIPPING.noCourier);
       if (!coming(live)) throw new AppError(409, MESSAGES_SHIPPING.tooLate);
       if (live.status === "booking" && !live.externalId) return release(caller, live.id);
-      await cancelShipment(live, caller);
+      await cancelShipment(live, caller.shopId);
     },
 
     /** Cancelling an order: its courier goes first. Nothing to do when none is coming. */
@@ -305,7 +360,44 @@ export function createBookingService(
       const live = await withShop(db, caller.shopId, (tx) =>
         shipmentsRepository.liveForOrder(tx, orderId)
       );
-      if (coming(live)) await cancelShipment(live, caller);
+      if (coming(live)) await cancelShipment(live, caller.shopId);
+    },
+
+    /**
+     * The system's way to cancel a courier that is still coming (no user caller). `picked`: Biteship
+     * refused because the parcel already moved; its real status has been recorded. Any other
+     * failure throws, for the caller to retry.
+     */
+    async cancelComing(shopId: string, orderId: string): Promise<"cancelled" | "none" | "picked"> {
+      const live = await withShop(db, shopId, (tx) =>
+        shipmentsRepository.liveForOrder(tx, orderId)
+      );
+      if (!coming(live)) return "none";
+      if (unansweredBooking(live, new Date())) {
+        // Nobody will ever name it, and no seller is pressing "release": give it up here.
+        await withShop(db, shopId, async (tx) => {
+          const row = (await shipmentsRepository.lockById(tx, live.id))?.shipment;
+          if (row?.status === "booking" && !row.externalId)
+            await shipmentsRepository.update(tx, row.id, {
+              status: "failed",
+              failure: "unanswered",
+            });
+        });
+        deps.log?.warn(
+          { shipmentId: live.id },
+          "unanswered courier booking given up at the deadline"
+        );
+        return "cancelled";
+      }
+      try {
+        await cancelShipment(live, shopId);
+        return "cancelled";
+      } catch (err) {
+        // Only Biteship's own refusal means moved; `cancelShipment` tried a sync before rethrowing
+        // (it may have failed silently), so the status can still be stale until the next sync.
+        if (err instanceof AlreadyMovingError) return "picked";
+        throw err;
+      }
     },
 
     /** Under the order's lock: refuses a step that would leave a booked courier behind. */

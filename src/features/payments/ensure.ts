@@ -15,6 +15,9 @@ import type {
 import { mailPayload } from "../mail/content.js";
 import { confirmPaid } from "../orders/confirm.js";
 import { ordersRepository as orders } from "../orders/repository.js";
+import { MESSAGES_PROTECTION, TRIAL_CHANNELS } from "../protection/rules.js";
+import { inTrial } from "../protection/trial.js";
+import { hasCurrentConsent } from "../shop-consents/service.js";
 import { formatRupiah } from "../vouchers/service.js";
 import { accountById, credentialsOf } from "./accounts.js";
 import { orderPageUrl } from "./return-url.js";
@@ -68,6 +71,7 @@ export function createPaymentService(
       now: now(),
       gatewayFee: event.fee,
       externalRef: event.externalRef,
+      channel: event.channel,
     });
   }
 
@@ -163,6 +167,11 @@ export function createPaymentService(
         throw new AppError(409, MESSAGES_PAYMENTS.notAwaiting);
       if (order.paymentUrl) return order;
       const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
+      // A frozen shop gives no new payment link; an existing one was returned above.
+      if (shop.ordersFrozenAt) throw new AppError(409, MESSAGES_PROTECTION.frozen);
+      // A trial shop whose refund consent was withdrawn is COD only: no new link either.
+      if (inTrial(shop) && !(await hasCurrentConsent(tx, order.shopId)))
+        throw new AppError(422, MESSAGES_PROTECTION.codOnly);
       return { order, shop, ...(await gatewayOf(tx, order)) };
     });
     if (!("gateway" in ctx)) return ctx;
@@ -196,6 +205,10 @@ export function createPaymentService(
             suffix: deps.platformHostSuffix,
             host: opts.returnTo.host,
           }),
+        channels:
+          inTrial(shop) && gateway.method !== "manual_transfer"
+            ? TRIAL_CHANNELS[gateway.method]
+            : undefined,
       }));
     return store(ctx, payment);
   }

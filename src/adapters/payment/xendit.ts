@@ -19,6 +19,7 @@
  * - Key check `GET /balance`: https://developers.xendit.co/api-reference/#get-balance
  */
 import { timingSafeEqual } from "node:crypto";
+import type { PaymentChannel } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import type {
   GatewayCredentials,
@@ -26,6 +27,7 @@ import type {
   PaymentGateway,
   WebhookEvent,
 } from "../../ports/payment.js";
+import { xenditChannel } from "./channels.js";
 
 export const MESSAGES_XENDIT = {
   badKey: "Kunci API Xendit tidak valid",
@@ -40,6 +42,17 @@ type Invoice = {
   paid_amount?: unknown;
   invoice_url?: unknown;
   fees_paid_amount?: unknown;
+  payment_method?: unknown;
+  payment_channel?: unknown;
+};
+
+/** Invoice `payment_methods`; a channel not listed here is dropped, not sent. */
+// These strings are unconfirmed for Invoice: a sandbox probe must confirm them.
+const INVOICE_METHODS: Partial<Record<PaymentChannel, string[]>> = {
+  card: ["CREDIT_CARD"],
+  ewallet: ["OVO", "DANA", "LINKAJA"],
+  shopeepay: ["SHOPEEPAY"],
+  qris: ["QRIS"],
 };
 
 const PAID = new Set(["PAID", "SETTLED"]);
@@ -68,6 +81,7 @@ function toEvent(inv: Invoice): WebhookEvent | null {
     status,
     amount: Math.round(amount),
     fee: status === "paid" ? feeOf(inv) : undefined,
+    channel: status === "paid" ? xenditChannel(inv) : undefined,
   };
 }
 
@@ -127,8 +141,17 @@ export function createXendit(
     method: "xendit",
 
     async createPayment(input) {
-      const { credentials, shop, payable, amount, buyer, expiresAt, description, returnUrl } =
-        input;
+      const {
+        credentials,
+        shop,
+        payable,
+        amount,
+        buyer,
+        expiresAt,
+        description,
+        returnUrl,
+        channels,
+      } = input;
       if (!credentials) throw new AppError(502, MESSAGES_XENDIT.unreachable);
       const seconds = Math.max(60, Math.floor((expiresAt.getTime() - now().getTime()) / 1000));
       const inv = (await ok(credentials, "POST", "/v2/invoices", {
@@ -140,6 +163,7 @@ export function createXendit(
         invoice_duration: seconds,
         // Without these Xendit's page is a dead end: the buyer cannot get back to the shop.
         ...(returnUrl && { success_redirect_url: returnUrl, failure_redirect_url: returnUrl }),
+        ...(channels && { payment_methods: channels.flatMap((c) => INVOICE_METHODS[c] ?? []) }),
       })) as Invoice;
       return toPayment(inv);
     },

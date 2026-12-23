@@ -66,7 +66,7 @@ export const shipmentsRepository = {
       .from(shipments)
       .innerJoin(shipmentOrders, eq(shipmentOrders.shipmentId, shipments.id))
       .where(eq(shipmentOrders.orderId, orderId))
-      .orderBy(desc(shipments.createdAt))
+      .orderBy(desc(shipments.createdAt), desc(shipments.id))
       .limit(1);
     return row?.shipment ?? null;
   },

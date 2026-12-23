@@ -1,4 +1,16 @@
-import { and, asc, count, desc, eq, exists, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type ProductRow,
@@ -43,6 +55,8 @@ export function listedOnMall(tx: Db): SQL {
     ),
     eq(shops.status, "active"),
     eq(shops.isDemo, false),
+    // A frozen shop takes no new orders, so it leaves the mall.
+    isNull(shops.ordersFrozenAt),
     // A sandbox shop (mode uji) sells nothing real.
     eq(shops.isSandbox, false),
     exists(

@@ -309,6 +309,55 @@
       "when": 1797998334863,
       "tag": "0043_geo",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798006801793,
+      "tag": "0044_orders_payment_channel",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798006845482,
+      "tag": "0045_shops_trial",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798006881362,
+      "tag": "0046_shop_freeze",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798006909004,
+      "tag": "0047_ship_deadline_refunds",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798008682386,
+      "tag": "0048_shipping_quota",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798016700946,
+      "tag": "0049_shop_consents",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798042147150,
+      "tag": "0050_refund_settle_note",
+      "breakpoints": true
     }
   ]
 }

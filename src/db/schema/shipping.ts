@@ -51,6 +51,11 @@ export type Pickup = { name: string; phone: string; address: string; postal_code
 
 /** `code` is the aggregator's own; `since` is when it was first seen. */
 export type RatesProblem = { reason: string; code: number; since: string };
+/** Biteship refused a booking because the monthly order quota is used up. */
+export type QuotaProblem = { code: number; since: string };
+
+export const BITESHIP_PLANS = ["starter", "grow", "scale", "enterprise"] as const;
+export type BiteshipPlan = (typeof BITESHIP_PLANS)[number];
 
 /**
  * A shop's own aggregator account (Biteship), like `shop_payment_accounts`: sealed with
@@ -72,6 +77,10 @@ export const shopShippingAccounts = pgTable(
     status: text("status", { enum: SHIPPING_ACCOUNT_STATUSES }).notNull().default("active"),
     /** The last refused price check; null again after one that works. */
     ratesProblem: jsonb("rates_problem").$type<RatesProblem>(),
+    /** Set by a booking Biteship refused for the order quota; cleared by a booking that works. */
+    quotaProblem: jsonb("quota_problem").$type<QuotaProblem>(),
+    /** The seller's Biteship plan, which sets the monthly order cap. */
+    biteshipPlan: text("biteship_plan", { enum: BITESHIP_PLANS }).notNull().default("starter"),
     /** Cash on delivery: off until the seller turns it on, and only on a live account. */
     codEnabled: boolean("cod_enabled").notNull().default(false),
     /** The highest order total COD is offered for. */
@@ -89,6 +98,10 @@ export const shopShippingAccounts = pgTable(
     check(
       "shop_shipping_accounts_cod_limit_check",
       sql.raw(`cod_limit between ${COD_LIMIT_MIN} and ${COD_LIMIT_MAX}`)
+    ),
+    check(
+      "shop_shipping_accounts_biteship_plan_check",
+      sql.raw(`biteship_plan in (${inList(BITESHIP_PLANS)})`)
     ),
     uniqueIndex("shop_shipping_accounts_one_active")
       .on(t.shopId)

@@ -64,6 +64,14 @@ export const shippingAccountRoutes: FastifyPluginAsyncZod<{
   );
 
   app.post(
+    `${PATH}/quota-check`,
+    { preHandler: manage, schema: { response } },
+    async (request, reply) => {
+      reply.ok(await service.checkQuota(shopCallerOf(request.user), baseOf(request)));
+    }
+  );
+
+  app.post(
     `${PATH}/try`,
     {
       preHandler: manage,

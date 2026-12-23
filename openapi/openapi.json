@@ -735,6 +735,31 @@
                         "is_sandbox": {
                           "type": "boolean"
                         },
+                        "in_trial": {
+                          "type": "boolean"
+                        },
+                        "orders_frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -753,6 +778,8 @@
                         "timezone",
                         "billing_email",
                         "is_sandbox",
+                        "in_trial",
+                        "orders_frozen",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -904,6 +931,31 @@
                               "is_sandbox": {
                                 "type": "boolean"
                               },
+                              "in_trial": {
+                                "type": "boolean"
+                              },
+                              "orders_frozen": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                      "missed_deadlines",
+                                      "refund_failed",
+                                      "operator"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "at",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              },
                               "created_at": {
                                 "type": "string"
                               }
@@ -922,6 +974,8 @@
                               "timezone",
                               "billing_email",
                               "is_sandbox",
+                              "in_trial",
+                              "orders_frozen",
                               "created_at"
                             ],
                             "additionalProperties": false
@@ -1069,6 +1123,31 @@
                         "is_sandbox": {
                           "type": "boolean"
                         },
+                        "in_trial": {
+                          "type": "boolean"
+                        },
+                        "orders_frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1087,6 +1166,8 @@
                         "timezone",
                         "billing_email",
                         "is_sandbox",
+                        "in_trial",
+                        "orders_frozen",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1241,6 +1322,31 @@
                         "is_sandbox": {
                           "type": "boolean"
                         },
+                        "in_trial": {
+                          "type": "boolean"
+                        },
+                        "orders_frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1259,6 +1365,8 @@
                         "timezone",
                         "billing_email",
                         "is_sandbox",
+                        "in_trial",
+                        "orders_frozen",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1383,6 +1491,31 @@
                         "is_sandbox": {
                           "type": "boolean"
                         },
+                        "in_trial": {
+                          "type": "boolean"
+                        },
+                        "orders_frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1401,6 +1534,8 @@
                         "timezone",
                         "billing_email",
                         "is_sandbox",
+                        "in_trial",
+                        "orders_frozen",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1607,6 +1742,31 @@
                         "is_sandbox": {
                           "type": "boolean"
                         },
+                        "in_trial": {
+                          "type": "boolean"
+                        },
+                        "orders_frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1625,6 +1785,8 @@
                         "timezone",
                         "billing_email",
                         "is_sandbox",
+                        "in_trial",
+                        "orders_frozen",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -4075,6 +4237,799 @@
         }
       }
     },
+    "/v1/platform/shops/{id}/protection": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "in_trial": {
+                          "type": "boolean"
+                        },
+                        "trial_graduated_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "delivered_count": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "missed_deadlines_30d": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "refunds": {
+                          "type": "object",
+                          "properties": {
+                            "requested": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "succeeded": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "failed": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "manual": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "requested",
+                            "succeeded",
+                            "failed",
+                            "manual"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "quota_problem": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "since": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "since"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "consent": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "boolean"
+                            },
+                            "latest_version": {
+                              "type": "string"
+                            },
+                            "history": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "version": {
+                                    "type": "string"
+                                  },
+                                  "accepted_at": {
+                                    "type": "string"
+                                  },
+                                  "accepted_by_name": {
+                                    "type": "string"
+                                  },
+                                  "withdrawn_at": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "withdrawn_by_name": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "version",
+                                  "accepted_at",
+                                  "accepted_by_name",
+                                  "withdrawn_at",
+                                  "withdrawn_by_name"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "latest_version",
+                            "history"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "note": {
+                                "type": "string"
+                              },
+                              "actor": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "reason",
+                              "note",
+                              "actor",
+                              "created_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "in_trial",
+                        "trial_graduated_at",
+                        "delivered_count",
+                        "missed_deadlines_30d",
+                        "refunds",
+                        "quota_problem",
+                        "frozen",
+                        "consent",
+                        "events"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "graduate",
+                      "trial",
+                      "freeze",
+                      "unfreeze"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "action",
+                  "note"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "in_trial": {
+                          "type": "boolean"
+                        },
+                        "trial_graduated_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "delivered_count": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "missed_deadlines_30d": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "refunds": {
+                          "type": "object",
+                          "properties": {
+                            "requested": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "succeeded": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "failed": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "manual": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "requested",
+                            "succeeded",
+                            "failed",
+                            "manual"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "quota_problem": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "since": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "since"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "consent": {
+                          "type": "object",
+                          "properties": {
+                            "current": {
+                              "type": "boolean"
+                            },
+                            "latest_version": {
+                              "type": "string"
+                            },
+                            "history": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "version": {
+                                    "type": "string"
+                                  },
+                                  "accepted_at": {
+                                    "type": "string"
+                                  },
+                                  "accepted_by_name": {
+                                    "type": "string"
+                                  },
+                                  "withdrawn_at": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "withdrawn_by_name": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "version",
+                                  "accepted_at",
+                                  "accepted_by_name",
+                                  "withdrawn_at",
+                                  "withdrawn_by_name"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "current",
+                            "latest_version",
+                            "history"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "note": {
+                                "type": "string"
+                              },
+                              "actor": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "reason",
+                              "note",
+                              "actor",
+                              "created_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "in_trial",
+                        "trial_graduated_at",
+                        "delivered_count",
+                        "missed_deadlines_30d",
+                        "refunds",
+                        "quota_problem",
+                        "frozen",
+                        "consent",
+                        "events"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/shops/{id}/refunds": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "in": "query",
+            "name": "page",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "page_size",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "order_number": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "requested",
+                                  "succeeded",
+                                  "failed",
+                                  "manual"
+                                ]
+                              },
+                              "provider": {
+                                "type": "string"
+                              },
+                              "failure": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "settled_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "settle_note": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "order_number",
+                              "amount",
+                              "status",
+                              "provider",
+                              "failure",
+                              "created_at",
+                              "settled_at",
+                              "settle_note"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "total"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/refunds/{id}/retry": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/refunds/{id}/settle": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "note"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/shop/marketing": {
       "get": {
         "responses": {
@@ -4468,6 +5423,212 @@
                     "data"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/refund-consent": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "consent": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "type": "string"
+                            },
+                            "accepted_at": {
+                              "type": "string"
+                            },
+                            "accepted_by_name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "accepted_at",
+                            "accepted_by_name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "current": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "required",
+                        "version",
+                        "consent",
+                        "current"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  }
+                },
+                "required": [
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "consent": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "type": "string"
+                            },
+                            "accepted_at": {
+                              "type": "string"
+                            },
+                            "accepted_by_name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "accepted_at",
+                            "accepted_by_name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "current": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "required",
+                        "version",
+                        "consent",
+                        "current"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
                 }
               }
             }
@@ -16395,6 +17556,60 @@
                               ],
                               "additionalProperties": false
                             },
+                            "quota": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "plan": {
+                                  "type": "string",
+                                  "enum": [
+                                    "starter",
+                                    "grow",
+                                    "scale",
+                                    "enterprise"
+                                  ]
+                                },
+                                "limit": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "used": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "warn": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "message",
+                                    "since"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "plan",
+                                "limit",
+                                "used",
+                                "warn",
+                                "problem"
+                              ],
+                              "additionalProperties": false
+                            },
                             "webhook": {
                               "type": "object",
                               "properties": {
@@ -16424,6 +17639,7 @@
                             "last_webhook_at",
                             "cod",
                             "problem",
+                            "quota",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -16674,6 +17890,60 @@
                               ],
                               "additionalProperties": false
                             },
+                            "quota": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "plan": {
+                                  "type": "string",
+                                  "enum": [
+                                    "starter",
+                                    "grow",
+                                    "scale",
+                                    "enterprise"
+                                  ]
+                                },
+                                "limit": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "used": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "warn": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "message",
+                                    "since"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "plan",
+                                "limit",
+                                "used",
+                                "warn",
+                                "problem"
+                              ],
+                              "additionalProperties": false
+                            },
                             "webhook": {
                               "type": "object",
                               "properties": {
@@ -16703,6 +17973,7 @@
                             "last_webhook_at",
                             "cod",
                             "problem",
+                            "quota",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -16845,6 +18116,15 @@
                       "enabled",
                       "limit"
                     ]
+                  },
+                  "biteship_plan": {
+                    "type": "string",
+                    "enum": [
+                      "starter",
+                      "grow",
+                      "scale",
+                      "enterprise"
+                    ]
                   }
                 }
               }
@@ -16960,6 +18240,60 @@
                               ],
                               "additionalProperties": false
                             },
+                            "quota": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "plan": {
+                                  "type": "string",
+                                  "enum": [
+                                    "starter",
+                                    "grow",
+                                    "scale",
+                                    "enterprise"
+                                  ]
+                                },
+                                "limit": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "used": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "warn": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "message",
+                                    "since"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "plan",
+                                "limit",
+                                "used",
+                                "warn",
+                                "problem"
+                              ],
+                              "additionalProperties": false
+                            },
                             "webhook": {
                               "type": "object",
                               "properties": {
@@ -16989,6 +18323,7 @@
                             "last_webhook_at",
                             "cod",
                             "problem",
+                            "quota",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -17169,6 +18504,60 @@
                               ],
                               "additionalProperties": false
                             },
+                            "quota": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "plan": {
+                                  "type": "string",
+                                  "enum": [
+                                    "starter",
+                                    "grow",
+                                    "scale",
+                                    "enterprise"
+                                  ]
+                                },
+                                "limit": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "used": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "warn": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "message",
+                                    "since"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "plan",
+                                "limit",
+                                "used",
+                                "warn",
+                                "problem"
+                              ],
+                              "additionalProperties": false
+                            },
                             "webhook": {
                               "type": "object",
                               "properties": {
@@ -17198,6 +18587,7 @@
                             "last_webhook_at",
                             "cod",
                             "problem",
+                            "quota",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -17380,6 +18770,60 @@
                               ],
                               "additionalProperties": false
                             },
+                            "quota": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "plan": {
+                                  "type": "string",
+                                  "enum": [
+                                    "starter",
+                                    "grow",
+                                    "scale",
+                                    "enterprise"
+                                  ]
+                                },
+                                "limit": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "used": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "warn": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "message",
+                                    "since"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "plan",
+                                "limit",
+                                "used",
+                                "warn",
+                                "problem"
+                              ],
+                              "additionalProperties": false
+                            },
                             "webhook": {
                               "type": "object",
                               "properties": {
@@ -17409,6 +18853,273 @@
                             "last_webhook_at",
                             "cod",
                             "problem",
+                            "quota",
+                            "webhook"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "suggested_pickup": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "phone": {
+                              "type": "string"
+                            },
+                            "address": {
+                              "type": "string"
+                            },
+                            "postal_code": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "phone",
+                            "address",
+                            "postal_code"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "available_couriers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "account",
+                        "suggested_pickup",
+                        "available_couriers"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/shipping-account/quota-check": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "account": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "sandbox",
+                                "live"
+                              ]
+                            },
+                            "couriers": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "pickup": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "phone": {
+                                  "type": "string"
+                                },
+                                "address": {
+                                  "type": "string"
+                                },
+                                "postal_code": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "phone",
+                                "address",
+                                "postal_code"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "connected_at": {
+                              "type": "string"
+                            },
+                            "last_webhook_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "cod": {
+                              "type": "object",
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "limit": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "enabled",
+                                "limit"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "problem": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "message": {
+                                  "type": "string"
+                                },
+                                "since": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "message",
+                                "since"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "quota": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "plan": {
+                                  "type": "string",
+                                  "enum": [
+                                    "starter",
+                                    "grow",
+                                    "scale",
+                                    "enterprise"
+                                  ]
+                                },
+                                "limit": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "used": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "warn": {
+                                  "type": "boolean"
+                                },
+                                "problem": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "message": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "message",
+                                    "since"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "plan",
+                                "limit",
+                                "used",
+                                "warn",
+                                "problem"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "webhook": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string"
+                                },
+                                "header": {
+                                  "type": "string"
+                                },
+                                "secret": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "header",
+                                "secret"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "mode",
+                            "couriers",
+                            "pickup",
+                            "connected_at",
+                            "last_webhook_at",
+                            "cod",
+                            "problem",
+                            "quota",
                             "webhook"
                           ],
                           "additionalProperties": false
@@ -18023,12 +19734,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -18108,6 +19833,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -18275,6 +20042,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"
@@ -18483,12 +20254,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -18568,6 +20353,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -18735,6 +20562,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"
@@ -18943,12 +20774,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -19028,6 +20873,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -19195,6 +21082,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"
@@ -19403,12 +21294,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -19488,6 +21393,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -19655,6 +21602,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"
@@ -19888,12 +21839,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -19973,6 +21938,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -20140,6 +22147,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"
@@ -20348,12 +22359,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -20433,6 +22458,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -20600,6 +22667,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"
@@ -20808,12 +22879,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -20893,6 +22978,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -21060,6 +23187,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"
@@ -21268,12 +23399,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -21353,6 +23498,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -21520,6 +23707,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"
@@ -21752,12 +23943,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -21837,6 +24042,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -22004,6 +24251,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"
@@ -22457,12 +24708,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -22542,6 +24807,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -22709,6 +25016,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"
@@ -22915,12 +25226,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -23000,6 +25325,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -23167,6 +25534,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"
@@ -23395,12 +25766,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -23480,6 +25865,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -23647,6 +26074,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"
@@ -24059,12 +26490,26 @@
                             "paid_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "channel": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "card",
+                                "gopay",
+                                "shopeepay",
+                                "qris",
+                                "ewallet",
+                                "va",
+                                "other"
+                              ]
                             }
                           },
                           "required": [
                             "method",
                             "expires_at",
-                            "paid_at"
+                            "paid_at",
+                            "channel"
                           ],
                           "additionalProperties": false
                         },
@@ -24144,6 +26589,48 @@
                         },
                         "can_book": {
                           "type": "boolean"
+                        },
+                        "can_ship_manually": {
+                          "type": "boolean"
+                        },
+                        "ship_deadline_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "buyer_protected": {
+                          "type": "boolean"
+                        },
+                        "refund": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "failure": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "failure",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
                         },
                         "lines": {
                           "type": "array",
@@ -24311,6 +26798,10 @@
                         "shipment",
                         "courier",
                         "can_book",
+                        "can_ship_manually",
+                        "ship_deadline_at",
+                        "buyer_protected",
+                        "refund",
                         "lines",
                         "history",
                         "ledger"

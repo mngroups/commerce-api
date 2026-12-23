@@ -167,6 +167,20 @@ describe("Midtrans as a shop's gateway", () => {
     expect(event).toMatchObject({ provider: "midtrans", externalRef: snap?.order_id });
   });
 
+  it("stores the channel from the paid webhook", async () => {
+    const account = (await connect()).json().data.webhook_url as string;
+    const order = await placeOrder();
+    const [snap] = snaps;
+    const res = await h().app.inject({
+      method: "POST",
+      url: new URL(account).pathname,
+      payload: notification(String(snap?.order_id), { payment_type: "gopay" }),
+    });
+    expect(res.statusCode).toBe(200);
+    const [after] = await h().db.select().from(orders).where(eq(orders.id, order.id));
+    expect(after?.paymentChannel).toBe("gopay");
+  });
+
   it("takes a sandbox key only in mode uji, where it serves checkout", async () => {
     const live = await connect(SANDBOX_KEY);
     expect(live.statusCode).toBe(422);

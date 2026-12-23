@@ -5,6 +5,7 @@ import type { Db } from "../../db/client.js";
 import type {
   BuyerSnapshot,
   OrderLineRow,
+  OrderRefundRow,
   OrderRow,
   ShipmentRow,
   ShopRow,
@@ -15,6 +16,8 @@ import { newToken } from "../../lib/tokens.js";
 import { variantLabel } from "../cart/service.js";
 import { type MailContent, mailPayload } from "../mail/content.js";
 import { clientKeyMode } from "../payments/key-mode.js";
+import { graduateIfEarned } from "../protection/trial.js";
+import { refundViaApi } from "../refunds/refundable.js";
 import { MESSAGES_STOCK, recordMovement } from "../stock/service.js";
 import { formatRupiah } from "../vouchers/service.js";
 import { postLedger } from "./ledger.js";
@@ -65,7 +68,8 @@ function codMail(
 /** What the buyer is told when the order reaches these statuses. */
 function buyerMail(
   order: OrderRow,
-  source: StatusSource
+  source: StatusSource,
+  refundByShop = false
 ): { subject: string; content: MailContent } | null {
   const number = { label: "Pesanan", value: order.number };
   const total = { label: "Total", value: formatRupiah(order.total) };
@@ -92,6 +96,18 @@ function buyerMail(
             ...(order.trackingNumber ? [{ label: "Nomor resi", value: order.trackingNumber }] : []),
           ],
           ...(order.trackingUrl && { action: { label: "Lacak paket", url: order.trackingUrl } }),
+        },
+      };
+    case "cancelled":
+      if (source !== "system" || !order.paidAt) return null;
+      return {
+        subject: `Pesanan dibatalkan — ${order.number}`,
+        content: {
+          title: "Pesanan dibatalkan",
+          intro: refundByShop
+            ? "Toko tidak mengirim pesananmu tepat waktu, jadi pesanan ini dibatalkan. Toko akan mengembalikan dana kamu langsung. Kalau belum ada kabar, hubungi toko ya."
+            : "Toko tidak mengirim pesananmu tepat waktu, jadi pesanan ini dibatalkan. Dana kamu sedang dikembalikan.",
+          rows: [number, total],
         },
       };
     case "expired":
@@ -132,7 +148,7 @@ export async function transitionOrder(
   const row = await repo.setStatus(tx, p.order, {
     ...p.patch,
     status: p.to,
-    ...(p.to === "paid" ? { paidAt: new Date() } : {}),
+    ...(p.to === "paid" ? { paidAt: p.patch?.paidAt ?? new Date() } : {}),
   });
   if (!row) throw new AppError(422, MESSAGES_ORDERS.badTransition);
   await repo.insertHistory(tx, {
@@ -149,7 +165,11 @@ export async function transitionOrder(
     topic: "order.status_changed",
     payload: { order_id: row.id, number: row.number, from: p.order.status, to: p.to },
   });
-  const mail = buyerMail(row, p.source);
+  // Inside this transaction, so the shipment that just became delivered is counted.
+  if (p.to === "completed") await graduateIfEarned(tx, row.shopId, new Date());
+  // A protected order is refunded by Omza when its gateway allows it, else by the shop.
+  const refundByShop = p.to === "cancelled" && row.buyerProtected && !(await refundViaApi(tx, row));
+  const mail = buyerMail(row, p.source, refundByShop);
   if (mail && row.buyerSnapshot.email) {
     await enqueue(tx, {
       shopId: row.shopId,
@@ -358,7 +378,8 @@ export function toStoreOrder(
   shop: Pick<ShopRow, "name" | "bankTransfer" | "timezone">,
   statusToken: string | null = null,
   clientKey: string | null = null,
-  tracking?: OrderTracking
+  tracking?: OrderTracking,
+  refund: Pick<OrderRefundRow, "status" | "amount" | "updatedAt"> | null = null
 ): StoreOrder {
   const awaiting = order.status === "pending_payment" && order.paymentMethod === "manual_transfer";
   return {
@@ -368,8 +389,6 @@ export function toStoreOrder(
     shop_id: order.shopId,
     shop_name: shop.name,
     shop_timezone: shop.timezone,
-    // Buyer protection (contract 0.17) is not in this API yet: no refund to show.
-    refund: null,
     status: order.status,
     lines: lines
       .filter((l) => l.orderId === order.id)
@@ -404,6 +423,9 @@ export function toStoreOrder(
     },
     timeline: tracking?.timeline ?? buildTimeline(order, []),
     address_masked: maskAddress(order.address),
+    refund: refund
+      ? { status: refund.status, amount: refund.amount, updated_at: refund.updatedAt.toISOString() }
+      : null,
     created_at: order.createdAt.toISOString(),
   };
 }

@@ -1,18 +1,23 @@
+import { eq } from "drizzle-orm";
 import {
   type AdsClients,
   createMetaCapi,
   createTikTokEvents,
 } from "../adapters/ads/conversions.js";
 import type { Db } from "../db/client.js";
+import { shops } from "../db/schema/index.js";
 import { createIndexNow, type IndexNow } from "../features/indexnow/service.js";
-import type { MailContent } from "../features/mail/content.js";
+import { type MailContent, mailPayload } from "../features/mail/content.js";
 import { loadLook, OMZA_LOOK } from "../features/mail/look.js";
 import { renderMail } from "../features/mail/render.js";
 import { deliverStaffLimit } from "../features/plans/staff-limit.js";
+import { createRefundHandler } from "../features/refunds/service.js";
 import { createServerEventSender } from "../features/server-events/service.js";
+import { type ConsentChange, consentMail } from "../features/shop-consents/mail.js";
 import type { AuthService } from "../integrations/auth-service.js";
 import type { SecretBox } from "../lib/secret-box.js";
 import type { Notification, NotificationSender } from "../ports/notifications.js";
+import type { GatewayRegistry } from "../ports/payment.js";
 import type { OutboxContext, OutboxHandlers, OutboxPayload } from "./outbox.js";
 import { createRevalidator } from "./revalidate.js";
 
@@ -40,6 +45,10 @@ export function createHandlers(deps: {
   indexnowKey?: string;
   /** Tests pass a fake. */
   indexnow?: IndexNow;
+  /** `PLATFORM_ALERT_EMAIL`: where operator alerts go; unset, they are only logged. */
+  alertEmail?: string;
+  /** Seller gateways, for refunds; without them refunds fail to "keys" and go manual. */
+  gateways?: GatewayRegistry;
 }): OutboxHandlers {
   const { db, auth, log } = deps;
   /** Tells the shop's storefront which cache tags went stale; no URL, nothing to do. */
@@ -99,6 +108,27 @@ export function createHandlers(deps: {
       await indexnow.ping(shopId);
     },
     "notification.send": (p, ctx) => notify(p, ctx),
+    "operator.alert": async (p) => {
+      // `shops` has no row-level policy, so the plain client can name the shop.
+      const [shop] =
+        typeof p.shop_id === "string"
+          ? await db
+              .select({ name: shops.name, slug: shops.slug })
+              .from(shops)
+              .where(eq(shops.id, p.shop_id))
+          : [];
+      const who = shop ? `${shop.name} (${shop.slug}, ${String(p.shop_id)})` : String(p.shop_id);
+      const line = `shop ${who}: ${String(p.kind)}${p.reason ? ` (${String(p.reason)})` : ""}`;
+      if (!deps.alertEmail) return log?.warn(p, `operator alert: ${line}`);
+      const content: MailContent = {
+        title: "Peringatan operator",
+        intro: line,
+        from: "omza",
+      };
+      await notify(mailPayload(deps.alertEmail, `Omza: ${line}`, content) as OutboxPayload, {
+        shopId: null,
+      });
+    },
     "server_event.send": createServerEventSender({
       db,
       box: deps.box ?? null,
@@ -108,6 +138,18 @@ export function createHandlers(deps: {
         tiktok: createTikTokEvents({ fetch: deps.fetch }),
       },
     }),
+    "shop.consent_changed": async (p, { shopId, tx }) => {
+      if (!shopId) return;
+      // The drain's transaction reads the shop; `shops` has no row-level policy.
+      const [shop] = await (tx ?? db)
+        .select({ billingEmail: shops.billingEmail, timezone: shops.timezone })
+        .from(shops)
+        .where(eq(shops.id, shopId));
+      if (!shop?.billingEmail) return;
+      const change = { ...(p as unknown as ConsentChange), at: new Date(String(p.at)) };
+      await notify(consentMail(change, shop, shop.billingEmail) as OutboxPayload, { shopId, tx });
+    },
+    "order.refund": createRefundHandler({ gateways: deps.gateways ?? {}, box: deps.box ?? null }),
     ...(auth && {
       "staff_limit.changed": async (_p, { shopId }) => {
         if (shopId) await deliverStaffLimit({ db, auth, log }, shopId);

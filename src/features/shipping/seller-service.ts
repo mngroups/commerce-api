@@ -16,6 +16,7 @@ import {
   RatesRefused,
 } from "../../ports/courier.js";
 import { assertKeyFitsShop } from "../payments/key-mode.js";
+import { shopTimezone } from "../shops/timezone.js";
 import {
   activeShippingAccount,
   COURIERS,
@@ -23,10 +24,12 @@ import {
   insertShippingAccount,
   keyOf,
   modeOf,
+  noteQuotaProblem,
   noteRatesProblem,
   updateShippingAccount,
 } from "./accounts.js";
 import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "./messages.js";
+import { BITESHIP_PLAN_LIMITS, bookingsThisMonth, quotaWarns } from "./quota.js";
 import type {
   ConnectShippingBody,
   ShippingSettings,
@@ -34,6 +37,8 @@ import type {
   TryCourierResult,
   UpdateShippingBody,
 } from "./schema.js";
+
+type Quota = NonNullable<ShippingSettings["account"]>["quota"] & object;
 
 export const WEBHOOK_HEADER = "x-omza-webhook-secret";
 
@@ -87,7 +92,7 @@ export function createShippingAccountService(
       .where(eq(shops.id, shopId));
     const a = shop?.address;
     return {
-      account: account ? view(account, base) : null,
+      account: account ? view(account, base, await quotaOf(tx, account)) : null,
       suggested_pickup: a
         ? {
             name: shop.name,
@@ -100,7 +105,28 @@ export function createShippingAccountService(
     };
   }
 
-  const view = (row: ShopShippingAccountRow, base: string) => ({
+  /** Only a Biteship account has an order quota. */
+  async function quotaOf(tx: Db, row: ShopShippingAccountRow): Promise<Quota | null> {
+    if (row.provider !== "biteship") return null;
+    const used = await bookingsThisMonth(
+      tx,
+      row.shopId,
+      await shopTimezone(tx, row.shopId),
+      new Date()
+    );
+    return {
+      plan: row.biteshipPlan,
+      limit: BITESHIP_PLAN_LIMITS[row.biteshipPlan],
+      used,
+      warn: quotaWarns(row.biteshipPlan, used),
+      problem: row.quotaProblem && {
+        message: MESSAGES_BITESHIP.limit,
+        since: row.quotaProblem.since,
+      },
+    };
+  }
+
+  const view = (row: ShopShippingAccountRow, base: string, quota: Quota | null) => ({
     mode: row.mode,
     couriers: row.couriers,
     pickup: row.pickup,
@@ -111,6 +137,7 @@ export function createShippingAccountService(
       message: ratesMessage(row.ratesProblem.reason as RatesFailure, row.ratesProblem.code),
       since: row.ratesProblem.since,
     },
+    quota,
     webhook: {
       url: `${base.replace(/\/+$/, "")}/store/v1/shipping/webhook/${row.provider}/${row.id}`,
       header: WEBHOOK_HEADER,
@@ -201,11 +228,12 @@ export function createShippingAccountService(
       boxOrFail();
       const saved = await withShop(db, caller.shopId, async (tx) => {
         const account = await connected(tx, caller.shopId);
-        const { cod, ...rest } = body;
+        const { cod, biteship_plan, ...rest } = body;
         if (cod?.enabled && !mayTakeCod(account.mode))
           throw new AppError(409, MESSAGES_SHIPPING.codLiveOnly);
         return updateShippingAccount(tx, account.id, {
           ...rest,
+          ...(biteship_plan && { biteshipPlan: biteship_plan }),
           ...(cod && { codEnabled: cod.enabled, codLimit: cod.limit }),
         });
       });
@@ -219,6 +247,18 @@ export function createShippingAccountService(
       boxOrFail();
       await recheck(await withShop(db, caller.shopId, (tx) => connected(tx, caller.shopId)));
       return withShop(db, caller.shopId, (tx) => settings(tx, caller.shopId, base));
+    },
+
+    /**
+     * "Periksa lagi" for the order quota. Omza cannot read the quota, so this only clears the
+     * mark; the next refused booking sets it again.
+     */
+    async checkQuota(caller: ShopCaller, base: string): Promise<ShippingSettings> {
+      boxOrFail();
+      return withShop(db, caller.shopId, async (tx) => {
+        await noteQuotaProblem(tx, await connected(tx, caller.shopId), null);
+        return settings(tx, caller.shopId, base);
+      });
     },
 
     /** New checkouts use the flat rate; parcels on their way keep their account. */

@@ -5,6 +5,7 @@ import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { storeClient } from "../../../__tests__/store.js";
 import {
   ledgerEntries,
+  orderRefunds,
   orders,
   shopCustomers,
   shopSubscriptions,
@@ -110,6 +111,10 @@ describe("seller orders", () => {
     expect(await variant()).toMatchObject({ onHand: 3, reserved: 0 });
     const [customer] = await h().db.select().from(shopCustomers);
     expect(customer).toMatchObject({ orderCount: 1, totalSpent: 100000 });
+
+    expect(first.json().data.payment.channel).toBeNull();
+    const [row] = await h().db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row?.paymentChannel).toBeNull();
 
     const second = await placeOrder(1);
     await post(`/v1/orders/${second.id}/confirm-payment`);
@@ -248,5 +253,35 @@ describe("seller orders", () => {
     expect((await post(`/v1/orders/${order.id}/confirm-payment`, undefined, VIEW)).statusCode).toBe(
       403
     );
+  });
+
+  it("shows the ship deadline, protection and refund on the detail", async () => {
+    const order = await placeOrder();
+    const detail = async () =>
+      (await h().app.inject({ url: `/v1/orders/${order.id}`, headers: await h().as(VIEW) })).json()
+        .data;
+    expect(await detail()).toMatchObject({
+      ship_deadline_at: null,
+      buyer_protected: false,
+      refund: null,
+    });
+    const deadline = new Date("2026-12-26T00:00:00Z");
+    await h()
+      .db.update(orders)
+      .set({ buyerProtected: true, shipDeadlineAt: deadline })
+      .where(eq(orders.id, order.id));
+    await h().db.insert(orderRefunds).values({
+      shopId: SHOP_A,
+      orderId: order.id,
+      amount: 50000,
+      provider: "midtrans",
+      status: "failed",
+      failure: "balance",
+    });
+    expect(await detail()).toMatchObject({
+      ship_deadline_at: deadline.toISOString(),
+      buyer_protected: true,
+      refund: { status: "failed", amount: 50000, failure: "balance" },
+    });
   });
 });

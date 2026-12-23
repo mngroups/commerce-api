@@ -1,4 +1,4 @@
-import type { ShopAddress, ShopInfo } from "@mono/commerce";
+import { FREEZE_REASONS, type ShopAddress, type ShopInfo } from "@mono/commerce";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -58,6 +58,14 @@ export const shops = pgTable(
      * manual transfer and COD are off, and the shop stays out of the mall, reports and billing.
      */
     isSandbox: boolean("is_sandbox").notNull().default(false),
+    /**
+     * Null = still in the trial ("masa awal"): a shop created through the platform route.
+     * Set once the shop graduates, or at once for a known client.
+     */
+    trialGraduatedAt: timestamp("trial_graduated_at", { withTimezone: true }),
+    /** Set while new orders are frozen; both columns are set or null together. */
+    ordersFrozenAt: timestamp("orders_frozen_at", { withTimezone: true }),
+    ordersFrozenReason: text("orders_frozen_reason", { enum: FREEZE_REASONS }),
     marketing: jsonb("marketing").$type<ShopMarketing>().notNull().default({}),
     marketingSecrets: jsonb("marketing_secrets")
       .$type<ShopMarketingSecrets>()
@@ -103,6 +111,14 @@ export const shops = pgTable(
     check(
       "shops_radius_check",
       sql`${t.serviceRadiusM} is null or ${t.serviceRadiusM} between 1 and 100000`
+    ),
+    check(
+      "shops_frozen_reason_check",
+      sql.raw(`orders_frozen_reason is null or orders_frozen_reason in (${inList(FREEZE_REASONS)})`)
+    ),
+    check(
+      "shops_frozen_check",
+      sql`(${t.ordersFrozenAt} is null) = (${t.ordersFrozenReason} is null)`
     ),
     index("shops_lat_lng_idx").on(t.lat, t.lng),
   ]

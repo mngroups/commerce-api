@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { REFUND_CONSENT_VERSION } from "@mono/commerce";
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import {
@@ -9,6 +10,7 @@ import {
   type ShopSubscriptionRow,
   type SubscriptionStatus,
   salesChannels,
+  shopConsents,
   shopSubscriptions,
   shops,
   variants,
@@ -19,7 +21,7 @@ import { SHOP_A, SHOP_B } from "./helpers.js";
 export async function seedShop(db: Db, id = SHOP_A, slug = id === SHOP_B ? "toko-b" : "toko-a") {
   const [shop] = await db
     .insert(shops)
-    .values({ id, slug, name: `Toko ${slug}` })
+    .values({ id, slug, name: `Toko ${slug}`, trialGraduatedAt: new Date() })
     .returning();
   const [ownStore] = await db
     .insert(salesChannels)
@@ -30,6 +32,14 @@ export async function seedShop(db: Db, id = SHOP_A, slug = id === SHOP_B ? "toko
     .values({ shopId: id, type: "mall", name: "Monexa Mall" })
     .returning();
   return { shop: shop!, ownStore: ownStore!, mall: mall! };
+}
+
+/** Puts a shop in (or out of) the trial; `seedShop` shops start graduated. */
+export async function markTrial(db: Db, shopId = SHOP_A, trial = true) {
+  await db
+    .update(shops)
+    .set({ trialGraduatedAt: trial ? null : new Date() })
+    .where(eq(shops.id, shopId));
 }
 
 /** Mode uji: the shop runs on sandbox payment and test courier keys only. */
@@ -131,4 +141,25 @@ export async function seedPlatformCategory(db: Db, slug = "pakaian-wanita"): Pro
     .from(platformCategories)
     .where(eq(platformCategories.slug, slug));
   return row!.id;
+}
+
+/** A refund consent the shop gave (current unless `withdrawn`); trial shops need one for online payment. */
+export async function seedConsent(
+  db: Db,
+  shopId = SHOP_A,
+  over: Partial<typeof shopConsents.$inferInsert> = {}
+) {
+  const [row] = await db
+    .insert(shopConsents)
+    .values({
+      shopId,
+      kind: "auto_refund",
+      version: REFUND_CONSENT_VERSION,
+      textSha256: "seed",
+      acceptedByUserId: "u1",
+      acceptedByName: "Ani",
+      ...over,
+    })
+    .returning();
+  return row!;
 }

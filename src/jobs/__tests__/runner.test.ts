@@ -51,7 +51,7 @@ describe("the billing job", () => {
       db: t.db,
       notifier: createConsoleSender(),
       log,
-      couriers: { sync: async () => undefined },
+      couriers: { sync: async () => undefined, cancelComing: async () => "none" as const },
     });
     await jobs.billing();
     expect(log.warn).toHaveBeenCalledWith(
@@ -68,7 +68,7 @@ describe("the billing job", () => {
       db: t.db,
       notifier: createConsoleSender(),
       log,
-      couriers: { sync: async () => undefined },
+      couriers: { sync: async () => undefined, cancelComing: async () => "none" as const },
     });
     await jobs.billing();
     expect(log.error).toHaveBeenCalledWith(expect.anything(), "billing drafts failed");

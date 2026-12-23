@@ -7,6 +7,7 @@ import { enqueue } from "../../jobs/outbox.js";
 import { type RevalidateNow, revalidateAfterCommit } from "../../jobs/revalidate.js";
 import { isPublicHttpsUrl } from "../../lib/public-url.js";
 import { assertCanUseDomain, startSubscription } from "../plans/service.js";
+import { inTrial } from "../protection/trial.js";
 import type { ShopsRepository } from "./repository.js";
 import type { Channel, CreateShopBody, SettingsPatch, ShopSettings } from "./schema.js";
 
@@ -31,6 +32,11 @@ export const toSettings = (row: ShopRow): ShopSettings => ({
   timezone: row.timezone,
   billing_email: row.billingEmail,
   is_sandbox: row.isSandbox,
+  in_trial: inTrial(row),
+  orders_frozen:
+    row.ordersFrozenAt && row.ordersFrozenReason
+      ? { at: row.ordersFrozenAt.toISOString(), reason: row.ordersFrozenReason }
+      : null,
   created_at: row.createdAt.toISOString(),
 });
 

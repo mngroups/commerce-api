@@ -11,6 +11,9 @@ import { postRefund, returnStock } from "../orders/returns.js";
 import { MESSAGES_ORDERS, transitionOrder } from "../orders/service.js";
 import { channelKind } from "../orders/state-machine.js";
 import type { PaymentService } from "../payments/ensure.js";
+import { MESSAGES_PROTECTION } from "../protection/rules.js";
+import { refundsRepository } from "../refunds/repository.js";
+import { requestRefund } from "../refunds/service.js";
 import { shipmentsRepository } from "../shipments/repository.js";
 import type { BookingService } from "../shipping/booking.js";
 import { codHistory, MESSAGES_COD } from "../shipping/cod.js";
@@ -66,6 +69,7 @@ export function createSellerOrdersService(
       repo.ledger(tx, id),
       deps.booking.view(tx, order, channel),
     ]);
+    const refund = (await refundsRepository.forOrders(tx, [id])).get(id);
     const phone = order.paymentMethod === "cod" ? order.buyerPhoneE164 : null;
     return {
       ...toItem(order, channel),
@@ -86,6 +90,7 @@ export function createSellerOrdersService(
         method: order.paymentMethod,
         expires_at: order.paymentExpiresAt?.toISOString() ?? null,
         paid_at: order.paidAt?.toISOString() ?? null,
+        channel: order.paymentChannel,
       },
       shipment: {
         courier: order.courier,
@@ -93,6 +98,17 @@ export function createSellerOrdersService(
         tracking_number: order.trackingNumber,
       },
       ...courier,
+      can_ship_manually: !order.buyerProtected && order.paymentMethod !== "cod",
+      ship_deadline_at: order.shipDeadlineAt?.toISOString() ?? null,
+      buyer_protected: order.buyerProtected,
+      refund: refund
+        ? {
+            status: refund.status,
+            amount: refund.amount,
+            failure: refund.failure,
+            updated_at: refund.updatedAt.toISOString(),
+          }
+        : null,
       lines: lines.map((l) => ({
         variant_id: l.variantId,
         product_name: l.productName,
@@ -176,6 +192,7 @@ export function createSellerOrdersService(
         const order = await locked(tx, id);
         // The cash is collected by the courier booked here; a seller's own parcel can't do that.
         if (order.paymentMethod === "cod") throw new AppError(422, MESSAGES_COD.courierOnly);
+        if (order.buyerProtected) throw new AppError(422, MESSAGES_PROTECTION.shipByCourier);
         await deps.booking.assertNoneComing(tx, id);
         await transitionOrder(tx, {
           order,
@@ -287,7 +304,14 @@ export function createSellerOrdersService(
           await releaseRedemption(tx, id);
         } else {
           await returnStock(tx, order, { actor: caller.userName, note: body.reason });
-          if (body.refunded) await postRefund(tx, order);
+          // A protected prepaid order goes back through the seller's gateway; the ledger refund
+          // is posted when that refund succeeds, never here.
+          if (
+            order.buyerProtected &&
+            (order.paymentMethod === "midtrans" || order.paymentMethod === "xendit")
+          )
+            await requestRefund(tx, order, new Date());
+          else if (body.refunded) await postRefund(tx, order);
         }
         return detail(tx, id);
       });

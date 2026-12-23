@@ -1,10 +1,13 @@
 import { randomBytes } from "node:crypto";
+import type { PaymentChannel } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import { eq } from "drizzle-orm";
-import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { startFakeBiteship } from "../../../../scripts/fake-biteship-lib.js";
+import { courierClient, courierEnv } from "../../../__tests__/couriers.js";
+import { markTrial, seedConsent, seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
-import { storeClient } from "../../../__tests__/store.js";
+import { ADDRESS, storeClient } from "../../../__tests__/store.js";
 import {
   ledgerEntries,
   orders,
@@ -17,6 +20,8 @@ import { createSecretBox } from "../../../lib/secret-box.js";
 import type { GatewayPayment, PaymentGateway, WebhookEvent } from "../../../ports/payment.js";
 import { insertAccount, sealCredentials } from "../accounts.js";
 
+const fake = await startFakeBiteship();
+afterAll(() => fake.close());
 const KEY = randomBytes(32).toString("base64");
 const box = createSecretBox(KEY);
 
@@ -31,13 +36,15 @@ function fakeXendit() {
     noLink: false,
     expired: [] as string[],
     returnUrls: [] as (string | undefined)[],
+    channels: [] as (PaymentChannel[] | undefined)[],
     /** Runs inside createPayment: lets a test change the order while the call is in flight. */
     onCreate: null as null | ((payableId: string) => Promise<void>),
   };
   const gateway: PaymentGateway = {
     method: "xendit",
-    async createPayment({ payable, amount, credentials, returnUrl }) {
+    async createPayment({ payable, amount, credentials, returnUrl, channels }) {
       state.returnUrls.push(returnUrl);
+      state.channels.push(channels);
       if (state.down) throw new AppError(502, "Gagal menghubungi Xendit, coba lagi");
       expect(credentials?.secretKey).toBe("xnd_test");
       state.created += 1;
@@ -73,7 +80,7 @@ function fakeXendit() {
 
 const x = fakeXendit();
 const h = setupApp(
-  { PAYMENT_CREDENTIALS_KEY: KEY, PLATFORM_HOST_SUFFIX: ".omza.test" },
+  { ...courierEnv(fake), PAYMENT_CREDENTIALS_KEY: KEY, PLATFORM_HOST_SUFFIX: ".omza.test" },
   { gateways: { xendit: x.gateway } }
 );
 const store = storeClient(h);
@@ -88,6 +95,7 @@ beforeEach(async () => {
     noLink: false,
     expired: [],
     returnUrls: [],
+    channels: [],
     onCreate: null,
   });
   await seedShop(h().db, SHOP_A);
@@ -143,6 +151,37 @@ describe("checkout with xendit", () => {
     expect(order.payment.url).toBeNull();
     expect(await h().db.select().from(stockReservations)).toHaveLength(1);
     expect(await mails()).toHaveLength(0);
+  });
+});
+
+describe("trial payment methods", () => {
+  it("limits methods for a trial shop", async () => {
+    await markTrial(h().db, SHOP_A);
+    await seedConsent(h().db, SHOP_A);
+    // A trial shop ships by Biteship only.
+    await courierClient(h).connect();
+    const { variant } = await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 });
+    const cart = await store.newCart();
+    await store.add(cart, variant.id, 1);
+    const quoted = await h().app.inject({
+      method: "POST",
+      url: "/store/v1/shipping/quote",
+      payload: { shop_id: SHOP_A, cart_token: cart["x-cart-token"], address: ADDRESS },
+    });
+    const option = quoted.json().data[0] as { option_id: string; cost: number };
+    const res = await store.checkout(cart, {
+      expected_total: 50000 + option.cost,
+      shops: [SHOP_A],
+      extra: { shipping: { [SHOP_A]: { option_id: option.option_id } } },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(x.state.channels).toEqual([["card", "ewallet", "shopeepay", "qris"]]);
+  });
+
+  it("does not limit methods for a graduated shop", async () => {
+    await markTrial(h().db, SHOP_A, false);
+    await checkout();
+    expect(x.state.channels).toEqual([undefined]);
   });
 });
 

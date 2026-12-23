@@ -1,7 +1,9 @@
-import { and, eq, inArray, ne, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, notExists, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
+  type BiteshipPlan,
   type Pickup,
+  type QuotaProblem,
   type RatesProblem,
   type ShipmentStatus,
   type ShopShippingAccountRow,
@@ -100,6 +102,8 @@ export async function updateShippingAccount(
     pickup?: Pickup;
     lastWebhookAt?: Date;
     ratesProblem?: RatesProblem | null;
+    quotaProblem?: QuotaProblem | null;
+    biteshipPlan?: BiteshipPlan;
     codEnabled?: boolean;
     codLimit?: number;
   }
@@ -123,6 +127,36 @@ export async function noteRatesProblem(
       since: new Date().toISOString(),
     },
   });
+}
+
+/** Clears the order-quota mark. Writes (and locks) only when one is set. */
+export async function clearQuotaProblem(tx: Db, accountId: string): Promise<void> {
+  await tx
+    .update(t)
+    .set({ quotaProblem: null })
+    .where(and(eq(t.id, accountId), isNotNull(t.quotaProblem)));
+}
+
+/**
+ * Marks the order-quota refusal, or clears it (`code` null). True only when a mark was newly
+ * set, so the seller is mailed once per problem; a second refusal changes nothing.
+ */
+export async function noteQuotaProblem(
+  tx: Db,
+  account: ShopShippingAccountRow,
+  code: number | null
+): Promise<boolean> {
+  if (code === null) {
+    await clearQuotaProblem(tx, account.id);
+    return false;
+  }
+  // Set only where none is: two refusals at once cannot both count as the first.
+  const marked = await tx
+    .update(t)
+    .set({ quotaProblem: { code, since: new Date().toISOString() } })
+    .where(and(eq(t.id, account.id), isNull(t.quotaProblem)))
+    .returning({ id: t.id });
+  return marked.length > 0;
 }
 
 export async function disconnectActiveShipping(tx: Db, shopId: string): Promise<void> {

@@ -1,9 +1,13 @@
+import type { PaymentChannel } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import { sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { type OrderRow, type StatusSource, shopCustomers } from "../../db/schema/index.js";
+import { SHIP_DEADLINE_MS } from "../protection/rules.js";
+import { inTrial } from "../protection/trial.js";
 import { queueServerEvents } from "../server-events/service.js";
 import { MESSAGES_COD } from "../shipping/cod.js";
+import { hasCurrentConsent } from "../shop-consents/service.js";
 import { stockRepository } from "../stock/repository.js";
 import { baseQty, convertReservation, MESSAGES_STOCK, reserve } from "../stock/service.js";
 import { reclaimRedemption } from "../vouchers/service.js";
@@ -11,6 +15,7 @@ import { type LedgerInput, paymentEntries, postLedger } from "./ledger.js";
 import { moneyReceived } from "./paid.js";
 import { ordersRepository as repo } from "./repository.js";
 import { transitionOrder } from "./service.js";
+import { channelKind } from "./state-machine.js";
 
 export const MESSAGES_CONFIRM = {
   stockGone: "Stok habis: kembalikan dana",
@@ -63,7 +68,14 @@ export async function sellStock(
 export async function confirmPaid(
   tx: Db,
   orderId: string,
-  p: { source: StatusSource; actor: string; now: Date; gatewayFee?: number; externalRef?: string }
+  p: {
+    source: StatusSource;
+    actor: string;
+    now: Date;
+    gatewayFee?: number;
+    externalRef?: string;
+    channel?: PaymentChannel;
+  }
 ): Promise<OrderRow> {
   const order = await repo.lock(tx, orderId);
   if (!order) throw new AppError(404, "Pesanan tidak ditemukan");
@@ -80,7 +92,26 @@ export async function confirmPaid(
     await sellStock(tx, order, p.actor, p.now);
   }
   if (order.status === "expired") await reclaimRedemption(tx, order);
-  const paid = await transitionOrder(tx, { order, to: "paid", source: p.source, actor: p.actor });
+  // A direct order must ship within 72 hours of payment; only a trial shop's order is protected.
+  // An external channel's marketplace sets its own rules, so it keeps no deadline.
+  const channel = await repo.channel(tx, order.channelId);
+  const direct = channelKind(channel?.type ?? "own_store") === "direct";
+  const shop = direct ? await repo.shop(tx, order.shopId) : null;
+  // Protected only while the shop is in trial AND its refund consent stands at payment time.
+  const protectedNow = shop ? inTrial(shop) && (await hasCurrentConsent(tx, order.shopId)) : false;
+  const paid = await transitionOrder(tx, {
+    order,
+    to: "paid",
+    source: p.source,
+    actor: p.actor,
+    patch: {
+      paymentChannel: p.channel ?? null,
+      ...(p.externalRef ? { paidRef: p.externalRef } : {}),
+      paidAt: p.now,
+      shipDeadlineAt: direct ? new Date(p.now.getTime() + SHIP_DEADLINE_MS) : null,
+      buyerProtected: protectedNow,
+    },
+  });
   const fee: LedgerInput[] = p.gatewayFee
     ? [
         {

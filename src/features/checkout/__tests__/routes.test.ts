@@ -11,6 +11,7 @@ import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { ADDRESS, storeClient } from "../../../__tests__/store.js";
 import {
   checkouts,
+  orderRefunds,
   orderStatusHistory,
   orders,
   outbox,
@@ -378,6 +379,40 @@ describe("checkout", () => {
       vouchers: { [SHOP_A]: "HEMAT" },
     });
     expect(res.statusCode).toBe(422);
+  });
+
+  it("the buyer's order page and order list show the refund status", async () => {
+    await h().db.update(shops).set({ domain: "toko-a.id" }).where(eq(shops.id, SHOP_A));
+    const buyer = await store.login("a@x.com");
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    const res = await store.checkout(cart, {
+      expected_total: 60000,
+      shops: [SHOP_A],
+      headers: buyer,
+    });
+    const order = res.json().data.orders[0] as { id: string; status_token: string };
+    const lookup = () => h().app.inject({ url: `/store/v1/orders/${order.status_token}` });
+    expect((await lookup()).json().data.refund).toBeNull();
+    await h().db.insert(orderRefunds).values({
+      shopId: SHOP_A,
+      orderId: order.id,
+      amount: 60000,
+      provider: "midtrans",
+      status: "requested",
+    });
+    expect((await lookup()).json().data.refund).toMatchObject({
+      status: "requested",
+      amount: 60000,
+      updated_at: expect.any(String),
+    });
+    expect((await lookup()).json().data.refund).not.toHaveProperty("failure");
+    const mine = await h().app.inject({
+      url: "/store/v1/me/orders",
+      headers: { ...buyer, "x-shop-host": "toko-a.id" },
+    });
+    expect(mine.json().data.items[0].refund).toMatchObject({ status: "requested" });
+    expect(mine.json().data.items[0].refund).not.toHaveProperty("failure");
   });
 
   it("lists the storefront shop's orders for a buyer, guest orders under their email included", async () => {
