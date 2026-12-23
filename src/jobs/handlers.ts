@@ -9,10 +9,12 @@ import { type MailContent, mailPayload } from "../features/mail/content.js";
 import { loadLook, OMZA_LOOK } from "../features/mail/look.js";
 import { renderMail } from "../features/mail/render.js";
 import { deliverStaffLimit } from "../features/plans/staff-limit.js";
+import { createRefundHandler } from "../features/refunds/service.js";
 import { createServerEventSender } from "../features/server-events/service.js";
 import type { AuthService } from "../integrations/auth-service.js";
 import type { SecretBox } from "../lib/secret-box.js";
 import type { Notification, NotificationSender } from "../ports/notifications.js";
+import type { GatewayRegistry } from "../ports/payment.js";
 import type { OutboxContext, OutboxHandlers, OutboxPayload } from "./outbox.js";
 import { createRevalidator } from "./revalidate.js";
 
@@ -42,6 +44,8 @@ export function createHandlers(deps: {
   indexnow?: IndexNow;
   /** `PLATFORM_ALERT_EMAIL`: where operator alerts go; unset, they are only logged. */
   alertEmail?: string;
+  /** Seller gateways, for refunds; without them refunds fail to "keys" and go manual. */
+  gateways?: GatewayRegistry;
 }): OutboxHandlers {
   const { db, auth, log } = deps;
   /** Tells the shop's storefront which cache tags went stale; no URL, nothing to do. */
@@ -122,6 +126,7 @@ export function createHandlers(deps: {
         tiktok: createTikTokEvents({ fetch: deps.fetch }),
       },
     }),
+    "order.refund": createRefundHandler({ gateways: deps.gateways ?? {}, box: deps.box ?? null }),
     ...(auth && {
       "staff_limit.changed": async (_p, { shopId }) => {
         if (shopId) await deliverStaffLimit({ db, auth, log }, shopId);

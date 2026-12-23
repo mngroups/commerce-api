@@ -13,6 +13,7 @@ import { channelKind } from "../orders/state-machine.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { MESSAGES_PROTECTION } from "../protection/rules.js";
 import { inTrial } from "../protection/trial.js";
+import { requestRefund } from "../refunds/service.js";
 import { shipmentsRepository } from "../shipments/repository.js";
 import type { BookingService } from "../shipping/booking.js";
 import { codHistory, MESSAGES_COD } from "../shipping/cod.js";
@@ -294,7 +295,14 @@ export function createSellerOrdersService(
           await releaseRedemption(tx, id);
         } else {
           await returnStock(tx, order, { actor: caller.userName, note: body.reason });
-          if (body.refunded) await postRefund(tx, order);
+          // A protected prepaid order goes back through the seller's gateway; the ledger refund
+          // is posted when that refund succeeds, never here.
+          if (
+            order.buyerProtected &&
+            (order.paymentMethod === "midtrans" || order.paymentMethod === "xendit")
+          )
+            await requestRefund(tx, order, new Date());
+          else if (body.refunded) await postRefund(tx, order);
         }
         return detail(tx, id);
       });

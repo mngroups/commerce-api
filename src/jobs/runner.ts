@@ -16,6 +16,7 @@ import {
   createSmtpSender,
   type NotificationSender,
 } from "../ports/notifications.js";
+import type { GatewayRegistry } from "../ports/payment.js";
 import { createHandlers } from "./handlers.js";
 import { drainOutbox } from "./outbox.js";
 import { recoverShipments } from "./shipments.js";
@@ -65,6 +66,8 @@ export function createJobs(deps: {
   indexnowKey?: string;
   /** `PLATFORM_ALERT_EMAIL`. */
   alertEmail?: string;
+  /** Seller gateways, for the `order.refund` job. */
+  gateways?: GatewayRegistry;
 }): Jobs {
   const handlers = createHandlers({
     db: deps.db,
@@ -79,6 +82,7 @@ export function createJobs(deps: {
     ads: deps.ads,
     indexnowKey: deps.indexnowKey,
     alertEmail: deps.alertEmail,
+    gateways: deps.gateways,
   });
   return {
     sweep: async () => {

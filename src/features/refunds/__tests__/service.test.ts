@@ -1,0 +1,230 @@
+import { randomBytes } from "node:crypto";
+import { AppError } from "@mono/server-kit";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "../../../__tests__/db.js";
+import { seedOrder, seedShop } from "../../../__tests__/fixtures.js";
+import { SHOP_A } from "../../../__tests__/helpers.js";
+import {
+  ledgerEntries,
+  type OrderRow,
+  orderRefunds,
+  orders,
+  outbox,
+  shopPaymentAccounts,
+  shops,
+} from "../../../db/schema/index.js";
+import { createSecretBox } from "../../../lib/secret-box.js";
+import type { PaymentGateway, RefundResult } from "../../../ports/payment.js";
+import { insertAccount } from "../../payments/accounts.js";
+import { createRefundHandler, requestRefund, settleRefund } from "../service.js";
+
+let t: Awaited<ReturnType<typeof createTestDb>>;
+const box = createSecretBox(randomBytes(32).toString("base64"));
+const now = new Date("2026-12-23T00:00:00Z");
+
+type Call = { refundId: string; externalRef: string; amount: number };
+let calls: Call[];
+let answers: (RefundResult | "502")[];
+const gateway = {
+  method: "midtrans",
+  refund: async (_c: unknown, p: Call) => {
+    calls.push(p);
+    const a = answers.shift() ?? { status: "succeeded", gatewayRef: p.refundId };
+    if (a === "502") throw new AppError(502, "down");
+    return a;
+  },
+} as unknown as PaymentGateway;
+const handler = () => createRefundHandler({ gateways: { midtrans: gateway }, box, now: () => now });
+
+beforeEach(async () => {
+  calls = [];
+  answers = [];
+  t = await createTestDb();
+  await seedShop(t.db, SHOP_A);
+});
+afterEach(() => t.close());
+
+async function protectedOrder(over: Partial<OrderRow> = {}, enc?: string): Promise<OrderRow> {
+  const account = await insertAccount(t.db, {
+    shopId: SHOP_A,
+    provider: "midtrans",
+    credentialsEnc: enc ?? box.seal(JSON.stringify({ server_key: "k" })),
+  });
+  const base = await seedOrder(t.db, SHOP_A, "OMZ-1");
+  const [o] = await t.db
+    .update(orders)
+    .set({
+      status: "paid",
+      total: 50000,
+      subtotal: 50000,
+      paymentMethod: "midtrans",
+      paymentChannel: "gopay",
+      paymentAccountId: account.id,
+      paymentRef: "OMZ-1",
+      buyerProtected: true,
+      ...over,
+    })
+    .where(eq(orders.id, base.id))
+    .returning();
+  return o!;
+}
+const refunds = () => t.db.select().from(orderRefunds);
+const refund = async () => (await refunds())[0]!;
+const topics = async () => (await t.db.select().from(outbox)).map((r) => r.topic);
+const shop = async () => (await t.db.select().from(shops).where(eq(shops.id, SHOP_A)))[0]!;
+const ledger = async () =>
+  (await t.db.select().from(ledgerEntries).where(eq(ledgerEntries.type, "refund"))).map(
+    (e) => e.amount
+  );
+const subjects = async () =>
+  (await t.db.select().from(outbox))
+    .filter((r) => r.topic === "notification.send")
+    .map((r) => (r.payload as { subject: string }).subject);
+
+describe("requestRefund", () => {
+  it("requests a refund once: a second request does nothing", async () => {
+    const order = await protectedOrder();
+    expect((await requestRefund(t.db, order, now))?.status).toBe("requested");
+    expect(await requestRefund(t.db, order, now)).toBeNull();
+    expect(await topics()).toEqual(["order.refund"]);
+  });
+
+  it("a non-refundable channel goes to manual and freezes the shop", async () => {
+    const order = await protectedOrder({ paymentChannel: "va" });
+    const r = await requestRefund(t.db, order, now);
+    expect(r?.status).toBe("manual");
+    expect((await shop()).ordersFrozenReason).toBe("refund_failed");
+    expect(await subjects()).toContain("Pengembalian dana pesanan OMZ-1");
+    const alerts = (await t.db.select().from(outbox)).filter((r) => r.topic === "operator.alert");
+    expect(alerts.map((a) => (a.payload as { kind: string }).kind).sort()).toEqual([
+      "frozen",
+      "refund_failed",
+    ]);
+  });
+
+  it("xendit has no refund API yet: manual", async () => {
+    const order = await protectedOrder({ paymentMethod: "xendit", paymentChannel: "ewallet" });
+    expect((await requestRefund(t.db, order, now))?.status).toBe("manual");
+  });
+
+  it("a disconnected or purged account goes to manual", async () => {
+    const purged = await protectedOrder({}, "");
+    expect((await requestRefund(t.db, purged, now))?.status).toBe("manual");
+    await t.db.delete(orderRefunds);
+    await t.db.update(shopPaymentAccounts).set({ status: "disconnected" });
+    await t.db.update(shopPaymentAccounts).set({ credentialsEnc: "x" });
+    expect((await requestRefund(t.db, purged, now))?.status).toBe("manual");
+  });
+});
+
+describe("the order.refund handler", () => {
+  it("success posts one ledger refund and mails the buyer", async () => {
+    const order = await protectedOrder();
+    const r = (await requestRefund(t.db, order, now))!;
+    await handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db });
+    await handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db });
+    expect(await ledger()).toEqual([-50000]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.refundId).toBe(r.id);
+    expect((await refund()).status).toBe("succeeded");
+    expect(await subjects()).toContain("Dana dikembalikan — OMZ-1");
+  });
+
+  it("a refused refund fails, freezes the shop and alerts operators", async () => {
+    const order = await protectedOrder();
+    const r = (await requestRefund(t.db, order, now))!;
+    answers = [{ status: "refused", reason: "balance", providerCode: "x" }];
+    await handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db });
+    expect((await refund()).status).toBe("failed");
+    expect((await refund()).failure).toBe("balance");
+    expect((await shop()).ordersFrozenAt).not.toBeNull();
+    expect(await ledger()).toEqual([]);
+    expect(await subjects()).toContain("Pengembalian dana pesanan OMZ-1");
+  });
+
+  it("pending keeps the refund requested and is not sent again", async () => {
+    const order = await protectedOrder();
+    const r = (await requestRefund(t.db, order, now))!;
+    answers = [{ status: "pending", gatewayRef: "g-1" }];
+    await handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db });
+    await handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db });
+    expect(calls).toHaveLength(1);
+    expect(await refund()).toMatchObject({ status: "requested", gatewayRef: "g-1" });
+  });
+
+  it("unopenable keys fail the refund as keys", async () => {
+    const order = await protectedOrder();
+    const r = (await requestRefund(t.db, order, now))!;
+    await t.db.update(shopPaymentAccounts).set({ credentialsEnc: "garbage" });
+    await handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db });
+    expect(await refund()).toMatchObject({ status: "failed", failure: "keys" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("a gateway without refund fails the refund as keys", async () => {
+    const order = await protectedOrder();
+    const r = (await requestRefund(t.db, order, now))!;
+    await createRefundHandler({ gateways: {}, box })(
+      { refund_id: r.id },
+      { shopId: SHOP_A, tx: t.db }
+    );
+    expect((await refund()).failure).toBe("keys");
+  });
+
+  it("an unreachable gateway throws; the retry sends the same refund id once", async () => {
+    const order = await protectedOrder();
+    const r = (await requestRefund(t.db, order, now))!;
+    answers = ["502"];
+    await expect(handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db })).rejects.toThrow();
+    await handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db });
+    expect(calls.map((c) => c.refundId)).toEqual([r.id, r.id]);
+    expect(await ledger()).toEqual([-50000]);
+  });
+
+  it("ignores a missing refund, a missing tx and a bad payload", async () => {
+    await handler()({}, { shopId: null, tx: t.db });
+    await handler()(
+      { refund_id: "00000000-0000-0000-0000-000000000000" },
+      { shopId: null, tx: t.db }
+    );
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("settleRefund", () => {
+  it("acts only while requested", async () => {
+    const order = await protectedOrder({ paymentChannel: "va" });
+    const r = (await requestRefund(t.db, order, now))!;
+    await settleRefund(
+      t.db,
+      r.id,
+      { status: "succeeded", gatewayRef: "g" },
+      { actor: "system", now }
+    );
+    await settleRefund(
+      t.db,
+      "00000000-0000-0000-0000-000000000000",
+      { status: "failed", failure: "x" },
+      { actor: "system", now }
+    );
+    expect((await refund()).status).toBe("manual");
+    expect(await ledger()).toEqual([]);
+  });
+
+  it("a buyer without an email gets no mail", async () => {
+    const order = await protectedOrder({
+      buyerSnapshot: { name: "A", phone: "0812" } as OrderRow["buyerSnapshot"],
+    });
+    const r = (await requestRefund(t.db, order, now))!;
+    await settleRefund(
+      t.db,
+      r.id,
+      { status: "succeeded", gatewayRef: "g" },
+      { actor: "system", now }
+    );
+    expect(await subjects()).toEqual([]);
+    await t.db.delete(orderRefunds);
+    await requestRefund(t.db, { ...order, paymentChannel: "va" }, now);
+    expect(await subjects()).toEqual([]);
+  });
+});

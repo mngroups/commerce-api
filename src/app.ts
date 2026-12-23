@@ -368,6 +368,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       ads: opts.ads,
       indexnowKey: env.INDEXNOW_KEY,
       alertEmail: env.PLATFORM_ALERT_EMAIL,
+      gateways,
     }),
   });
 

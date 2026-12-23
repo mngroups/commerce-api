@@ -11,6 +11,7 @@ export type OutboxTopic =
   | "category.changed"
   | "staff_limit.changed"
   | "server_event.send"
+  | "order.refund"
   | "operator.alert";
 
 export type OutboxPayload = Record<string, unknown>;
