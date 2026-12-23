@@ -165,9 +165,9 @@ describe("adClickOf", () => {
     expect(call(at(-1000), shop, "mall")).toBeNull();
   });
 
-  it("allows a little clock skew but not a click from the future", () => {
-    expect(call(at(4 * 60_000))).not.toBeNull();
-    expect(call(at(6 * 60_000))).toBeNull();
+  it("keeps a click from the future (fast buyer clock), stamped now", () => {
+    expect(call(at(2 * 3_600_000))).toEqual({ ...at(0) });
+    expect(call(at(2 * 3_600_000))?.clicked_at).toBe(NOW.toISOString());
   });
 
   it("drops a click at the window edge and beyond", () => {

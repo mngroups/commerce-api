@@ -104,6 +104,11 @@ const bySales = (a: Counts & { name: string | null }, b: Counts & { name: string
   b.revenue - a.revenue || b.sessions - a.sessions || (a.name ?? "").localeCompare(b.name ?? "");
 
 /**
+ * Invariant: a session's source tags (utm_campaign, utm_content, ad_id, campaign_id) are fixed at
+ * landing by the storefront beacon, so per-group distinct session counts add up exactly. A second
+ * ad click inside one session can count the visit under the first ad and the order under the
+ * second (accepted, rare).
+ *
  * Folds session rows and paid orders into campaigns, each with its ads. An ad is its `ad_id`
  * (or `utm_campaign|utm_content` without one), a campaign its `campaign_id` (or `utm_campaign`);
  * a renamed ad stays one row and shows its newest name. Sorted by revenue, sessions, name.

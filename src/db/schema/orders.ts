@@ -37,10 +37,10 @@ export type DeadlineMiss = (typeof DEADLINE_MISSES)[number];
 
 export type BuyerSnapshot = { email?: string; name?: string; phone?: string };
 export type OrderAddress = Record<string, string>;
-/** Ad click ids and the browser, sent by a storefront buyer who accepted cookies. Never an IP. */
-/** Names and ids are clipped by the contract (`adClickSchema`). */
+/** The last Meta ad click within 7 days, own-store orders only. Names and ids are clipped by the contract (`adClickSchema`). */
 export type OrderAdClick = AdClick;
 
+/** Ad click ids and the browser, sent by a storefront buyer who accepted cookies. Never an IP. */
 export type OrderAttribution = {
   fbp: string | null;
   fbc: string | null;
@@ -110,7 +110,7 @@ export const orders = pgTable(
     codRemindedAt: timestamp("cod_reminded_at", { withTimezone: true }),
     /** For the shop's server-side ad events; null without the buyer's consent. */
     attribution: jsonb("attribution").$type<OrderAttribution>(),
-    /** The ad click that led to this order (7-day window); null for organic orders. */
+    /** The last Meta ad click within 7 days, own-store orders only; null for organic orders. */
     adClick: jsonb("ad_click").$type<OrderAdClick>(),
     /** Set once the order's server-side ad events are queued: never queued twice. */
     serverEventsQueuedAt: timestamp("server_events_queued_at", { withTimezone: true }),
