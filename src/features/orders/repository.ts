@@ -5,13 +5,17 @@ import {
   checkouts,
   type OrderLineRow,
   type OrderRow,
+  type OrderStatusHistoryRow,
   orderLines,
   orderStatusHistory,
   orders,
   products,
   type SalesChannelRow,
+  type ShipmentRow,
   type ShopRow,
   salesChannels,
+  shipmentOrders,
+  shipments,
   shops,
   type VariantRow,
   variants,
@@ -139,6 +143,45 @@ export const ordersRepository = {
       )
       .orderBy(desc(orders.createdAt))
       .limit(limit);
+  },
+
+  /** One of the buyer's orders; only `shopId`'s when given (a storefront). */
+  async ofBuyer(tx: Db, buyerId: string, id: string, shopId?: string): Promise<OrderRow | null> {
+    const [row] = await tx
+      .select()
+      .from(orders)
+      .where(
+        and(
+          eq(orders.id, id),
+          eq(orders.buyerId, buyerId),
+          ...(shopId ? [eq(orders.shopId, shopId)] : [])
+        )
+      );
+    return row ?? null;
+  },
+
+  /** Every status change of these orders, oldest first. */
+  async historyOf(tx: Db, orderIds: string[]): Promise<OrderStatusHistoryRow[]> {
+    if (orderIds.length === 0) return [];
+    return tx
+      .select()
+      .from(orderStatusHistory)
+      .where(inArray(orderStatusHistory.orderId, orderIds))
+      .orderBy(asc(orderStatusHistory.createdAt), asc(orderStatusHistory.id));
+  },
+
+  /** The latest shipment of each order that has one. */
+  async latestShipments(tx: Db, orderIds: string[]): Promise<Map<string, ShipmentRow>> {
+    if (orderIds.length === 0) return new Map();
+    const rows = await tx
+      .select({ orderId: shipmentOrders.orderId, shipment: shipments })
+      .from(shipmentOrders)
+      .innerJoin(shipments, eq(shipments.id, shipmentOrders.shipmentId))
+      .where(inArray(shipmentOrders.orderId, orderIds))
+      .orderBy(desc(shipments.createdAt), desc(shipments.id));
+    const latest = new Map<string, ShipmentRow>();
+    for (const r of rows) if (!latest.has(r.orderId)) latest.set(r.orderId, r.shipment);
+    return latest;
   },
 
   async lock(tx: Db, id: string): Promise<OrderRow | null> {

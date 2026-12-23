@@ -30383,15 +30383,70 @@
                                     "default": null,
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "status": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string",
+                                    "enum": [
+                                      "booking",
+                                      "pending",
+                                      "picked_up",
+                                      "in_transit",
+                                      "delivered",
+                                      "returning",
+                                      "failed",
+                                      "returned"
+                                    ]
+                                  },
+                                  "updated_at": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "courier",
                                   "service",
                                   "tracking_number",
-                                  "tracking_url"
+                                  "tracking_url",
+                                  "status",
+                                  "updated_at"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "timeline": {
+                                "default": [],
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending_payment",
+                                        "paid",
+                                        "processing",
+                                        "shipped",
+                                        "completed",
+                                        "cancelled",
+                                        "expired",
+                                        "refunded",
+                                        "awaiting_confirmation",
+                                        "returning",
+                                        "returned"
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "at"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               },
                               "address_masked": {
                                 "type": "string"
@@ -30446,6 +30501,7 @@
                               "total",
                               "payment",
                               "shipment",
+                              "timeline",
                               "address_masked",
                               "refund",
                               "created_at"
@@ -30703,15 +30759,70 @@
                               "default": null,
                               "nullable": true,
                               "type": "string"
+                            },
+                            "status": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "booking",
+                                "pending",
+                                "picked_up",
+                                "in_transit",
+                                "delivered",
+                                "returning",
+                                "failed",
+                                "returned"
+                              ]
+                            },
+                            "updated_at": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "courier",
                             "service",
                             "tracking_number",
-                            "tracking_url"
+                            "tracking_url",
+                            "status",
+                            "updated_at"
                           ],
                           "additionalProperties": false
+                        },
+                        "timeline": {
+                          "default": [],
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending_payment",
+                                  "paid",
+                                  "processing",
+                                  "shipped",
+                                  "completed",
+                                  "cancelled",
+                                  "expired",
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
                         },
                         "address_masked": {
                           "type": "string"
@@ -30766,6 +30877,7 @@
                         "total",
                         "payment",
                         "shipment",
+                        "timeline",
                         "address_masked",
                         "refund",
                         "created_at"
@@ -31015,15 +31127,70 @@
                               "default": null,
                               "nullable": true,
                               "type": "string"
+                            },
+                            "status": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "booking",
+                                "pending",
+                                "picked_up",
+                                "in_transit",
+                                "delivered",
+                                "returning",
+                                "failed",
+                                "returned"
+                              ]
+                            },
+                            "updated_at": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "courier",
                             "service",
                             "tracking_number",
-                            "tracking_url"
+                            "tracking_url",
+                            "status",
+                            "updated_at"
                           ],
                           "additionalProperties": false
+                        },
+                        "timeline": {
+                          "default": [],
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending_payment",
+                                  "paid",
+                                  "processing",
+                                  "shipped",
+                                  "completed",
+                                  "cancelled",
+                                  "expired",
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
                         },
                         "address_masked": {
                           "type": "string"
@@ -31078,6 +31245,7 @@
                         "total",
                         "payment",
                         "shipment",
+                        "timeline",
                         "address_masked",
                         "refund",
                         "created_at"
@@ -31485,15 +31653,70 @@
                               "default": null,
                               "nullable": true,
                               "type": "string"
+                            },
+                            "status": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "booking",
+                                "pending",
+                                "picked_up",
+                                "in_transit",
+                                "delivered",
+                                "returning",
+                                "failed",
+                                "returned"
+                              ]
+                            },
+                            "updated_at": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "courier",
                             "service",
                             "tracking_number",
-                            "tracking_url"
+                            "tracking_url",
+                            "status",
+                            "updated_at"
                           ],
                           "additionalProperties": false
+                        },
+                        "timeline": {
+                          "default": [],
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending_payment",
+                                  "paid",
+                                  "processing",
+                                  "shipped",
+                                  "completed",
+                                  "cancelled",
+                                  "expired",
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
                         },
                         "address_masked": {
                           "type": "string"
@@ -31548,6 +31771,7 @@
                         "total",
                         "payment",
                         "shipment",
+                        "timeline",
                         "address_masked",
                         "refund",
                         "created_at"
@@ -31790,15 +32014,70 @@
                                     "default": null,
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "status": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string",
+                                    "enum": [
+                                      "booking",
+                                      "pending",
+                                      "picked_up",
+                                      "in_transit",
+                                      "delivered",
+                                      "returning",
+                                      "failed",
+                                      "returned"
+                                    ]
+                                  },
+                                  "updated_at": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "courier",
                                   "service",
                                   "tracking_number",
-                                  "tracking_url"
+                                  "tracking_url",
+                                  "status",
+                                  "updated_at"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "timeline": {
+                                "default": [],
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending_payment",
+                                        "paid",
+                                        "processing",
+                                        "shipped",
+                                        "completed",
+                                        "cancelled",
+                                        "expired",
+                                        "refunded",
+                                        "awaiting_confirmation",
+                                        "returning",
+                                        "returned"
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "at"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               },
                               "address_masked": {
                                 "type": "string"
@@ -31853,6 +32132,7 @@
                               "total",
                               "payment",
                               "shipment",
+                              "timeline",
                               "address_masked",
                               "refund",
                               "created_at"
@@ -31863,6 +32143,374 @@
                       },
                       "required": [
                         "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/store/v1/me/orders/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "number": {
+                          "type": "string"
+                        },
+                        "status_token": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "shop_id": {
+                          "type": "string"
+                        },
+                        "shop_name": {
+                          "type": "string"
+                        },
+                        "shop_timezone": {
+                          "default": "Asia/Makassar",
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending_payment",
+                            "paid",
+                            "processing",
+                            "shipped",
+                            "completed",
+                            "cancelled",
+                            "expired",
+                            "refunded",
+                            "awaiting_confirmation",
+                            "returning",
+                            "returned"
+                          ]
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "variant_id": {
+                                "type": "string"
+                              },
+                              "product_name": {
+                                "type": "string"
+                              },
+                              "variant_label": {
+                                "type": "string"
+                              },
+                              "sku": {
+                                "type": "string"
+                              },
+                              "unit_price": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "qty": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "exclusiveMinimum": true,
+                                "maximum": 9007199254740991
+                              },
+                              "line_total": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "variant_id",
+                              "product_name",
+                              "variant_label",
+                              "sku",
+                              "unit_price",
+                              "qty",
+                              "line_total"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "subtotal": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "discount_amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "shipping_cost": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "tax_amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "payment": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "type": "string"
+                            },
+                            "instructions": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "expires_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "url": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "popup": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "method",
+                            "instructions",
+                            "expires_at",
+                            "url",
+                            "popup"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "shipment": {
+                          "type": "object",
+                          "properties": {
+                            "courier": {
+                              "type": "string"
+                            },
+                            "service": {
+                              "type": "string"
+                            },
+                            "tracking_number": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "tracking_url": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "status": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "booking",
+                                "pending",
+                                "picked_up",
+                                "in_transit",
+                                "delivered",
+                                "returning",
+                                "failed",
+                                "returned"
+                              ]
+                            },
+                            "updated_at": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "courier",
+                            "service",
+                            "tracking_number",
+                            "tracking_url",
+                            "status",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "timeline": {
+                          "default": [],
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending_payment",
+                                  "paid",
+                                  "processing",
+                                  "shipped",
+                                  "completed",
+                                  "cancelled",
+                                  "expired",
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "address_masked": {
+                          "type": "string"
+                        },
+                        "refund": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "created_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "number",
+                        "status_token",
+                        "shop_id",
+                        "shop_name",
+                        "shop_timezone",
+                        "status",
+                        "lines",
+                        "subtotal",
+                        "discount_amount",
+                        "shipping_cost",
+                        "tax_amount",
+                        "total",
+                        "payment",
+                        "shipment",
+                        "timeline",
+                        "address_masked",
+                        "refund",
+                        "created_at"
                       ],
                       "additionalProperties": false
                     }
@@ -32269,15 +32917,70 @@
                                     "default": null,
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "status": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string",
+                                    "enum": [
+                                      "booking",
+                                      "pending",
+                                      "picked_up",
+                                      "in_transit",
+                                      "delivered",
+                                      "returning",
+                                      "failed",
+                                      "returned"
+                                    ]
+                                  },
+                                  "updated_at": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "courier",
                                   "service",
                                   "tracking_number",
-                                  "tracking_url"
+                                  "tracking_url",
+                                  "status",
+                                  "updated_at"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "timeline": {
+                                "default": [],
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending_payment",
+                                        "paid",
+                                        "processing",
+                                        "shipped",
+                                        "completed",
+                                        "cancelled",
+                                        "expired",
+                                        "refunded",
+                                        "awaiting_confirmation",
+                                        "returning",
+                                        "returned"
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "at"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               },
                               "address_masked": {
                                 "type": "string"
@@ -32332,6 +33035,7 @@
                               "total",
                               "payment",
                               "shipment",
+                              "timeline",
                               "address_masked",
                               "refund",
                               "created_at"
@@ -32582,15 +33286,70 @@
                                     "default": null,
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "status": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string",
+                                    "enum": [
+                                      "booking",
+                                      "pending",
+                                      "picked_up",
+                                      "in_transit",
+                                      "delivered",
+                                      "returning",
+                                      "failed",
+                                      "returned"
+                                    ]
+                                  },
+                                  "updated_at": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "courier",
                                   "service",
                                   "tracking_number",
-                                  "tracking_url"
+                                  "tracking_url",
+                                  "status",
+                                  "updated_at"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "timeline": {
+                                "default": [],
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending_payment",
+                                        "paid",
+                                        "processing",
+                                        "shipped",
+                                        "completed",
+                                        "cancelled",
+                                        "expired",
+                                        "refunded",
+                                        "awaiting_confirmation",
+                                        "returning",
+                                        "returned"
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "at"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               },
                               "address_masked": {
                                 "type": "string"
@@ -32645,6 +33404,7 @@
                               "total",
                               "payment",
                               "shipment",
+                              "timeline",
                               "address_masked",
                               "refund",
                               "created_at"
@@ -32655,6 +33415,374 @@
                       },
                       "required": [
                         "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/store/v1/mall/me/orders/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "number": {
+                          "type": "string"
+                        },
+                        "status_token": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "shop_id": {
+                          "type": "string"
+                        },
+                        "shop_name": {
+                          "type": "string"
+                        },
+                        "shop_timezone": {
+                          "default": "Asia/Makassar",
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending_payment",
+                            "paid",
+                            "processing",
+                            "shipped",
+                            "completed",
+                            "cancelled",
+                            "expired",
+                            "refunded",
+                            "awaiting_confirmation",
+                            "returning",
+                            "returned"
+                          ]
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "variant_id": {
+                                "type": "string"
+                              },
+                              "product_name": {
+                                "type": "string"
+                              },
+                              "variant_label": {
+                                "type": "string"
+                              },
+                              "sku": {
+                                "type": "string"
+                              },
+                              "unit_price": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "qty": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "exclusiveMinimum": true,
+                                "maximum": 9007199254740991
+                              },
+                              "line_total": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "variant_id",
+                              "product_name",
+                              "variant_label",
+                              "sku",
+                              "unit_price",
+                              "qty",
+                              "line_total"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "subtotal": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "discount_amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "shipping_cost": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "tax_amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "payment": {
+                          "type": "object",
+                          "properties": {
+                            "method": {
+                              "type": "string"
+                            },
+                            "instructions": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "expires_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "url": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "popup": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "method",
+                            "instructions",
+                            "expires_at",
+                            "url",
+                            "popup"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "shipment": {
+                          "type": "object",
+                          "properties": {
+                            "courier": {
+                              "type": "string"
+                            },
+                            "service": {
+                              "type": "string"
+                            },
+                            "tracking_number": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "tracking_url": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "status": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "booking",
+                                "pending",
+                                "picked_up",
+                                "in_transit",
+                                "delivered",
+                                "returning",
+                                "failed",
+                                "returned"
+                              ]
+                            },
+                            "updated_at": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "courier",
+                            "service",
+                            "tracking_number",
+                            "tracking_url",
+                            "status",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "timeline": {
+                          "default": [],
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending_payment",
+                                  "paid",
+                                  "processing",
+                                  "shipped",
+                                  "completed",
+                                  "cancelled",
+                                  "expired",
+                                  "refunded",
+                                  "awaiting_confirmation",
+                                  "returning",
+                                  "returned"
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "address_masked": {
+                          "type": "string"
+                        },
+                        "refund": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "succeeded",
+                                "failed",
+                                "manual"
+                              ]
+                            },
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "amount",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "created_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "number",
+                        "status_token",
+                        "shop_id",
+                        "shop_name",
+                        "shop_timezone",
+                        "status",
+                        "lines",
+                        "subtotal",
+                        "discount_amount",
+                        "shipping_cost",
+                        "tax_amount",
+                        "total",
+                        "payment",
+                        "shipment",
+                        "timeline",
+                        "address_masked",
+                        "refund",
+                        "created_at"
                       ],
                       "additionalProperties": false
                     }

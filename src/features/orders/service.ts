@@ -6,6 +6,7 @@ import type {
   BuyerSnapshot,
   OrderLineRow,
   OrderRow,
+  ShipmentRow,
   ShopRow,
   StatusSource,
 } from "../../db/schema/index.js";
@@ -307,12 +308,57 @@ export function snapPopup(
  * The Store API view of an order. `statusToken` only in the checkout result; `clientKey` (the
  * order's gateway account's) only where the buyer pays.
  */
+export type OrderTracking = {
+  timeline: StoreOrder["timeline"];
+  shipment: { status: ShipmentRow["status"]; updated_at: string } | null;
+};
+
+/** Status history, oldest first, one entry per status (the first time it was reached). */
+export function buildTimeline(
+  order: Pick<OrderRow, "status" | "createdAt">,
+  history: { toStatus: OrderStatus; createdAt: Date }[]
+): StoreOrder["timeline"] {
+  if (history.length === 0) return [{ status: order.status, at: order.createdAt.toISOString() }];
+  const seen = new Set<OrderStatus>();
+  const out: StoreOrder["timeline"] = [];
+  for (const h of history) {
+    if (seen.has(h.toStatus)) continue;
+    seen.add(h.toStatus);
+    out.push({ status: h.toStatus, at: h.createdAt.toISOString() });
+  }
+  return out;
+}
+
+/** Timelines and latest shipments of `rows` in two queries, keyed by order id. */
+export async function trackingOf(tx: Db, rows: OrderRow[]): Promise<Map<string, OrderTracking>> {
+  const ids = rows.map((o) => o.id);
+  const [history, shipments] = await Promise.all([
+    repo.historyOf(tx, ids),
+    repo.latestShipments(tx, ids),
+  ]);
+  const byOrder = new Map<string, typeof history>();
+  for (const h of history) byOrder.set(h.orderId, [...(byOrder.get(h.orderId) ?? []), h]);
+  return new Map(
+    rows.map((o) => {
+      const sh = shipments.get(o.id);
+      return [
+        o.id,
+        {
+          timeline: buildTimeline(o, byOrder.get(o.id) ?? []),
+          shipment: sh ? { status: sh.status, updated_at: sh.updatedAt.toISOString() } : null,
+        },
+      ];
+    })
+  );
+}
+
 export function toStoreOrder(
   order: OrderRow,
   lines: OrderLineRow[],
   shop: Pick<ShopRow, "name" | "bankTransfer" | "timezone">,
   statusToken: string | null = null,
-  clientKey: string | null = null
+  clientKey: string | null = null,
+  tracking?: OrderTracking
 ): StoreOrder {
   const awaiting = order.status === "pending_payment" && order.paymentMethod === "manual_transfer";
   return {
@@ -353,7 +399,10 @@ export function toStoreOrder(
       service: order.service,
       tracking_number: order.trackingNumber,
       tracking_url: order.trackingUrl,
+      status: tracking?.shipment?.status ?? null,
+      updated_at: tracking?.shipment?.updated_at ?? null,
     },
+    timeline: tracking?.timeline ?? buildTimeline(order, []),
     address_masked: maskAddress(order.address),
     created_at: order.createdAt.toISOString(),
   };
