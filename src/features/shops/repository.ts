@@ -19,6 +19,7 @@ export function createShopsRepository() {
       tx: Db,
       values: {
         id: string;
+        orgId: string;
         slug: string;
         name: string;
         domain?: string;

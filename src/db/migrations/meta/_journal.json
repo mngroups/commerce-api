@@ -379,6 +379,13 @@
       "when": 1798089088484,
       "tag": "0053_addons_rls_seed",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798090737895,
+      "tag": "0054_multi_shop_orgs",
+      "breakpoints": true
     }
   ]
 }

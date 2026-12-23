@@ -21,7 +21,7 @@ import { SHOP_A, SHOP_B } from "./helpers.js";
 export async function seedShop(db: Db, id = SHOP_A, slug = id === SHOP_B ? "toko-b" : "toko-a") {
   const [shop] = await db
     .insert(shops)
-    .values({ id, slug, name: `Toko ${slug}`, trialGraduatedAt: new Date() })
+    .values({ id, orgId: id, slug, name: `Toko ${slug}`, trialGraduatedAt: new Date() })
     .returning();
   const [ownStore] = await db
     .insert(salesChannels)

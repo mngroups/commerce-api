@@ -42,11 +42,13 @@ export type ShopServerEvents = { meta?: ServerEventStatus; tiktok?: ServerEventS
 
 export type BankTransfer = { bank: string; account_number: string; account_name: string };
 
-/** Not shop-owned: the tenant itself. `id` is the monexa-auth org id. */
+/** Not shop-owned: the tenant itself. `id` is the shop id; `org_id` is the monexa-auth org that owns it. */
 export const shops = pgTable(
   "shops",
   {
     id: uuid("id").primaryKey(),
+    /** The monexa-auth organization that owns this shop; one org can own many shops. */
+    orgId: uuid("org_id").notNull(),
     slug: varchar("slug", { length: 60 }).notNull().unique(),
     name: varchar("name", { length: 120 }).notNull(),
     domain: varchar("domain", { length: 255 }).unique(),
@@ -120,6 +122,7 @@ export const shops = pgTable(
       "shops_frozen_check",
       sql`(${t.ordersFrozenAt} is null) = (${t.ordersFrozenReason} is null)`
     ),
+    index("shops_org_id_idx").on(t.orgId),
     index("shops_lat_lng_idx").on(t.lat, t.lng),
   ]
 );

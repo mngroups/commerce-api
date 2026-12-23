@@ -76,6 +76,7 @@ export function createShopsService(
         }
         const shop = await repo.insertShop(tx, {
           id: body.id,
+          orgId: body.id,
           slug: body.slug,
           name: body.name,
           domain: body.domain,
