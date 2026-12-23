@@ -1,10 +1,16 @@
 import type { FreezeReason } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
-import type { OrderRefundRow, OrderRow } from "../../db/schema/index.js";
+import type { OrderRefundRow, OrderRow, ShopPaymentAccountRow } from "../../db/schema/index.js";
+import { withShop, withSystem } from "../../db/with-shop.js";
 import { enqueue, type OutboxContext, type OutboxPayload } from "../../jobs/outbox.js";
 import type { SecretBox } from "../../lib/secret-box.js";
-import type { GatewayRegistry, PaymentGateway } from "../../ports/payment.js";
+import type {
+  GatewayCredentials,
+  GatewayRegistry,
+  PaymentGateway,
+  RefundResult,
+} from "../../ports/payment.js";
 import { ordersRepository } from "../orders/repository.js";
 import { postRefund } from "../orders/returns.js";
 import { accountById, credentialsOf } from "../payments/accounts.js";
@@ -116,6 +122,37 @@ export async function settleRefund(
   await alertRefundFailed(tx, order);
 }
 
+/** The seller's keys, or null when they are gone or sealed with another key: the seller must reconnect. */
+function openKeys(
+  box: SecretBox,
+  account: ShopPaymentAccountRow | null
+): GatewayCredentials | null {
+  if (!account?.credentialsEnc) return null;
+  try {
+    return credentialsOf(box, account);
+  } catch {
+    return null;
+  }
+}
+
+/** The one gateway call for a refund; the refund id is the idempotency key, so a re-send never pays twice. */
+function sendRefund(
+  gateway: PaymentGateway,
+  credentials: GatewayCredentials,
+  order: OrderRow,
+  refund: OrderRefundRow
+): Promise<RefundResult> {
+  return gateway.refund!(credentials, {
+    externalRef: order.paymentRef ?? order.number,
+    refundId: refund.id,
+    amount: refund.amount,
+    reason: `Pesanan ${order.number} dibatalkan`,
+  });
+}
+
+const toOutcome = (r: RefundResult): RefundOutcome =>
+  r.status === "refused" ? { status: "failed", failure: r.reason } : r;
+
 /**
  * Sends one refund through the order's own gateway account. The refund id is the gateway's
  * idempotency key, so a retry after a rolled-back drain never refunds twice. A thrown 502
@@ -142,22 +179,77 @@ export function createRefundHandler(deps: {
     // Deploy or config faults: throw so the outbox retries (then dead-letters), never fail the refund.
     if (!deps.box) throw new AppError(500, "PAYMENT_CREDENTIALS_KEY is not set in this worker");
     if (!gateway?.refund) throw new AppError(500, `no refund gateway for ${order.paymentMethod}`);
-    if (!account?.credentialsEnc) return settle({ status: "failed", failure: "keys" });
-    let credentials: ReturnType<typeof credentialsOf>;
-    try {
-      credentials = credentialsOf(deps.box, account);
-    } catch {
-      // Sealed with another PAYMENT_CREDENTIALS_KEY: the seller must reconnect.
-      return settle({ status: "failed", failure: "keys" });
-    }
-    const result = await gateway.refund(credentials, {
-      externalRef: order.paymentRef ?? order.number,
-      refundId: refund.id,
-      amount: refund.amount,
-      reason: `Pesanan ${order.number} dibatalkan`,
-    });
-    await settle(
-      result.status === "refused" ? { status: "failed", failure: result.reason } : result
-    );
+    const credentials = openKeys(deps.box, account);
+    if (!credentials) return settle({ status: "failed", failure: "keys" });
+    const result = await sendRefund(gateway, credentials, order, refund);
+    await settle(toOutcome(result));
   };
+}
+
+const STALE_AFTER_MS = 24 * 3_600_000;
+const GIVE_UP_AFTER_MS = 72 * 3_600_000;
+const STALE_BATCH = 100;
+
+/**
+ * Recovers `requested` refunds older than 24h (a dead-lettered or lost `order.refund` job).
+ * Asks the gateway, outside any transaction, then settles through settleRefund. Midtrans
+ * re-sends are idempotent by refund id. A gateway that stays unreachable for 72h is failed
+ * "unanswered". Returns how many refunds were settled.
+ */
+export async function settleStaleRefunds(
+  db: Db,
+  deps: {
+    gateways: GatewayRegistry;
+    box: SecretBox | null;
+    log?: { error(obj: object, msg: string): void };
+  },
+  now: Date
+): Promise<number> {
+  // system: stale refunds span shops; each is then handled inside its own shop.
+  const stale = await withSystem(db, (tx) =>
+    repo.stale(tx, new Date(now.getTime() - STALE_AFTER_MS), STALE_BATCH)
+  );
+  let settled = 0;
+  for (const row of stale) {
+    try {
+      const load = await withShop(db, row.shopId, async (tx) => {
+        const refund = await repo.get(tx, row.id);
+        if (refund?.status !== "requested") return null;
+        const order = await ordersRepository.lock(tx, refund.orderId);
+        if (!order) return null;
+        const account = order.paymentAccountId
+          ? await accountById(tx, order.paymentAccountId)
+          : null;
+        return { refund, order, account };
+      });
+      if (!load) continue;
+      const { refund, order, account } = load;
+      const gateway = deps.gateways[order.paymentMethod as PaymentGateway["method"]];
+      if (!gateway?.fetchRefund && !gateway?.refund) continue;
+      // Without a box the worker is misconfigured: leave the refund for the next run.
+      if (!deps.box) continue;
+      const credentials = openKeys(deps.box, account);
+      let outcome: RefundOutcome;
+      if (!credentials) outcome = { status: "failed", failure: "keys" };
+      else if (gateway.fetchRefund && refund.gatewayRef)
+        outcome = toOutcome(await gateway.fetchRefund(credentials, refund.gatewayRef));
+      else {
+        try {
+          outcome = toOutcome(await sendRefund(gateway, credentials, order, refund));
+        } catch (err) {
+          if (now.getTime() - refund.createdAt.getTime() <= GIVE_UP_AFTER_MS) throw err;
+          outcome = { status: "failed", failure: "unanswered" };
+        }
+      }
+      if (outcome.status === "pending") outcome = { status: "failed", failure: "unanswered" };
+      const final = outcome;
+      await withShop(db, row.shopId, (tx) =>
+        settleRefund(tx, refund.id, final, { actor: "system", now })
+      );
+      settled += 1;
+    } catch (err) {
+      deps.log?.error({ err, refundId: row.id }, "stale refund recovery failed");
+    }
+  }
+  return settled;
 }

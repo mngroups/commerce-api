@@ -6,6 +6,7 @@ import { buildDrafts } from "../features/billing/build.js";
 import { applyOverdue } from "../features/billing/overdue.js";
 import { queueDailyStaffLimits } from "../features/plans/staff-limit.js";
 import { cancelLateOrders, remindShipDeadlines } from "../features/protection/deadline.js";
+import { settleStaleRefunds } from "../features/refunds/service.js";
 import { purgeDisconnectedShippingKeys } from "../features/shipping/accounts.js";
 import type { BookingService } from "../features/shipping/booking.js";
 import { deleteExpiredQuotes } from "../features/shipping/quotes.js";
@@ -91,6 +92,12 @@ export function createJobs(deps: {
       await remindCod(deps.db, new Date());
       await remindShipDeadlines(deps.db, new Date());
       await cancelLateOrders(deps.db, deps, new Date());
+      if (deps.gateways)
+        await settleStaleRefunds(
+          deps.db,
+          { gateways: deps.gateways, box: deps.box ?? null, log: deps.log },
+          new Date()
+        );
       await purgeDisconnectedKeys(deps.db);
       await purgeDisconnectedShippingKeys(deps.db);
       await deleteExpiredQuotes(deps.db, new Date());
