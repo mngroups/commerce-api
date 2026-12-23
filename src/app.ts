@@ -21,9 +21,7 @@ import {
   validatorCompiler,
 } from "fastify-type-provider-zod";
 import type { AdsClients } from "./adapters/ads/conversions.js";
-import { createManualTransferProvider } from "./adapters/payment/manual-transfer.js";
-import { createMidtrans } from "./adapters/payment/midtrans.js";
-import { createXendit } from "./adapters/payment/xendit.js";
+import { gatewaysFromEnv } from "./adapters/payment/registry.js";
 import { createBiteship } from "./adapters/shipping/biteship.js";
 import { createFlatRateProvider } from "./adapters/shipping/flat-rate.js";
 import type { Db } from "./db/client.js";
@@ -247,9 +245,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
   });
   const gateways: GatewayRegistry = {
-    manual_transfer: createManualTransferProvider(),
-    xendit: createXendit({ fetch: opts.fetch, baseUrl: env.XENDIT_BASE_URL }),
-    midtrans: createMidtrans({ fetch: opts.fetch, baseUrl: env.MIDTRANS_BASE_URL }),
+    ...gatewaysFromEnv(env, opts.fetch),
     ...opts.gateways,
   };
   const box = env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null;

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { AppError } from "@mono/server-kit";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "../../../__tests__/db.js";
-import { seedOrder, seedShop } from "../../../__tests__/fixtures.js";
+import { markTrial, seedOrder, seedShop } from "../../../__tests__/fixtures.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import {
   ledgerEntries,
@@ -41,6 +41,7 @@ beforeEach(async () => {
   answers = [];
   t = await createTestDb();
   await seedShop(t.db, SHOP_A);
+  await markTrial(t.db, SHOP_A);
 });
 afterEach(() => t.close());
 
@@ -161,14 +162,47 @@ describe("the order.refund handler", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("a gateway without refund fails the refund as keys", async () => {
+  it("a missing secret box or a gateway without refund throws so the outbox retries", async () => {
     const order = await protectedOrder();
     const r = (await requestRefund(t.db, order, now))!;
-    await createRefundHandler({ gateways: {}, box })(
-      { refund_id: r.id },
-      { shopId: SHOP_A, tx: t.db }
-    );
-    expect((await refund()).failure).toBe("keys");
+    const ctx = { shopId: SHOP_A, tx: t.db };
+    await expect(
+      createRefundHandler({ gateways: { midtrans: gateway }, box: null })({ refund_id: r.id }, ctx)
+    ).rejects.toThrow(/PAYMENT_CREDENTIALS_KEY/);
+    await expect(
+      createRefundHandler({ gateways: {}, box })({ refund_id: r.id }, ctx)
+    ).rejects.toThrow(/no refund gateway/);
+    expect((await refund()).status).toBe("requested");
+    expect((await shop()).ordersFrozenAt).toBeNull();
+  });
+
+  it("a purged seller key fails the refund as keys", async () => {
+    const order = await protectedOrder();
+    const r = (await requestRefund(t.db, order, now))!;
+    await t.db.update(shopPaymentAccounts).set({ credentialsEnc: "" });
+    await handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db });
+    expect(await refund()).toMatchObject({ status: "failed", failure: "keys" });
+  });
+
+  it("a failed refund of a graduated shop alerts and mails but does not freeze", async () => {
+    const order = await protectedOrder();
+    const r = (await requestRefund(t.db, order, now))!;
+    await markTrial(t.db, SHOP_A, false);
+    answers = [{ status: "refused", reason: "balance", providerCode: "x" }];
+    await handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db });
+    expect((await refund()).status).toBe("failed");
+    expect((await shop()).ordersFrozenAt).toBeNull();
+    expect(await topics()).toContain("operator.alert");
+    expect(await subjects()).toContain("Pengembalian dana pesanan OMZ-1");
+  });
+
+  it("a manual refund of a graduated shop alerts and mails but does not freeze", async () => {
+    await markTrial(t.db, SHOP_A, false);
+    const order = await protectedOrder({ paymentChannel: "va" });
+    expect((await requestRefund(t.db, order, now))?.status).toBe("manual");
+    expect((await shop()).ordersFrozenAt).toBeNull();
+    expect(await topics()).toContain("operator.alert");
+    expect(await subjects()).toContain("Pengembalian dana pesanan OMZ-1");
   });
 
   it("an unreachable gateway throws; the retry sends the same refund id once", async () => {

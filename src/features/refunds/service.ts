@@ -1,3 +1,4 @@
+import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
 import type { OrderRefundRow, OrderRow } from "../../db/schema/index.js";
 import { enqueue, type OutboxContext, type OutboxPayload } from "../../jobs/outbox.js";
@@ -7,6 +8,7 @@ import { ordersRepository } from "../orders/repository.js";
 import { postRefund } from "../orders/returns.js";
 import { accountById, credentialsOf } from "../payments/accounts.js";
 import { freezeShop } from "../protection/freeze.js";
+import { inTrial } from "../protection/trial.js";
 import { mailRefunded, mailShopMustRefund } from "./mail.js";
 import { refundable } from "./refundable.js";
 import { refundsRepository as repo } from "./repository.js";
@@ -18,6 +20,17 @@ export type RefundOutcome =
 
 /** Gateways whose refund API is wired. Xendit is parked: its refunds go manual. */
 const API_REFUND = new Set<OrderRow["paymentMethod"]>(["midtrans"]);
+
+/** Only a shop still in its trial is frozen automatically; a graduated one is left to operators. */
+async function freezeIfTrial(
+  tx: Db,
+  order: OrderRow,
+  p: { actor: string; now: Date }
+): Promise<void> {
+  const shop = await ordersRepository.shop(tx, order.shopId);
+  if (shop && inTrial(shop))
+    await freezeShop(tx, { shopId: order.shopId, reason: "refund_failed", ...p });
+}
 
 async function alertRefundFailed(tx: Db, order: OrderRow): Promise<void> {
   await enqueue(tx, {
@@ -59,7 +72,7 @@ export async function requestRefund(
     });
     return refund;
   }
-  await freezeShop(tx, { shopId: order.shopId, reason: "refund_failed", actor: "system", now });
+  await freezeIfTrial(tx, order, { actor: "system", now });
   await mailShopMustRefund(tx, order);
   await alertRefundFailed(tx, order);
   return refund;
@@ -93,12 +106,7 @@ export async function settleRefund(
   }
   await repo.patch(tx, refund.id, { status: "failed", failure: outcome.failure });
   await mailShopMustRefund(tx, order);
-  await freezeShop(tx, {
-    shopId: order.shopId,
-    reason: "refund_failed",
-    actor: p.actor,
-    now: p.now,
-  });
+  await freezeIfTrial(tx, order, p);
   await alertRefundFailed(tx, order);
 }
 
@@ -125,8 +133,10 @@ export function createRefundHandler(deps: {
 
     const gateway = deps.gateways[order.paymentMethod as PaymentGateway["method"]];
     const account = order.paymentAccountId ? await accountById(tx, order.paymentAccountId) : null;
-    if (!gateway?.refund || !account || !deps.box || !account.credentialsEnc)
-      return settle({ status: "failed", failure: "keys" });
+    // Deploy or config faults: throw so the outbox retries (then dead-letters), never fail the refund.
+    if (!deps.box) throw new AppError(500, "PAYMENT_CREDENTIALS_KEY is not set in this worker");
+    if (!gateway?.refund) throw new AppError(500, `no refund gateway for ${order.paymentMethod}`);
+    if (!account?.credentialsEnc) return settle({ status: "failed", failure: "keys" });
     let credentials: ReturnType<typeof credentialsOf>;
     try {
       credentials = credentialsOf(deps.box, account);
