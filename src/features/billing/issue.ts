@@ -59,6 +59,34 @@ export function platformPayment(
   };
 }
 
+type PlatformKeys = Pick<
+  Env,
+  | "PLATFORM_XENDIT_SECRET_KEY"
+  | "PLATFORM_XENDIT_CALLBACK_TOKEN"
+  | "PLATFORM_MIDTRANS_SERVER_KEY"
+  | "PLATFORM_MIDTRANS_SIGNATURE_KEY"
+>;
+
+export type PlatformWebhooks = Partial<
+  Record<"xendit" | "midtrans", { gateway: PaymentGateway; credentials: GatewayCredentials }>
+>;
+
+/**
+ * Every MN gateway whose keys are set, whatever `PLATFORM_PAYMENT_PROVIDER` says: after a
+ * switch, invoices issued on the old provider still get paid until its keys are removed.
+ */
+export function platformWebhooks(env: PlatformKeys, gateways: GatewayRegistry): PlatformWebhooks {
+  const out: PlatformWebhooks = {};
+  for (const provider of ["xendit", "midtrans"] as const) {
+    const { gateway, credentials } = platformPayment(
+      { ...env, PLATFORM_PAYMENT_PROVIDER: provider },
+      gateways
+    );
+    if (gateway && credentials) out[provider] = { gateway, credentials };
+  }
+  return out;
+}
+
 export type IssueDeps = {
   gateway?: PaymentGateway;
   credentials: GatewayCredentials | null;

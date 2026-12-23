@@ -29,7 +29,7 @@ import type { Env } from "./env.js";
 import { analyticsRoutes } from "./features/analytics/routes.js";
 import { createAnalyticsService } from "./features/analytics/service.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
-import { platformPayment } from "./features/billing/issue.js";
+import { platformPayment, platformWebhooks } from "./features/billing/issue.js";
 import { billingRoutes } from "./features/billing/routes.js";
 import { createBillingService } from "./features/billing/service.js";
 import { billingWebhookRoutes } from "./features/billing/webhook-routes.js";
@@ -306,7 +306,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(billingRoutes, {
     service: createBillingService(opts.db, { ...platform, log: app.log }),
   });
-  await app.register(billingWebhookRoutes, { db: opts.db, ...platform });
+  await app.register(billingWebhookRoutes, {
+    db: opts.db,
+    webhooks: platformWebhooks(env, gateways),
+  });
   await app.register(paymentAccountRoutes, {
     service: createPaymentAccountService(opts.db, { gateways, box }),
     publicApiUrl: env.PUBLIC_API_URL,
