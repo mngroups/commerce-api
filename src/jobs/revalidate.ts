@@ -43,3 +43,19 @@ export function createRevalidator(deps: {
     if (!res.ok) throw new Error(`storefront revalidate failed: ${res.status}`);
   };
 }
+
+/** Revalidates a shop's storefront config right after a request's commit. */
+export type RevalidateNow = (shopId: string) => Promise<void>;
+
+/**
+ * Best effort, after the commit and never inside it, so the seller who opens the store at
+ * once sees the change. A refusal is only logged: the outbox event delivers it anyway.
+ */
+export async function revalidateAfterCommit(
+  shopId: string,
+  deps: { revalidateNow?: RevalidateNow; log?: { warn(obj: object, msg: string): void } }
+): Promise<void> {
+  await deps.revalidateNow?.(shopId).catch((err) => {
+    deps.log?.warn({ err, shopId }, "storefront revalidate after save failed");
+  });
+}

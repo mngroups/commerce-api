@@ -17,6 +17,7 @@ import type { Db } from "../../db/client.js";
 import { type PlanLimits, type ShopRow, shops } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
+import { type RevalidateNow, revalidateAfterCommit } from "../../jobs/revalidate.js";
 import { signPreviewToken, verifyPreviewToken } from "../../lib/preview-token.js";
 import type { SecretBox } from "../../lib/secret-box.js";
 import type { GatewayRegistry } from "../../ports/payment.js";
@@ -69,7 +70,7 @@ export type StorefrontOptions = {
    * Asks the storefront to drop its cached config right after a publish, so the seller who
    * opens the store at once sees it. Best effort: the outbox event delivers it anyway.
    */
-  revalidateNow?: (shopId: string) => Promise<void>;
+  revalidateNow?: RevalidateNow;
   log?: { warn(obj: object, msg: string): void };
   /**
    * To name only a gateway that would take the order: one whose key fits the shop's mode.
@@ -264,12 +265,7 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
         return view(tx, caller.shopId);
       });
       // After the commit, never inside it: the storefront reads the new published config.
-      await opts.revalidateNow?.(caller.shopId).catch((err) => {
-        opts.log?.warn(
-          { err, shopId: caller.shopId },
-          "storefront revalidate after publish failed"
-        );
-      });
+      await revalidateAfterCommit(caller.shopId, opts);
       return published;
     },
   };

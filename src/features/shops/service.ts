@@ -4,6 +4,7 @@ import type { Db } from "../../db/client.js";
 import type { SalesChannelRow, ShopRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
+import { type RevalidateNow, revalidateAfterCommit } from "../../jobs/revalidate.js";
 import { isPublicHttpsUrl } from "../../lib/public-url.js";
 import { assertCanUseDomain, startSubscription } from "../plans/service.js";
 import type { ShopsRepository } from "./repository.js";
@@ -44,7 +45,13 @@ const toChannel = (row: SalesChannelRow): Channel => ({
 export function createShopsService(
   db: Db,
   repo: ShopsRepository,
-  opts: { singleShopId?: string; allowPrivateRevalidate?: boolean; syncStaff?: boolean }
+  opts: {
+    singleShopId?: string;
+    allowPrivateRevalidate?: boolean;
+    syncStaff?: boolean;
+    revalidateNow?: RevalidateNow;
+    log?: { warn(obj: object, msg: string): void };
+  }
 ) {
   async function ownShop(caller: ShopCaller): Promise<ShopRow> {
     // system: `shops` is the tenant table itself; filtered by the caller's own id.
@@ -116,6 +123,7 @@ export function createShopsService(
         });
         return updated;
       });
+      await revalidateAfterCommit(id, opts);
       return toSettings(row);
     },
 

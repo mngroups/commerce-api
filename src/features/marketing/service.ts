@@ -11,6 +11,7 @@ import {
 } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
+import { type RevalidateNow, revalidateAfterCommit } from "../../jobs/revalidate.js";
 import type { SecretBox } from "../../lib/secret-box.js";
 import { hasFeature, MESSAGES_PLANS } from "../plans/service.js";
 import type { Marketing, MarketingPatch } from "./schema.js";
@@ -35,7 +36,13 @@ export function storefrontHost(
 
 export function createMarketingService(
   db: Db,
-  deps: { box?: SecretBox | null; singleShopId?: string; hostSuffix?: string } = {}
+  deps: {
+    box?: SecretBox | null;
+    singleShopId?: string;
+    hostSuffix?: string;
+    revalidateNow?: RevalidateNow;
+    log?: { warn(obj: object, msg: string): void };
+  } = {}
 ) {
   const limits = { singleShop: Boolean(deps.singleShopId) };
 
@@ -83,9 +90,9 @@ export function createMarketingService(
     },
 
     /** Only the keys sent change; null clears one. Tokens are sealed and never read back. */
-    update(caller: ShopCaller, patch: MarketingPatch): Promise<Marketing> {
+    async update(caller: ShopCaller, patch: MarketingPatch): Promise<Marketing> {
       // system: `shops` is the tenant table itself; filtered by the caller's own id.
-      return withSystem(db, async (tx) => {
+      const saved = await withSystem(db, async (tx) => {
         const shop = await shopOf(tx, caller.shopId);
         const { meta_capi_token, tiktok_events_token, ...ids } = patch;
         const tokens = { meta_capi_token, tiktok_events_token };
@@ -123,6 +130,8 @@ export function createMarketingService(
         });
         return view(tx, next as ShopRow);
       });
+      await revalidateAfterCommit(caller.shopId, deps);
+      return saved;
     },
   };
 }
