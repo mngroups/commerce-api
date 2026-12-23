@@ -1,4 +1,5 @@
-import { eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { desc, eq } from "drizzle-orm";
 import {
   markSandbox,
   seedProduct,
@@ -10,9 +11,12 @@ import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { ADDRESS, storeClient } from "../../../__tests__/store.js";
 import {
   checkouts,
+  orderStatusHistory,
   orders,
   outbox,
   products,
+  shipmentOrders,
+  shipments,
   shopPaymentAccounts,
   shops,
   stockReservations,
@@ -446,5 +450,140 @@ describe("shipping quote", () => {
     });
     expect(res.statusCode).toBe(422);
     expect(res.json().message).toBe("COD tidak tersedia untuk pesanan ini");
+  });
+});
+
+describe("order tracking", () => {
+  const HOST = { "x-shop-host": "toko-a.id" };
+  async function place(headers: Record<string, string>, variant = a, shop = SHOP_A, total = 60000) {
+    const cart = await store.newCart();
+    await store.add(cart, variant, 1);
+    const res = await store.checkout(cart, { expected_total: total, shops: [shop], headers });
+    expect(res.statusCode).toBe(201);
+    const [row] = await h()
+      .db.select()
+      .from(orders)
+      .where(eq(orders.shopId, shop))
+      .orderBy(desc(orders.createdAt))
+      .limit(1);
+    return row as typeof orders.$inferSelect;
+  }
+  const detail = (id: string, headers: Record<string, string>) =>
+    h().app.inject({ url: `/store/v1/me/orders/${id}`, headers: { ...HOST, ...headers } });
+
+  beforeEach(async () => {
+    await h().db.update(shops).set({ domain: "toko-a.id" }).where(eq(shops.id, SHOP_A));
+  });
+
+  it("returns the buyer's own order with a one-step timeline and no shipment status", async () => {
+    const buyer = await store.login("a@x.com");
+    const order = await place(buyer);
+    const res = await detail(order.id, buyer);
+    expect(res.statusCode).toBe(200);
+    const data = res.json().data;
+    expect(data.id).toBe(order.id);
+    expect(data.timeline).toEqual([{ status: order.status, at: expect.any(String) }]);
+    expect(data.shipment.status).toBeNull();
+    expect(data.shipment.updated_at).toBeNull();
+  });
+
+  it("orders the timeline oldest first and keeps the first of a repeated status", async () => {
+    const buyer = await store.login("a@x.com");
+    const order = await place(buyer);
+    await h().db.delete(orderStatusHistory);
+    const at = (m: number) => new Date(Date.UTC(2026, 0, 1, 0, m));
+    const row = (toStatus: "pending_payment" | "paid" | "shipped", m: number) => ({
+      shopId: SHOP_A,
+      orderId: order.id,
+      toStatus,
+      source: "system" as const,
+      actor: "t",
+      createdAt: at(m),
+    });
+    await h()
+      .db.insert(orderStatusHistory)
+      .values([row("shipped", 30), row("pending_payment", 0), row("paid", 10), row("paid", 20)]);
+    const { timeline } = (await detail(order.id, buyer)).json().data;
+    expect(timeline).toEqual([
+      { status: "pending_payment", at: at(0).toISOString() },
+      { status: "paid", at: at(10).toISOString() },
+      { status: "shipped", at: at(30).toISOString() },
+    ]);
+  });
+
+  it("takes the shipment status from the latest shipment", async () => {
+    const buyer = await store.login("a@x.com");
+    const order = await place(buyer);
+    const newest = new Date(Date.UTC(2026, 0, 3));
+    for (const [status, createdAt, updatedAt] of [
+      ["pending", new Date(Date.UTC(2026, 0, 1)), new Date(Date.UTC(2026, 0, 1))],
+      ["in_transit", new Date(Date.UTC(2026, 0, 2)), newest],
+    ] as const) {
+      const [sh] = await h()
+        .db.insert(shipments)
+        .values({
+          operatorShopId: SHOP_A,
+          providerKind: "seller_own",
+          provider: "Kurir",
+          service: "Reguler",
+          status,
+          createdAt,
+          updatedAt,
+        })
+        .returning();
+      await h()
+        .db.insert(shipmentOrders)
+        .values({ shipmentId: (sh as { id: string }).id, orderId: order.id, shopId: SHOP_A });
+    }
+    const data = (await detail(order.id, buyer)).json().data;
+    expect(data.shipment.status).toBe("in_transit");
+    expect(data.shipment.updated_at).toBe(newest.toISOString());
+    const list = await h().app.inject({
+      url: "/store/v1/me/orders",
+      headers: { ...HOST, ...buyer },
+    });
+    expect(list.json().data.items[0].shipment.status).toBe("in_transit");
+  });
+
+  it("carries the timeline in the list", async () => {
+    const buyer = await store.login("a@x.com");
+    await place(buyer);
+    await place(buyer);
+    const list = await h().app.inject({
+      url: "/store/v1/me/orders",
+      headers: { ...HOST, ...buyer },
+    });
+    const items = list.json().data.items as { timeline: { status: string }[] }[];
+    expect(items).toHaveLength(2);
+    for (const o of items) expect(o.timeline.length).toBeGreaterThan(0);
+  });
+
+  it("answers 404 for another buyer's order, another shop's order and an unknown id", async () => {
+    const buyer = await store.login("a@x.com");
+    const other = await store.login("b@x.com");
+    const mine = await place(buyer);
+    const theirs = await place(other);
+    const elsewhere = await place(buyer, b, SHOP_B, 20000);
+    expect((await detail(theirs.id, buyer)).statusCode).toBe(404);
+    expect((await detail(elsewhere.id, buyer)).statusCode).toBe(404);
+    expect((await detail(randomUUID(), buyer)).statusCode).toBe(404);
+    expect((await detail(mine.id, buyer)).statusCode).toBe(200);
+  });
+
+  it("refuses a malformed id, and a signed-out request", async () => {
+    const buyer = await store.login("a@x.com");
+    const order = await place(buyer);
+    expect((await detail("nope", buyer)).statusCode).toBe(422);
+    const res = await h().app.inject({ url: `/store/v1/me/orders/${order.id}`, headers: HOST });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("carries the timeline on the guest status lookup", async () => {
+    const cart = await store.newCart();
+    await store.add(cart, a, 1);
+    const res = await store.checkout(cart, { expected_total: 60000, shops: [SHOP_A] });
+    const token = res.json().data.orders[0].status_token;
+    const status = await h().app.inject({ url: `/store/v1/orders/${token}` });
+    expect(status.json().data.timeline).toHaveLength(1);
   });
 });

@@ -117,6 +117,20 @@ describe("mall checkout", () => {
     });
     expect(own.statusCode).toBe(200);
     expect(own.json().data.items.map((o: { shop_id: string }) => o.shop_id)).toEqual([SHOP_A]);
+
+    const [first] = mall.json().data.items as { id: string }[];
+    const one = await h().app.inject({
+      url: `/store/v1/mall/me/orders/${first?.id}`,
+      headers: { ...MALL, ...buyer },
+    });
+    expect(one.statusCode).toBe(200);
+    expect(one.json().data.timeline.length).toBeGreaterThan(0);
+    const other = await store.login("z@x.com");
+    const stranger = await h().app.inject({
+      url: `/store/v1/mall/me/orders/${first?.id}`,
+      headers: { ...MALL, ...other },
+    });
+    expect(stranger.statusCode).toBe(404);
   });
 });
 

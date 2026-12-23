@@ -29,7 +29,7 @@ import { type MailContent, mailPayload } from "../mail/content.js";
 import { codMails } from "../orders/cod-mail.js";
 import { nextOrderNumber } from "../orders/numbering.js";
 import { ordersRepository as orders } from "../orders/repository.js";
-import { MESSAGES_ORDERS, toStoreOrder, transitionOrder } from "../orders/service.js";
+import { MESSAGES_ORDERS, toStoreOrder, trackingOf, transitionOrder } from "../orders/service.js";
 import { accountById, resolveGateway } from "../payments/accounts.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { isMallEligible, isVariantOnMall, MESSAGES_MALL } from "../plans/eligibility.js";
@@ -355,7 +355,14 @@ export function createCheckoutService(
           now: ctx.now,
         });
       }
-      const view = toStoreOrder(order, lines, p.shop, status.token);
+      const view = toStoreOrder(
+        order,
+        lines,
+        p.shop,
+        status.token,
+        null,
+        (await trackingOf(tx, [order])).get(order.id)
+      );
       await enqueue(tx, {
         shopId: p.shop.id,
         topic: "order.status_changed",
@@ -484,7 +491,14 @@ export function createCheckoutService(
           ? await accountById(tx, order.paymentAccountId)
           : null;
         const lines = await orders.linesOf(tx, [order.id]);
-        return toStoreOrder(order, lines, shop, null, account?.clientKey ?? null);
+        return toStoreOrder(
+          order,
+          lines,
+          shop,
+          null,
+          account?.clientKey ?? null,
+          (await trackingOf(tx, [order])).get(order.id)
+        );
       });
     },
 
@@ -511,7 +525,14 @@ export function createCheckoutService(
         await releaseReservation(tx, order.id, actor);
         await releaseRedemption(tx, order.id);
         const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
-        return toStoreOrder(cancelled, await orders.linesOf(tx, [order.id]), shop);
+        return toStoreOrder(
+          cancelled,
+          await orders.linesOf(tx, [order.id]),
+          shop,
+          null,
+          null,
+          (await trackingOf(tx, [cancelled])).get(order.id)
+        );
       });
     },
 
@@ -522,7 +543,14 @@ export function createCheckoutService(
         const order = await orders.byTokenHash(tx, hashToken(token));
         if (!order) throw new AppError(404, MESSAGES_ORDERS.notFound);
         const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
-        return toStoreOrder(order, await orders.linesOf(tx, [order.id]), shop);
+        return toStoreOrder(
+          order,
+          await orders.linesOf(tx, [order.id]),
+          shop,
+          null,
+          null,
+          (await trackingOf(tx, [order])).get(order.id)
+        );
       });
     },
 
@@ -538,7 +566,30 @@ export function createCheckoutService(
         const shops = new Map<string, ShopRow>();
         for (const id of new Set(rows.map((o) => o.shopId)))
           shops.set(id, (await orders.shop(tx, id)) as ShopRow);
-        return { items: rows.map((o) => toStoreOrder(o, lines, shops.get(o.shopId) as ShopRow)) };
+        const tracking = await trackingOf(tx, rows);
+        return {
+          items: rows.map((o) =>
+            toStoreOrder(o, lines, shops.get(o.shopId) as ShopRow, null, null, tracking.get(o.id))
+          ),
+        };
+      });
+    },
+
+    /** One of the buyer's orders; 404 for a missing one, another buyer's or another shop's. */
+    oneForBuyer(buyerId: string, id: string, shopId?: string): Promise<StoreOrder> {
+      // system: the mall spans shops; the buyer and shop filters scope every lookup.
+      return withSystem(db, async (tx) => {
+        const order = await orders.ofBuyer(tx, buyerId, id, shopId);
+        if (!order) throw new AppError(404, MESSAGES_ORDERS.notFound);
+        const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
+        return toStoreOrder(
+          order,
+          await orders.linesOf(tx, [order.id]),
+          shop,
+          null,
+          null,
+          (await trackingOf(tx, [order])).get(order.id)
+        );
       });
     },
   };

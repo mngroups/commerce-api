@@ -130,4 +130,24 @@ export const checkoutRoutes: FastifyPluginAsyncZod<{
       reply.ok(await service.forBuyer(currentBuyer(request).id, await shopOf(request)));
     }
   );
+
+  app.get(
+    "/me/orders/:id",
+    {
+      preHandler: auth.requireBuyer,
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        response: { 200: envelopeSchema(storeOrderSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(
+        await service.oneForBuyer(
+          currentBuyer(request).id,
+          request.params.id,
+          await shopOf(request)
+        )
+      );
+    }
+  );
 };
