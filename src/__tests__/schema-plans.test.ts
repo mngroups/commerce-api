@@ -61,6 +61,7 @@ describe("plans and subscriptions schema", () => {
       server_events: false,
       catalog_feed: false,
       ai_visibility: false,
+      ads_report: false,
       marketplace_channels: 0,
     });
     expect(rows[1]?.limits).toEqual({
@@ -76,6 +77,7 @@ describe("plans and subscriptions schema", () => {
       server_events: true,
       catalog_feed: true,
       ai_visibility: true,
+      ads_report: true,
       marketplace_channels: 0,
     });
     expect(rows[2]?.limits).toEqual({
@@ -91,6 +93,7 @@ describe("plans and subscriptions schema", () => {
       server_events: true,
       catalog_feed: true,
       ai_visibility: true,
+      ads_report: true,
       marketplace_channels: null,
     });
   });

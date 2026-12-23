@@ -2587,6 +2587,10 @@
                                     "default": false,
                                     "type": "boolean"
                                   },
+                                  "ads_report": {
+                                    "default": false,
+                                    "type": "boolean"
+                                  },
                                   "marketplace_channels": {
                                     "nullable": true,
                                     "type": "number"
@@ -2605,6 +2609,7 @@
                                   "server_events",
                                   "catalog_feed",
                                   "ai_visibility",
+                                  "ads_report",
                                   "marketplace_channels"
                                 ],
                                 "additionalProperties": false
@@ -3173,6 +3178,10 @@
                               "default": false,
                               "type": "boolean"
                             },
+                            "ads_report": {
+                              "default": false,
+                              "type": "boolean"
+                            },
                             "marketplace_channels": {
                               "nullable": true,
                               "type": "number"
@@ -3191,6 +3200,7 @@
                             "server_events",
                             "catalog_feed",
                             "ai_visibility",
+                            "ads_report",
                             "marketplace_channels"
                           ],
                           "additionalProperties": false
@@ -3264,6 +3274,7 @@
                                   "analytics_advanced",
                                   "seo_overrides",
                                   "server_events",
+                                  "ads_report",
                                   "catalog_feed",
                                   "ai_visibility"
                                 ]
@@ -32791,6 +32802,50 @@
                         "maxLength": 500
                       }
                     }
+                  },
+                  "ad_click": {
+                    "nullable": true,
+                    "type": "object",
+                    "properties": {
+                      "utm_source": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "utm_medium": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "utm_campaign": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "utm_content": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "ad_id": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "campaign_id": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "clicked_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": [
+                      "clicked_at"
+                    ]
                   }
                 },
                 "required": [
@@ -35325,6 +35380,50 @@
                         "maxLength": 500
                       }
                     }
+                  },
+                  "ad_click": {
+                    "nullable": true,
+                    "type": "object",
+                    "properties": {
+                      "utm_source": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "utm_medium": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "utm_campaign": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "utm_content": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "ad_id": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "campaign_id": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "clicked_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": [
+                      "clicked_at"
+                    ]
                   }
                 },
                 "required": [
@@ -38840,23 +38939,32 @@
                   "utm_source": {
                     "default": null,
                     "nullable": true,
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
+                    "type": "string"
                   },
                   "utm_medium": {
                     "default": null,
                     "nullable": true,
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
+                    "type": "string"
                   },
                   "utm_campaign": {
                     "default": null,
                     "nullable": true,
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
+                    "type": "string"
+                  },
+                  "utm_content": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "ad_id": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "campaign_id": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "string"
                   },
                   "device": {
                     "type": "string",

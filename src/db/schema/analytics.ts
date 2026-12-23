@@ -44,6 +44,10 @@ export const analyticsEvents = pgTable(
     utmSource: varchar("utm_source", { length: 100 }),
     utmMedium: varchar("utm_medium", { length: 100 }),
     utmCampaign: varchar("utm_campaign", { length: 100 }),
+    /** Ad attribution from the Meta URL template; null when the click was not from an ad. */
+    utmContent: varchar("utm_content", { length: 100 }),
+    adId: varchar("ad_id", { length: 100 }),
+    campaignId: varchar("campaign_id", { length: 100 }),
     source: varchar("source", { length: 20, enum: TRAFFIC_SOURCES }).notNull(),
     device: varchar("device", { length: 10, enum: DEVICE_CLASSES }).notNull(),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),

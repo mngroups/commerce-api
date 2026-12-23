@@ -681,6 +681,7 @@ async function placeOrder(
       expected_total: subtotal + quote!.cost,
       payment: "online",
       attribution: null,
+      ad_click: null,
     },
     { buyer: null, now: at(0), channel: "own_store" }
   );

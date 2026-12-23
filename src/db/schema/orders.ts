@@ -1,4 +1,4 @@
-import { ORDER_STATUSES, PAYMENT_CHANNELS, type PaymentChannel } from "@mono/commerce";
+import { type AdClick, ORDER_STATUSES, PAYMENT_CHANNELS, type PaymentChannel } from "@mono/commerce";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -38,6 +38,9 @@ export type DeadlineMiss = (typeof DEADLINE_MISSES)[number];
 export type BuyerSnapshot = { email?: string; name?: string; phone?: string };
 export type OrderAddress = Record<string, string>;
 /** Ad click ids and the browser, sent by a storefront buyer who accepted cookies. Never an IP. */
+/** Names and ids are clipped by the contract (`adClickSchema`). */
+export type OrderAdClick = AdClick;
+
 export type OrderAttribution = {
   fbp: string | null;
   fbc: string | null;
@@ -107,6 +110,8 @@ export const orders = pgTable(
     codRemindedAt: timestamp("cod_reminded_at", { withTimezone: true }),
     /** For the shop's server-side ad events; null without the buyer's consent. */
     attribution: jsonb("attribution").$type<OrderAttribution>(),
+    /** The ad click that led to this order (7-day window); null for organic orders. */
+    adClick: jsonb("ad_click").$type<OrderAdClick>(),
     /** Set once the order's server-side ad events are queued: never queued twice. */
     serverEventsQueuedAt: timestamp("server_events_queued_at", { withTimezone: true }),
     /** Buyer protection: a direct order of a shop in the trial; the platform refunds a missed deadline. */
