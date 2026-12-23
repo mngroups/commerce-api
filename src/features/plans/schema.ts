@@ -71,6 +71,24 @@ export const planViewSchema = z.object({
 });
 export const planListSchema = z.object({ items: z.array(planViewSchema) });
 
+/**
+ * `GET /v1/public/plans`: an active plan for the public pricing page. No prices, fees or
+ * subscription data; `null` limits mean unlimited.
+ */
+export const publicPlanSchema = z.object({
+  code: z.enum(PLAN_CODES),
+  name: z.string(),
+  max_products: z.number().nullable(),
+  max_staff: z.number().nullable(),
+  themes: z.number().nullable(),
+  /** One entry per catalog feature, in catalog order. */
+  features: z.array(
+    z.object({ key: z.string(), label: z.string(), description: z.string(), has: z.boolean() })
+  ),
+});
+export const publicPlanListSchema = z.array(publicPlanSchema);
+export type PublicPlan = z.infer<typeof publicPlanSchema>;
+
 export const subscriptionViewSchema = z.object({
   id: z.string(),
   plan_code: z.enum(PLAN_CODES),
