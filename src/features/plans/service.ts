@@ -11,6 +11,7 @@ import { plansRepository as repo } from "./repository.js";
 import type {
   ChangeSubscriptionBody,
   PlanView,
+  PublicPlan,
   ShopBrand,
   ShopPlan,
   StaffUsage,
@@ -341,9 +342,33 @@ async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<Sub
   };
 }
 
+/** What the public pricing page may see of a plan: limits and catalog features, no money. */
+const toPublicPlan = (p: PlanRow): PublicPlan => ({
+  code: p.code,
+  name: p.name,
+  max_products: p.limits.max_products ?? null,
+  max_staff: p.limits.max_staff ?? null,
+  themes: p.limits.themes ?? null,
+  features: PLAN_FEATURES.map(({ key, label, description }) => ({
+    key,
+    label,
+    description,
+    has: p.limits[key] === true,
+  })),
+});
+
+/** The active plans in price order, for the public pricing page. */
+export async function listPublicPlans(db: Db): Promise<PublicPlan[]> {
+  // system: plans is a platform table, and only what is public leaves this function.
+  const rows = await withSystem(db, (tx) => repo.listPlans(tx));
+  return rows.filter((p) => p.active).map(toPublicPlan);
+}
+
 /** MN operators: plans and each shop's subscription. */
 export function createPlatformPlansService(db: Db, opts: { syncStaff: boolean }) {
   return {
+    listPublic: () => listPublicPlans(db),
+
     async listPlans(): Promise<{ items: PlanView[] }> {
       // system: plans is a platform table, read by operators.
       const rows = await withSystem(db, (tx) => repo.listPlans(tx));

@@ -6,6 +6,7 @@ import { PERMISSIONS } from "../../permissions.js";
 import {
   changeSubscriptionBodySchema,
   planListSchema,
+  publicPlanListSchema,
   shopBrandSchema,
   shopIdParamsSchema,
   shopPlanSchema,
@@ -15,11 +16,27 @@ import {
 } from "./schema.js";
 import type { PlansService, PlatformPlansService } from "./service.js";
 
+/** Plan rows change rarely; the pricing page revalidates hourly on top of this. */
+const PUBLIC_CACHE = "public, max-age=300";
+
 export const planRoutes: FastifyPluginAsyncZod<{
   service: PlansService;
   platform: PlatformPlansService;
 }> = async (app, { service, platform }) => {
   const operator = { preHandler: app.requirePermission(PERMISSIONS.platformShopManage) };
+
+  // `public` skips the staff JWT hook: the F.Labs pricing page reads this from its server.
+  app.get(
+    "/v1/public/plans",
+    {
+      config: { public: true },
+      schema: { response: { 200: envelopeSchema(publicPlanListSchema) } },
+    },
+    async (_request, reply) => {
+      reply.header("cache-control", PUBLIC_CACHE);
+      reply.ok(await platform.listPublic());
+    }
+  );
 
   app.get(
     "/v1/platform/plans",
