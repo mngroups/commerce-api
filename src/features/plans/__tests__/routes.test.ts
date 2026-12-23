@@ -1,3 +1,4 @@
+import { PLAN_FEATURES } from "@mono/commerce";
 import { eq } from "drizzle-orm";
 import { seedProducts, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
@@ -70,6 +71,38 @@ describe("GET /v1/shop/plan", () => {
     });
   });
 
+  it("lists the feature catalog in order, with Mulai's gaps and who unlocks them", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
+    const features = (await getPlan()).json().data.features;
+    expect(features.map((f: { key: string }) => f.key)).toEqual(PLAN_FEATURES.map((f) => f.key));
+    expect(features.map((f: { label: string }) => f.label)).toEqual(
+      PLAN_FEATURES.map((f) => f.label)
+    );
+    const by = Object.fromEntries(features.map((f: { key: string }) => [f.key, f]));
+    for (const key of [
+      "custom_domain",
+      "vouchers",
+      "customer_export",
+      "analytics_advanced",
+      "seo_overrides",
+      "server_events",
+      "catalog_feed",
+      "ai_visibility",
+    ]) {
+      expect(by[key]).toMatchObject({ has: false, unlocked_by: "Omza Tumbuh" });
+    }
+    expect(by.custom_logo).toMatchObject({ has: false, unlocked_by: "Omza Multi-channel" });
+  });
+
+  it("marks what a Tumbuh shop has, and points at Multi-channel for the rest", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "tumbuh" });
+    const features = (await getPlan()).json().data.features;
+    const by = Object.fromEntries(features.map((f: { key: string }) => [f.key, f]));
+    expect(by.vouchers).toMatchObject({ has: true, unlocked_by: null });
+    expect(by.ai_visibility).toMatchObject({ has: true, unlocked_by: null });
+    expect(by.custom_logo).toMatchObject({ has: false, unlocked_by: "Omza Multi-channel" });
+  });
+
   it("needs a shop permission", async () => {
     const res = await h().app.inject({
       method: "GET",
@@ -109,6 +142,24 @@ describe("GET /v1/shop/brand", () => {
     await seedShop(single().db, SHOP_A);
     expect((await brand(single)).json().data).toEqual({ custom_logo: true });
     expect((await brand(h, {})).statusCode).toBe(401);
+  });
+});
+
+describe("GET /v1/shop/plan without limits", () => {
+  const single = setupApp({ SINGLE_SHOP_ID: SHOP_A });
+
+  it("has every feature and nothing to unlock", async () => {
+    await seedShop(single().db, SHOP_A);
+    const res = await single().app.inject({
+      method: "GET",
+      url: "/v1/shop/plan",
+      headers: await single().as(VIEW),
+    });
+    const { features, limits } = res.json().data;
+    expect(limits).toBeNull();
+    expect(features).toHaveLength(PLAN_FEATURES.length);
+    expect(features.every((f: { has: boolean }) => f.has)).toBe(true);
+    expect(features.every((f: { unlocked_by: unknown }) => f.unlocked_by === null)).toBe(true);
   });
 });
 
