@@ -92,13 +92,14 @@ export async function seedDemo(db: Db): Promise<{ created: string[] }> {
   if (!shop) {
     await shopsService.create(
       {
-        id: DEMO_SHOP_ID,
+        org_id: DEMO_SHOP_ID,
         slug: "contoh",
         name: "Toko Contoh",
         timezone: "Asia/Makassar",
         plan_code: "tumbuh",
       },
-      "seed:demo"
+      { id: "seed", name: "seed:demo" },
+      { shopId: DEMO_SHOP_ID }
     );
     await db.update(shops).set({ trialGraduatedAt: new Date() }).where(eq(shops.id, DEMO_SHOP_ID));
     await shopsService.updateSettings(caller, {

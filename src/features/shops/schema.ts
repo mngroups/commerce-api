@@ -8,27 +8,35 @@ export const SLUG_RE = /^[a-z0-9](?:-?[a-z0-9])*$/;
 /** Subdomains of the Omza host that are never a shop. */
 export const RESERVED_SLUGS = ["www", "demo", "admin", "api", "mall", "app", "static"] as const;
 
-export const createShopBodySchema = z.object({
-  /** The monexa-auth org id: the shop and the org are one tenant. */
-  id: z.uuid(),
-  slug: z
-    .string()
-    .trim()
-    .min(2)
-    .max(60)
-    .regex(SLUG_RE)
-    .refine((s) => !(RESERVED_SLUGS as readonly string[]).includes(s), {
-      message: "Nama toko ini dicadangkan",
-    }),
-  name: z.string().trim().min(1).max(120),
-  domain: z.string().trim().toLowerCase().max(255).optional(),
-  /** The shop's calendar; timestamps are stored in UTC. */
-  timezone: z.enum(SHOP_TIMEZONES).default("Asia/Makassar"),
-  /** Where MN sends this shop's monthly invoice. */
-  billing_email: z.email().max(254).optional(),
-  /** Starts a 1-month trial on this plan. */
-  plan_code: z.enum(PLAN_CODES).default("mulai"),
-});
+export const createShopBodySchema = z
+  .object({
+    /** The monexa-auth org that owns the shop; one org can own many shops. The shop id is generated. */
+    org_id: z.uuid(),
+    slug: z
+      .string()
+      .trim()
+      .min(2)
+      .max(60)
+      .regex(SLUG_RE)
+      .refine((s) => !(RESERVED_SLUGS as readonly string[]).includes(s), {
+        message: "Nama toko ini dicadangkan",
+      }),
+    name: z.string().trim().min(1).max(120),
+    domain: z.string().trim().toLowerCase().max(255).optional(),
+    /** The shop's calendar; timestamps are stored in UTC. */
+    timezone: z.enum(SHOP_TIMEZONES).default("Asia/Makassar"),
+    /** Where MN sends this shop's monthly invoice. */
+    billing_email: z.email().max(254).optional(),
+    /** Starts a 1-month trial on this plan. */
+    plan_code: z.enum(PLAN_CODES).default("mulai"),
+    /** The client owner: joins the org and may use only this shop. Needs `owner_name`. */
+    owner_email: z.email().max(254).optional(),
+    owner_name: z.string().trim().min(1).max(100).optional(),
+  })
+  .refine((b) => !b.owner_email || Boolean(b.owner_name), {
+    message: "Nama pemilik wajib diisi bersama email pemilik",
+    path: ["owner_name"],
+  });
 
 export const bankTransferSchema = z.object({
   bank: z.string().trim().min(1).max(40),
@@ -53,6 +61,8 @@ export const settingsPatchSchema = z
 
 export const shopSettingsSchema = z.object({
   id: z.string(),
+  /** The monexa-auth org that owns the shop. */
+  org_id: z.string(),
   slug: z.string(),
   name: z.string(),
   domain: z.string().nullable(),
@@ -74,14 +84,21 @@ export const shopSettingsSchema = z.object({
   created_at: z.string(),
 });
 
-export const sandboxBodySchema = z.object({ sandbox: z.boolean() });
-
-export const shopListSchema = z.object({ items: z.array(shopSettingsSchema), total: z.number() });
-
 export const pageQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(100).default(20),
 });
+
+export const sandboxBodySchema = z.object({ sandbox: z.boolean() });
+
+/** What creating a shop answers: the shop, plus the owner's one-time password for a new account. */
+export const createdShopSchema = shopSettingsSchema.extend({
+  owner_temporary_password: z.string().optional(),
+});
+
+export const shopListQuerySchema = pageQuerySchema.extend({ org_id: z.uuid().optional() });
+
+export const shopListSchema = z.object({ items: z.array(shopSettingsSchema), total: z.number() });
 
 export const channelSchema = z.object({
   id: z.string(),
@@ -94,6 +111,7 @@ export const channelListSchema = z.object({ items: z.array(channelSchema) });
 
 export type CreateShopBody = z.infer<typeof createShopBodySchema>;
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
+export type CreatedShop = z.infer<typeof createdShopSchema>;
 export type SandboxBody = z.infer<typeof sandboxBodySchema>;
 export type ShopSettings = z.infer<typeof shopSettingsSchema>;
 export type Channel = z.infer<typeof channelSchema>;

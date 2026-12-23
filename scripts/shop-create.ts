@@ -1,5 +1,5 @@
 // Creates a shop (tenant) for an existing monexa-auth org, with its default channels.
-// Usage: pnpm shop:create --id <org-uuid> --slug <slug> --name "<name>" [--domain <host>]
+// Usage: pnpm shop:create --org <org-uuid> --slug <slug> --name "<name>" [--domain <host>]
 import { parseArgs } from "node:util";
 import { eq } from "drizzle-orm";
 import { createDb } from "../src/db/client.js";
@@ -12,10 +12,13 @@ import { createShopsBodyParser } from "./shop-create-args.js";
 
 const { values } = parseArgs({
   options: {
-    id: { type: "string" },
+    org: { type: "string" },
     slug: { type: "string" },
     name: { type: "string" },
     domain: { type: "string" },
+    // Refused with a message: auth needs a signed-in person to add an owner.
+    "owner-email": { type: "string" },
+    "owner-name": { type: "string" },
   },
 });
 const env = loadEnv();
@@ -25,7 +28,10 @@ try {
   const service = createShopsService(db, createShopsRepository(), {
     syncStaff: syncsStaffLimits(env),
   });
-  const shop = await service.create(createShopsBodyParser(values), "shop:create");
+  const shop = await service.create(createShopsBodyParser(values), {
+    id: "shop:create",
+    name: "shop:create",
+  });
   // A jual-putus client is a known client: it skips the trial ("masa awal").
   await db.update(shops).set({ trialGraduatedAt: new Date() }).where(eq(shops.id, shop.id));
   console.log(`Toko dibuat: ${shop.name} (${shop.id}, slug ${shop.slug})`);

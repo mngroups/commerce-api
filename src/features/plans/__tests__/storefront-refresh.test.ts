@@ -96,16 +96,21 @@ describe("a plan change refreshes the storefront", () => {
   });
 
   it("is queued once for a new shop on a paid plan, not for one on the cheapest", async () => {
+    const OP = { id: "op", name: "op" };
     const shops = createShopsService(t.db, createShopsRepository(), {});
     const body = (id: string, slug: string, plan_code: "mulai" | "tumbuh") => ({
-      id,
+      org_id: id,
       slug,
       name: slug,
       timezone: "Asia/Jakarta" as const,
       plan_code,
     });
-    await shops.create(body("00000000-0000-4000-8000-0000000000c1", "baru-mulai", "mulai"), "op");
-    await shops.create(body("00000000-0000-4000-8000-0000000000c2", "baru-tumbuh", "tumbuh"), "op");
+    await shops.create(body("00000000-0000-4000-8000-0000000000c1", "baru-mulai", "mulai"), OP, {
+      shopId: "00000000-0000-4000-8000-0000000000c1",
+    });
+    await shops.create(body("00000000-0000-4000-8000-0000000000c2", "baru-tumbuh", "tumbuh"), OP, {
+      shopId: "00000000-0000-4000-8000-0000000000c2",
+    });
     expect(await refreshes()).toMatchObject([{ shopId: "00000000-0000-4000-8000-0000000000c2" }]);
   });
 });

@@ -273,13 +273,14 @@ export async function seedShowcase(
     // Every preset is allowed on multichannel; the demo shop never takes orders (is_demo).
     await createShopsService(db, createShopsRepository(), {}).create(
       {
-        id: SHOWCASE_SHOP_ID,
+        org_id: SHOWCASE_SHOP_ID,
         slug: "demo",
         name: "Toko Contoh Omza",
         timezone: "Asia/Makassar",
         plan_code: "multichannel",
       },
-      "seed:showcase"
+      { id: "seed", name: "seed:showcase" },
+      { shopId: SHOWCASE_SHOP_ID }
     );
     created.push("shop");
   }

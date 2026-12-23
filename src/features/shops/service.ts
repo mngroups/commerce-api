@@ -1,25 +1,41 @@
+import { randomUUID } from "node:crypto";
 import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import type { SalesChannelRow, ShopRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
+import { type AuthService, AuthServiceError } from "../../integrations/auth-service.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { type RevalidateNow, revalidateAfterCommit } from "../../jobs/revalidate.js";
 import { isPublicHttpsUrl } from "../../lib/public-url.js";
 import { assertCanUseDomain, startSubscription } from "../plans/service.js";
 import { inTrial } from "../protection/trial.js";
+import { grantShop } from "../shop-access/grants.js";
 import type { ShopsRepository } from "./repository.js";
-import type { Channel, CreateShopBody, SettingsPatch, ShopSettings } from "./schema.js";
+import type {
+  Channel,
+  CreatedShop,
+  CreateShopBody,
+  SettingsPatch,
+  ShopSettings,
+} from "./schema.js";
 
 export const MESSAGES_SHOPS = {
   revalidateUrl: "URL revalidasi harus https dan bukan alamat internal",
   duplicate: "Toko sudah terdaftar",
   notFound: "Toko tidak ditemukan",
   singleShop: "Tidak tersedia pada mode satu toko",
+  noOwnerRole: "Role Pemilik Toko belum ada di layanan akun",
+  authUnavailable: "Layanan akun sedang tidak bisa dihubungi. Coba lagi sebentar.",
+  ownerFailed: (reason: string) => `Toko dibuat, tetapi pemilik belum bisa ditambahkan: ${reason}`,
 } as const;
+
+/** The role in monexa-auth that a client's owner gets: shop permissions only. */
+export const OWNER_ROLE_NAME = "Pemilik Toko";
 
 export const toSettings = (row: ShopRow): ShopSettings => ({
   id: row.id,
+  org_id: row.orgId,
   slug: row.slug,
   name: row.name,
   domain: row.domain,
@@ -55,6 +71,8 @@ export function createShopsService(
     singleShopId?: string;
     allowPrivateRevalidate?: boolean;
     syncStaff?: boolean;
+    /** Needed only to add an owner with a new shop. */
+    auth?: AuthService;
     revalidateNow?: RevalidateNow;
     log?: { warn(obj: object, msg: string): void };
   }
@@ -66,17 +84,87 @@ export function createShopsService(
     return row;
   }
 
+  async function ownerRole(orgId: string): Promise<string> {
+    if (!opts.auth) throw new AppError(503, MESSAGES_SHOPS.authUnavailable);
+    let roles: Awaited<ReturnType<AuthService["listRoles"]>>;
+    try {
+      roles = await opts.auth.listRoles(orgId);
+    } catch (err) {
+      if (err instanceof AuthServiceError && err.status === 404) {
+        throw new AppError(404, err.publicMessage ?? "Organisasi tidak ditemukan");
+      }
+      throw new AppError(503, MESSAGES_SHOPS.authUnavailable, { cause: err });
+    }
+    const role = roles.find((r) => r.name === OWNER_ROLE_NAME);
+    if (!role) throw new AppError(422, MESSAGES_SHOPS.noOwnerRole);
+    return role.id;
+  }
+
+  /** Adds the owner to the org (or finds them there) and grants this shop. */
+  async function addOwner(
+    shop: ShopRow,
+    actor: { id: string },
+    owner: { email: string; name: string; roleId: string }
+  ): Promise<string | undefined> {
+    const auth = opts.auth as AuthService;
+    const email = owner.email.trim().toLowerCase();
+    try {
+      let userId: string;
+      let password: string | undefined;
+      try {
+        const added = await auth.addMember(shop.orgId, actor.id, {
+          email,
+          name: owner.name,
+          role_ids: [owner.roleId],
+        });
+        userId = added.member.user_id;
+        password = added.temporary_password;
+      } catch (err) {
+        if (!(err instanceof AuthServiceError) || err.reason !== "member_exists") throw err;
+        // Already in the org (another shop of the same client): only the grant is missing.
+        const members = await auth.listMembers(shop.orgId);
+        const found = members.find((m) => m.email.toLowerCase() === email);
+        if (!found) throw err;
+        userId = found.user_id;
+      }
+      await grantShop(db, { shopId: shop.id, userId, by: actor.id });
+      return password;
+    } catch (err) {
+      const reason =
+        err instanceof AuthServiceError
+          ? (err.publicMessage ?? err.message)
+          : "layanan akun tidak merespons";
+      opts.log?.warn({ shopId: shop.id, err }, "shop created but its owner was not added");
+      throw new AppError(502, MESSAGES_SHOPS.ownerFailed(reason), {
+        cause: err,
+        data: { shop_id: shop.id },
+      });
+    }
+  }
+
   return {
-    async create(body: CreateShopBody, actor: string): Promise<ShopSettings> {
+    /**
+     * Creates a shop in an existing org. With `owner_email` the owner joins the org (auth) and is
+     * granted this shop only. The role is checked before anything is written; the owner is added
+     * after the shop commits (never call auth inside a transaction), so if auth fails then the
+     * shop stays and the answer is 502 naming the shop in `data.shop_id`.
+     */
+    async create(
+      body: CreateShopBody,
+      actor: { id: string; name: string },
+      /** `shopId` fixes the new shop's id: for seeds that need a known one, never from a route. */
+      seed: { shopId?: string } = {}
+    ): Promise<CreatedShop> {
       if (opts.singleShopId) throw new AppError(403, MESSAGES_SHOPS.singleShop);
+      const ownerRoleId = body.owner_email ? await ownerRole(body.org_id) : undefined;
       // system: platform operator creates a tenant and its default channels.
       const row = await withSystem(db, async (tx) => {
-        if (await repo.findClash(tx, body.id, body.slug)) {
+        if (await repo.findClash(tx, body.slug)) {
           throw new AppError(409, MESSAGES_SHOPS.duplicate);
         }
         const shop = await repo.insertShop(tx, {
-          id: body.id,
-          orgId: body.id,
+          id: seed.shopId ?? randomUUID(),
+          orgId: body.org_id,
           slug: body.slug,
           name: body.name,
           domain: body.domain,
@@ -84,24 +172,33 @@ export function createShopsService(
           billingEmail: body.billing_email,
         });
         await repo.insertDefaultChannels(tx, shop.id);
+        // Also queues the org's staff limit: one more shop changes its formula.
         await startSubscription(tx, {
           shopId: shop.id,
           planCode: body.plan_code,
           status: "trial",
           override: null,
-          actor,
+          actor: actor.name,
           now: new Date(),
           syncStaff: Boolean(opts.syncStaff),
         });
         return shop;
       });
-      return toSettings(row);
+      const settings: CreatedShop = toSettings(row);
+      if (body.owner_email && ownerRoleId && body.owner_name) {
+        settings.owner_temporary_password = await addOwner(row, actor, {
+          email: body.owner_email,
+          name: body.owner_name,
+          roleId: ownerRoleId,
+        });
+      }
+      return settings;
     },
 
-    async list(q: { page: number; page_size: number }) {
+    async list(q: { page: number; page_size: number; org_id?: string }) {
       // system: platform operators list every tenant.
       const { rows, total } = await withSystem(db, (tx) =>
-        repo.list(tx, { offset: (q.page - 1) * q.page_size, limit: q.page_size })
+        repo.list(tx, { offset: (q.page - 1) * q.page_size, limit: q.page_size, orgId: q.org_id })
       );
       return { items: rows.map(toSettings), total };
     },

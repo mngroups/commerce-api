@@ -1,4 +1,4 @@
-import { and, asc, between, count, desc, eq, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, between, count, desc, eq, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { type SalesChannelRow, type ShopRow, salesChannels, shops } from "../../db/schema/index.js";
 import type { ShopTimezone } from "../../lib/local-time.js";
@@ -6,11 +6,11 @@ import type { ShopTimezone } from "../../lib/local-time.js";
 /** Queries only. `shops` is not RLS-scoped; channels are (call inside withShop). */
 export function createShopsRepository() {
   return {
-    async findClash(tx: Db, id: string, slug: string): Promise<boolean> {
+    async findClash(tx: Db, slug: string): Promise<boolean> {
       const rows = await tx
         .select({ id: shops.id })
         .from(shops)
-        .where(or(eq(shops.id, id), eq(shops.slug, slug)))
+        .where(eq(shops.slug, slug))
         .limit(1);
       return rows.length > 0;
     },
@@ -38,10 +38,17 @@ export function createShopsRepository() {
       ]);
     },
 
-    async list(tx: Db, p: { offset: number; limit: number }) {
+    async list(tx: Db, p: { offset: number; limit: number; orgId?: string }) {
+      const where = p.orgId ? eq(shops.orgId, p.orgId) : undefined;
       const [rows, totals] = await Promise.all([
-        tx.select().from(shops).orderBy(desc(shops.createdAt)).limit(p.limit).offset(p.offset),
-        tx.select({ total: count() }).from(shops),
+        tx
+          .select()
+          .from(shops)
+          .where(where)
+          .orderBy(desc(shops.createdAt))
+          .limit(p.limit)
+          .offset(p.offset),
+        tx.select({ total: count() }).from(shops).where(where),
       ]);
       return { rows, total: (totals[0] as { total: number }).total };
     },

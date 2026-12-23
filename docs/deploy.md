@@ -53,7 +53,7 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 
 ## 3. Vercel (jual putus only)
 
-- Create the shop first with `pnpm shop:create --id <org-uuid> --slug <slug> --name "<name>"`, then set `SINGLE_SHOP_ID` to that id.
+- Create the shop first with `pnpm shop:create --org <org-uuid> --slug <slug> --name "<name>"`, then set `SINGLE_SHOP_ID` to the shop id it prints (the id is generated; the org id is not the shop id).
 - `vercel.json` schedules `GET /internal/cron/sweep`, `GET /internal/cron/outbox`, `GET /internal/cron/billing` and `GET /internal/cron/shipments` once a day (00:00, 00:05, 00:10 and 00:15 WIB), the most a Hobby plan allows, with `CRON_SECRET` as the bearer. That is only a fallback: buyer login codes and other mail go through the outbox, so they need a per-minute drain.
   - **Hobby:** add an external per-minute cron (for example cron-job.org) that calls the sweep and outbox URLs, and one every 15 minutes for `/internal/cron/shipments` (couriers whose webhook got lost), with the header `Authorization: Bearer <CRON_SECRET>`.
   - **Pro:** change both schedules to `* * * * *` instead.
