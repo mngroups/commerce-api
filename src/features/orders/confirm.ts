@@ -3,6 +3,8 @@ import { AppError } from "@mono/server-kit";
 import { sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { type OrderRow, type StatusSource, shopCustomers } from "../../db/schema/index.js";
+import { SHIP_DEADLINE_MS } from "../protection/rules.js";
+import { inTrial } from "../protection/trial.js";
 import { queueServerEvents } from "../server-events/service.js";
 import { MESSAGES_COD } from "../shipping/cod.js";
 import { stockRepository } from "../stock/repository.js";
@@ -12,6 +14,7 @@ import { type LedgerInput, paymentEntries, postLedger } from "./ledger.js";
 import { moneyReceived } from "./paid.js";
 import { ordersRepository as repo } from "./repository.js";
 import { transitionOrder } from "./service.js";
+import { channelKind } from "./state-machine.js";
 
 export const MESSAGES_CONFIRM = {
   stockGone: "Stok habis: kembalikan dana",
@@ -88,12 +91,22 @@ export async function confirmPaid(
     await sellStock(tx, order, p.actor, p.now);
   }
   if (order.status === "expired") await reclaimRedemption(tx, order);
+  // A direct order must ship within 72 hours of payment; only a trial shop's order is protected.
+  // An external channel's marketplace sets its own rules, so it keeps no deadline.
+  const channel = await repo.channel(tx, order.channelId);
+  const direct = channelKind(channel?.type ?? "own_store") === "direct";
+  const shop = direct ? await repo.shop(tx, order.shopId) : null;
   const paid = await transitionOrder(tx, {
     order,
     to: "paid",
     source: p.source,
     actor: p.actor,
-    patch: { paymentChannel: p.channel ?? null },
+    patch: {
+      paymentChannel: p.channel ?? null,
+      paidAt: p.now,
+      shipDeadlineAt: direct ? new Date(p.now.getTime() + SHIP_DEADLINE_MS) : null,
+      buyerProtected: shop ? inTrial(shop) : false,
+    },
   });
   const fee: LedgerInput[] = p.gatewayFee
     ? [

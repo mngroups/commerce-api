@@ -76,3 +76,13 @@ describe("order state machine", () => {
     expect(canTransition(kind, from, to, source)).toBe(true);
   });
 });
+
+describe("the system cancelling a paid direct order", () => {
+  it("may cancel a paid or processing direct order, never an external or shipped one", () => {
+    expect(canTransition("direct", "paid", "cancelled", "system")).toBe(true);
+    expect(canTransition("direct", "processing", "cancelled", "system")).toBe(true);
+    expect(canTransition("direct", "shipped", "cancelled", "system")).toBe(false);
+    expect(canTransition("external", "paid", "cancelled", "system")).toBe(false);
+    expect(canTransition("external", "processing", "cancelled", "system")).toBe(false);
+  });
+});

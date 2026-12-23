@@ -132,7 +132,7 @@ export async function transitionOrder(
   const row = await repo.setStatus(tx, p.order, {
     ...p.patch,
     status: p.to,
-    ...(p.to === "paid" ? { paidAt: new Date() } : {}),
+    ...(p.to === "paid" ? { paidAt: p.patch?.paidAt ?? new Date() } : {}),
   });
   if (!row) throw new AppError(422, MESSAGES_ORDERS.badTransition);
   await repo.insertHistory(tx, {

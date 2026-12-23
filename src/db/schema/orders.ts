@@ -2,6 +2,7 @@ import { ORDER_STATUSES, PAYMENT_CHANNELS, type PaymentChannel } from "@mono/com
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  boolean,
   char,
   check,
   index,
@@ -30,6 +31,9 @@ export const PAYMENT_METHODS = [
 ] as const;
 export const STATUS_SOURCES = ["seller", "buyer", "system", "channel"] as const;
 export type StatusSource = (typeof STATUS_SOURCES)[number];
+
+export const DEADLINE_MISSES = ["missed", "quota"] as const;
+export type DeadlineMiss = (typeof DEADLINE_MISSES)[number];
 
 export type BuyerSnapshot = { email?: string; name?: string; phone?: string };
 export type OrderAddress = Record<string, string>;
@@ -105,6 +109,17 @@ export const orders = pgTable(
     attribution: jsonb("attribution").$type<OrderAttribution>(),
     /** Set once the order's server-side ad events are queued: never queued twice. */
     serverEventsQueuedAt: timestamp("server_events_queued_at", { withTimezone: true }),
+    /** Buyer protection: a direct order of a shop in the trial; the platform refunds a missed deadline. */
+    buyerProtected: boolean("buyer_protected").notNull().default(false),
+    /** `paid_at` + 72 hours for a direct paid order; null for external and COD orders. */
+    shipDeadlineAt: timestamp("ship_deadline_at", { withTimezone: true }),
+    /** Set once the deadline was extended (one 48-hour extension per order). */
+    shipDeadlineExtendedAt: timestamp("ship_deadline_extended_at", { withTimezone: true }),
+    /** When the seller was reminded that the deadline is near. */
+    shipRemindedAt: timestamp("ship_reminded_at", { withTimezone: true }),
+    deadlineMissedAt: timestamp("deadline_missed_at", { withTimezone: true }),
+    /** Why the deadline lapsed: the seller was late, or Biteship's quota ran out. */
+    deadlineMiss: text("deadline_miss", { enum: DEADLINE_MISSES }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -121,6 +136,11 @@ export const orders = pgTable(
     index("orders_shop_created_idx").on(t.shopId, t.createdAt.desc()),
     index("orders_pending_idx").on(t.status, t.paymentExpiresAt),
     index("orders_shop_phone_idx").on(t.shopId, t.buyerPhoneE164),
+    check(
+      "orders_deadline_miss_check",
+      sql.raw(`deadline_miss is null or deadline_miss in (${inList(DEADLINE_MISSES)})`)
+    ),
+    index("orders_ship_deadline_idx").on(t.status, t.shipDeadlineAt),
   ]
 );
 

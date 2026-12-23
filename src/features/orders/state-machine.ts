@@ -37,10 +37,16 @@ const DIRECT: Partial<Record<OrderStatus, Edge[]>> = {
     { to: "processing", sources: ["seller"] },
     { to: "cancelled", sources: ["seller", "buyer", "system"] },
   ],
-  paid: [{ to: "processing", sources: ["seller", "system"] }, ...without(BASE.paid, "processing")],
+  // The system cancels a paid order whose ship deadline lapsed (buyer protection refund).
+  paid: [
+    { to: "processing", sources: ["seller", "system"] },
+    { to: "cancelled", sources: ["seller", "system"] },
+    ...without(without(BASE.paid, "processing"), "cancelled"),
+  ],
   processing: [
     { to: "shipped", sources: ["seller", "system"] },
-    ...without(BASE.processing, "shipped"),
+    { to: "cancelled", sources: ["seller", "system"] },
+    ...without(without(BASE.processing, "shipped"), "cancelled"),
   ],
   shipped: [...(BASE.shipped ?? []), { to: "returning", sources: ["system"] }],
   returning: [{ to: "returned", sources: ["seller"] }],
