@@ -32,6 +32,20 @@ export type WebhookEvent = {
   channel?: PaymentChannel;
 };
 
+export type RefundRefusal = "balance" | "not_refundable" | "window" | "other";
+
+export type RefundResult =
+  | { status: "succeeded"; gatewayRef: string }
+  | { status: "pending"; gatewayRef: string }
+  | { status: "refused"; reason: RefundRefusal; providerCode: string };
+
+export type RefundEvent = {
+  refundId: string;
+  gatewayRef: string;
+  status: "succeeded" | "failed";
+  providerCode?: string;
+};
+
 /**
  * Takes a buyer's money. Gateway-neutral: credentials come per call (each shop has its own
  * account), and a webhook is verified against those credentials before it is parsed.
@@ -66,6 +80,21 @@ export interface PaymentGateway {
   ): boolean;
   /** Null: not a payment event this app acts on. */
   parseWebhook?(body: unknown): WebhookEvent | null;
+  /**
+   * Refunds from the seller's own gateway account (MN never holds money). Idempotent by
+   * `refundId`. Throws AppError(502) when there is no readable answer, so the outbox retries.
+   */
+  refund?(
+    credentials: GatewayCredentials,
+    p: {
+      externalRef: string;
+      refundId: string;
+      amount: number;
+      reason: string;
+    }
+  ): Promise<RefundResult>;
+  fetchRefund?(credentials: GatewayCredentials, gatewayRef: string): Promise<RefundResult>;
+  parseRefundWebhook?(body: unknown): RefundEvent | null;
   /** Throws when the gateway rejects the keys. */
   testCredentials?(credentials: GatewayCredentials): Promise<void>;
 }
