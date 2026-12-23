@@ -1,4 +1,4 @@
-import { CHANNEL_TYPES } from "@mono/commerce";
+import { CHANNEL_TYPES, FREEZE_REASONS } from "@mono/commerce";
 import { z } from "zod";
 import { PLAN_CODES } from "../../db/schema/index.js";
 import { SHOP_TIMEZONES } from "../../lib/local-time.js";
@@ -69,6 +69,8 @@ export const shopSettingsSchema = z.object({
   is_sandbox: z.boolean(),
   /** The trial ("masa awal"): new shops are in it until they graduate. */
   in_trial: z.boolean(),
+  /** Set while the shop takes no new orders; null when it is open. */
+  orders_frozen: z.object({ at: z.string(), reason: z.enum(FREEZE_REASONS) }).nullable(),
   created_at: z.string(),
 });
 

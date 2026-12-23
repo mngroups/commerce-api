@@ -218,7 +218,7 @@ export function createStorefrontService(db: Db, opts: StorefrontOptions) {
             is_demo: shop.isDemo,
             is_sandbox: shop.isSandbox,
             marketing: marketingFor(shop, preview),
-            orders_frozen: false,
+            orders_frozen: shop.ordersFrozenAt !== null,
           },
           config,
           theme: tried ?? (await themeFor(tx, config.theme.preset)),

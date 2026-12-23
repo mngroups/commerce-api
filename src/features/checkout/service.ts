@@ -129,6 +129,7 @@ export function createCheckoutService(
   async function shopOrFail(tx: Db, id: string): Promise<ShopRow> {
     const shop = await orders.shop(tx, id);
     if (shop?.status !== "active") throw new AppError(404, "Toko tidak ditemukan");
+    if (shop.ordersFrozenAt) throw new AppError(409, MESSAGES_PROTECTION.frozen);
     return shop;
   }
 

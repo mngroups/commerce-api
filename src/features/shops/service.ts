@@ -32,6 +32,10 @@ export const toSettings = (row: ShopRow): ShopSettings => ({
   billing_email: row.billingEmail,
   is_sandbox: row.isSandbox,
   in_trial: inTrial(row),
+  orders_frozen:
+    row.ordersFrozenAt && row.ordersFrozenReason
+      ? { at: row.ordersFrozenAt.toISOString(), reason: row.ordersFrozenReason }
+      : null,
   created_at: row.createdAt.toISOString(),
 });
 

@@ -15,7 +15,7 @@ import type {
 import { mailPayload } from "../mail/content.js";
 import { confirmPaid } from "../orders/confirm.js";
 import { ordersRepository as orders } from "../orders/repository.js";
-import { TRIAL_CHANNELS } from "../protection/rules.js";
+import { MESSAGES_PROTECTION, TRIAL_CHANNELS } from "../protection/rules.js";
 import { inTrial } from "../protection/trial.js";
 import { formatRupiah } from "../vouchers/service.js";
 import { accountById, credentialsOf } from "./accounts.js";
@@ -166,6 +166,8 @@ export function createPaymentService(
         throw new AppError(409, MESSAGES_PAYMENTS.notAwaiting);
       if (order.paymentUrl) return order;
       const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
+      // A frozen shop gives no new payment link; an existing one was returned above.
+      if (shop.ordersFrozenAt) throw new AppError(409, MESSAGES_PROTECTION.frozen);
       return { order, shop, ...(await gatewayOf(tx, order)) };
     });
     if (!("gateway" in ctx)) return ctx;

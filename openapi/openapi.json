@@ -738,6 +738,28 @@
                         "in_trial": {
                           "type": "boolean"
                         },
+                        "orders_frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -757,6 +779,7 @@
                         "billing_email",
                         "is_sandbox",
                         "in_trial",
+                        "orders_frozen",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -911,6 +934,28 @@
                               "in_trial": {
                                 "type": "boolean"
                               },
+                              "orders_frozen": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                      "missed_deadlines",
+                                      "refund_failed",
+                                      "operator"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "at",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              },
                               "created_at": {
                                 "type": "string"
                               }
@@ -930,6 +975,7 @@
                               "billing_email",
                               "is_sandbox",
                               "in_trial",
+                              "orders_frozen",
                               "created_at"
                             ],
                             "additionalProperties": false
@@ -1080,6 +1126,28 @@
                         "in_trial": {
                           "type": "boolean"
                         },
+                        "orders_frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1099,6 +1167,7 @@
                         "billing_email",
                         "is_sandbox",
                         "in_trial",
+                        "orders_frozen",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1256,6 +1325,28 @@
                         "in_trial": {
                           "type": "boolean"
                         },
+                        "orders_frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1275,6 +1366,7 @@
                         "billing_email",
                         "is_sandbox",
                         "in_trial",
+                        "orders_frozen",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1402,6 +1494,28 @@
                         "in_trial": {
                           "type": "boolean"
                         },
+                        "orders_frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1421,6 +1535,7 @@
                         "billing_email",
                         "is_sandbox",
                         "in_trial",
+                        "orders_frozen",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -1630,6 +1745,28 @@
                         "in_trial": {
                           "type": "boolean"
                         },
+                        "orders_frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -1649,6 +1786,7 @@
                         "billing_email",
                         "is_sandbox",
                         "in_trial",
+                        "orders_frozen",
                         "created_at"
                       ],
                       "additionalProperties": false
