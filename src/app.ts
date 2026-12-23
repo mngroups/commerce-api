@@ -52,6 +52,8 @@ import { planRoutes } from "./features/plans/routes.js";
 import { createPlansService, createPlatformPlansService } from "./features/plans/service.js";
 import { platformCategoryRoutes } from "./features/platform-categories/routes.js";
 import { createPlatformCategoriesService } from "./features/platform-categories/service.js";
+import { protectionRoutes } from "./features/protection/routes.js";
+import { createProtectionService } from "./features/protection/service.js";
 import { regionRoutes } from "./features/regions/routes.js";
 import { reportRoutes } from "./features/reports/routes.js";
 import { createReportsService } from "./features/reports/service.js";
@@ -226,6 +228,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(shopLocationRoutes, {
     service: createShopLocationService(opts.db, createShopsRepository()),
   });
+
+  await app.register(protectionRoutes, { service: createProtectionService(opts.db) });
 
   await app.register(planRoutes, {
     service: createPlansService(opts.db, {

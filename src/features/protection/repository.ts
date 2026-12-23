@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type ProtectionAction,
@@ -49,4 +49,48 @@ export async function recordEvent(
     note: e.note ?? "",
     actor: e.actor,
   });
+}
+
+/** The shop's protection columns, or null when there is no such shop. */
+export async function protectionOf(
+  tx: Db,
+  shopId: string
+): Promise<Pick<ShopRow, "trialGraduatedAt" | "ordersFrozenAt" | "ordersFrozenReason"> | null> {
+  const [row] = await tx
+    .select({
+      trialGraduatedAt: shops.trialGraduatedAt,
+      ordersFrozenAt: shops.ordersFrozenAt,
+      ordersFrozenReason: shops.ordersFrozenReason,
+    })
+    .from(shops)
+    .where(eq(shops.id, shopId));
+  return row ?? null;
+}
+
+/** Newest first. */
+export function recentEvents(tx: Db, shopId: string, limit: number) {
+  return tx
+    .select()
+    .from(shopProtectionEvents)
+    .where(eq(shopProtectionEvents.shopId, shopId))
+    .orderBy(desc(shopProtectionEvents.createdAt), desc(shopProtectionEvents.id))
+    .limit(limit);
+}
+
+/**
+ * Graduates (`at` set) or returns to the trial (`at` null), only when that changes the shop;
+ * true when it did.
+ */
+export async function setGraduated(tx: Db, shopId: string, at: Date | null): Promise<boolean> {
+  const rows = await tx
+    .update(shops)
+    .set({ trialGraduatedAt: at })
+    .where(
+      and(
+        eq(shops.id, shopId),
+        at ? isNull(shops.trialGraduatedAt) : sql`${shops.trialGraduatedAt} is not null`
+      )
+    )
+    .returning({ id: shops.id });
+  return rows.length > 0;
 }
