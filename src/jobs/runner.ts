@@ -51,7 +51,7 @@ export function createJobs(deps: {
   fetch?: typeof fetch;
   log?: { warn(obj: object, msg: string): void; error(obj: object, msg: string): void };
   storefront?: { url?: string; secret?: string };
-  couriers: Pick<BookingService, "sync">;
+  couriers: Pick<BookingService, "sync" | "cancelComing">;
   /** Public base of media keys, for shop logos in mails. */
   mediaBaseUrl?: string;
   /** Set where monexa-auth enforces staff limits. */

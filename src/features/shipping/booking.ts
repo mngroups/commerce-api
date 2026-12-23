@@ -197,9 +197,9 @@ export function createBookingService(
     deps.log?.warn({ shipmentId, actor: caller.userName }, "unanswered courier booking given up");
   }
 
-  async function cancelShipment(shipment: ShipmentRow, caller: ShopCaller): Promise<void> {
+  async function cancelShipment(shipment: ShipmentRow, shopId: string): Promise<void> {
     if (!shipment.externalId) throw new AppError(409, MESSAGES_SHIPPING.checking);
-    const account = await withShop(db, caller.shopId, (tx) =>
+    const account = await withShop(db, shopId, (tx) =>
       shippingAccountById(tx, shipment.shippingAccountId ?? "")
     );
     const key = keyFor(account as ShopShippingAccountRow);
@@ -207,15 +207,13 @@ export function createBookingService(
       await deps.aggregator.cancel(key, shipment.externalId);
     } catch (err) {
       // Refused or unanswered: what Biteship says now decides.
-      await sync(shipment.id, caller.shopId).catch(() => undefined);
-      const now = await withShop(db, caller.shopId, (tx) =>
-        shipmentsRepository.lockById(tx, shipment.id)
-      );
+      await sync(shipment.id, shopId).catch(() => undefined);
+      const now = await withShop(db, shopId, (tx) => shipmentsRepository.lockById(tx, shipment.id));
       if (now?.shipment.status === "failed") return;
       throw err;
     }
     await apply(
-      caller.shopId,
+      shopId,
       shipment.id,
       {
         id: shipment.externalId,
@@ -297,7 +295,7 @@ export function createBookingService(
       if (live?.providerKind !== "aggregator") throw new AppError(409, MESSAGES_SHIPPING.noCourier);
       if (!coming(live)) throw new AppError(409, MESSAGES_SHIPPING.tooLate);
       if (live.status === "booking" && !live.externalId) return release(caller, live.id);
-      await cancelShipment(live, caller);
+      await cancelShipment(live, caller.shopId);
     },
 
     /** Cancelling an order: its courier goes first. Nothing to do when none is coming. */
@@ -305,7 +303,27 @@ export function createBookingService(
       const live = await withShop(db, caller.shopId, (tx) =>
         shipmentsRepository.liveForOrder(tx, orderId)
       );
-      if (coming(live)) await cancelShipment(live, caller);
+      if (coming(live)) await cancelShipment(live, caller.shopId);
+    },
+
+    /**
+     * The system's way to cancel a courier that is still coming (no user caller). `picked`: Biteship
+     * refused because the parcel already moved; its real status has been recorded. Any other
+     * failure throws, for the caller to retry.
+     */
+    async cancelComing(shopId: string, orderId: string): Promise<"cancelled" | "none" | "picked"> {
+      const live = await withShop(db, shopId, (tx) =>
+        shipmentsRepository.liveForOrder(tx, orderId)
+      );
+      if (!coming(live)) return "none";
+      try {
+        await cancelShipment(live, shopId);
+        return "cancelled";
+      } catch (err) {
+        // `cancelShipment` has already synced the real status before rethrowing.
+        if (live.externalId && err instanceof AppError && err.code === 409) return "picked";
+        throw err;
+      }
     },
 
     /** Under the order's lock: refuses a step that would leave a booked courier behind. */

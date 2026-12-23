@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { type FakeFailure, startFakeBiteship } from "../../../../scripts/fake-biteship-lib.js";
 import { enableCod, placeCod } from "../../../__tests__/cod.js";
@@ -6,7 +7,10 @@ import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixt
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { ADDRESS, storeClient } from "../../../__tests__/store.js";
+import { createBiteship } from "../../../adapters/shipping/biteship.js";
 import { orders, salesChannels, shipments, variants } from "../../../db/schema/index.js";
+import { createSecretBox } from "../../../lib/secret-box.js";
+import { createBookingService } from "../booking.js";
 import { MESSAGES_COD } from "../cod.js";
 import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "../messages.js";
 
@@ -589,5 +593,55 @@ describe("booking a COD parcel", () => {
     expect(s.bookings()[0]?.body).not.toHaveProperty("destination_cash_on_delivery");
     const [row] = await s.rows();
     expect(row?.codAmount).toBe(0);
+  });
+});
+
+describe("cancelling a coming courier for the system", () => {
+  const KEY = randomBytes(32).toString("base64");
+  const s = setup({ PAYMENT_CREDENTIALS_KEY: KEY });
+  const service = () =>
+    createBookingService(s.h().db, {
+      aggregator: createBiteship({ baseUrl: fake.url }),
+      box: createSecretBox(KEY),
+      sandboxCheckout: false,
+    });
+  const booked = async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    await s.book(id);
+    return id;
+  };
+
+  it("cancels a pending courier", async () => {
+    const id = await booked();
+    expect(await service().cancelComing(SHOP_A, id)).toBe("cancelled");
+    expect(fake.requests.at(-1)?.path).toMatch(/cancel$/);
+    expect([...fake.parcels.values()][0]?.status).toBe("cancelled");
+    expect((await s.detail(id)).courier).toMatchObject({ status: "failed" });
+  });
+
+  it("answers picked when the parcel already moved, and records it", async () => {
+    const id = await booked();
+    fake.setStatus([...fake.parcels.keys()][0]!, "picked");
+    expect(await service().cancelComing(SHOP_A, id)).toBe("picked");
+    expect((await s.detail(id)).status).toBe("shipped");
+  });
+
+  it("throws when Biteship does not answer, so the caller retries", async () => {
+    const id = await booked();
+    fake.failNext("timeout", "timeout");
+    await expect(service().cancelComing(SHOP_A, id)).rejects.toThrow();
+    expect((await s.detail(id)).courier).toMatchObject({ status: "pending" });
+  });
+
+  it("answers none without a courier", async () => {
+    const id = await s.placed();
+    expect(await service().cancelComing(SHOP_A, id)).toBe("none");
+  });
+
+  it("answers none once the courier is no longer coming", async () => {
+    const id = await booked();
+    await s.call("DELETE", id, "/courier");
+    expect(await service().cancelComing(SHOP_A, id)).toBe("none");
   });
 });
