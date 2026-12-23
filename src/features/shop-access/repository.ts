@@ -42,7 +42,7 @@ export async function accessibleShops(
   return { orgWide: false, shops: rows.map((r) => r.shop) };
 }
 
-/** Each shop's logo key: the published storefront's, else the draft's. Absent = none. */
+/** Each shop's logo key: the published storefront's, else the draft's. Absent (or no brand) = none. */
 export async function logoKeys(tx: Db, shopIds: string[]): Promise<Map<string, string>> {
   if (shopIds.length === 0) return new Map();
   const rows = await tx
@@ -55,7 +55,8 @@ export async function logoKeys(tx: Db, shopIds: string[]): Promise<Map<string, s
     .where(inArray(storefrontConfigs.shopId, shopIds));
   const keys = new Map<string, string>();
   for (const row of rows) {
-    const key = (row.published ?? row.draft).brand.logo_key;
+    // A legacy config may have no brand at all.
+    const key = (row.published ?? row.draft)?.brand?.logo_key;
     if (key) keys.set(row.shopId, key);
   }
   return keys;

@@ -7,6 +7,7 @@ import { withShop, withSystem } from "../../db/with-shop.js";
 import type { AuthService } from "../../integrations/auth-service.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { addLocalMonths } from "../../lib/local-time.js";
+import { orgShops, shopRestrictedCount } from "../shop-access/repository.js";
 import { plansRepository as repo } from "./repository.js";
 import type {
   ChangeSubscriptionBody,
@@ -467,13 +468,22 @@ export function createPlansService(
     },
 
     /**
-     * The plan's staff limit and how many are in use. Counting is monexa-auth's: when it does
-     * not answer, the page still gets the maximum. Asked after the transaction has ended.
+     * The shop plan's staff limit and how many use it, counted as `assertStaffRoom` does. In an
+     * org with one shop every member counts: monexa-auth's count, asked after the transaction has
+     * ended (when it does not answer, the page still gets the maximum). With several shops only
+     * this shop's restricted members count, never the org's headcount.
      */
     async staffUsage(caller: ShopCaller): Promise<StaffUsage> {
       const current = await withShop(db, caller.shopId, (tx) => limitsFor(tx, caller.shopId, plan));
       const max = current?.limits.max_staff ?? null;
       if (!opts.auth) return { max, used: null };
+      // system: counts the org's shops and the grants on the caller's shop; both are named.
+      const restricted = await withSystem(db, async (tx) =>
+        (await orgShops(tx, caller.orgId)).length > 1
+          ? await shopRestrictedCount(tx, caller.shopId)
+          : null
+      );
+      if (restricted !== null) return { max, used: restricted };
       try {
         return { max, used: (await opts.auth.getMemberLimit(caller.orgId)).used };
       } catch (err) {

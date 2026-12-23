@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { seedProducts, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
-import { outbox } from "../../../db/schema/index.js";
+import { orgWideMembers, outbox, shopAccess, shops } from "../../../db/schema/index.js";
 import { type AuthService, AuthServiceError } from "../../../integrations/auth-service.js";
 
 const h = setupApp();
@@ -212,6 +212,37 @@ describe("GET /v1/shop/plan/staff", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toEqual({ max: 5, used: 3 });
     expect(getMemberLimit).toHaveBeenCalledWith(SHOP_A);
+  });
+
+  it("in a single-shop org, counts every member of the org (auth's count)", async () => {
+    await tumbuh(on);
+    getMemberLimit.mockResolvedValue({ max_members: 5, used: 4 });
+    expect((await staff(on)).json().data).toEqual({ max: 5, used: 4 });
+  });
+
+  it("with several shops, counts only this shop's restricted members, never the org", async () => {
+    await tumbuh(on);
+    const [a2] = await on()
+      .db.insert(shops)
+      .values({ id: crypto.randomUUID(), orgId: SHOP_A, slug: "toko-a2", name: "A2" })
+      .returning();
+    await on().db.insert(orgWideMembers).values({ orgId: SHOP_A, userId: "wide" });
+    await on()
+      .db.insert(shopAccess)
+      .values([
+        { orgId: SHOP_A, userId: "r1", shopId: SHOP_A },
+        { orgId: SHOP_A, userId: "r2", shopId: SHOP_A },
+        { orgId: SHOP_A, userId: "wide", shopId: SHOP_A },
+        { orgId: SHOP_A, userId: "r3", shopId: a2!.id },
+      ]);
+    getMemberLimit.mockResolvedValue({ max_members: 9, used: 7 });
+    const res = await on().app.inject({
+      url: "/v1/shop/plan/staff",
+      headers: { ...(await on().as(VIEW)), "x-omza-shop": SHOP_A },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ max: 5, used: 2 });
+    expect(getMemberLimit).not.toHaveBeenCalled();
   });
 
   it("still shows the maximum when monexa-auth does not answer", async () => {

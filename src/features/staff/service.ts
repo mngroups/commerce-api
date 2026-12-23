@@ -109,7 +109,10 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
     await withSystem(db, (tx) => queueStaffLimit(tx, caller.shopId));
   }
 
-  /** What `caller` may see of `member`. A restricted manager sees an org-wide member's name only. */
+  /**
+   * What `caller` may see of `member`. A restricted manager sees an org-wide member's name only:
+   * no email, roles or shops, and a neutral `active: true` that tells nothing about the account.
+   */
   function view(
     caller: ShopCaller,
     member: AppMember,
@@ -123,7 +126,14 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       shop_ids: callerShops ? access.shopIds.filter((id) => callerShops.has(id)) : access.shopIds,
     };
     if (callerShops && access.orgWide) {
-      return { ...base, roles: [], can_reset_password: false, shop_ids: [] };
+      return {
+        ...base,
+        email: "",
+        active: true,
+        roles: [],
+        can_reset_password: false,
+        shop_ids: [],
+      };
     }
     return base;
   }

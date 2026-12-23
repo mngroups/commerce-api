@@ -273,14 +273,26 @@ describe("shop staff per shop (SHOP_ACCESS_ENFORCED on)", () => {
     ).length === 1;
 
   it("a restricted manager sees this shop's people and org-wide names, nobody else", async () => {
+    resetAuth([
+      member(OWNER, "Owner"),
+      member(CLIENT, "Client"),
+      { ...member(WIDE, "Wide"), active: false },
+      member(ONLY_A, "Ana"),
+      member(A_AND_B, "Abi"),
+      member(ONLY_B, "Bea"),
+      member(LOOSE, "Loose"),
+    ]);
     const res = await call(CLIENT, "GET", "");
     expect(res.statusCode).toBe(200);
     const { items, unassigned } = res.json().data;
     expect(ids(items)).toEqual([OWNER, CLIENT, WIDE, ONLY_A, A_AND_B]);
     expect(unassigned).toEqual([]);
     const wide = items.find((m: { user_id: string }) => m.user_id === WIDE);
+    // Name only: no email, and a neutral "active" that says nothing about the account.
     expect(wide).toMatchObject({
       name: "Wide",
+      email: "",
+      active: true,
       access: "org_wide",
       roles: [],
       can_reset_password: false,

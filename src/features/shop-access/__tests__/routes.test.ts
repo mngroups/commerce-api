@@ -59,6 +59,23 @@ describe("GET /v1/shop/mine", () => {
     });
   });
 
+  it("answers a null logo for a legacy storefront config without a brand", async () => {
+    await seedOrgs();
+    await h().db.insert(orgWideMembers).values({ orgId: ORG, userId: "owner" });
+    const { brand: _brand, ...legacy } = defaultStorefrontConfig("Toko A");
+    await h()
+      .db.insert(storefrontConfigs)
+      .values({
+        shopId: SHOP_A,
+        draft: legacy as unknown as typeof storefrontConfigs.$inferInsert.draft,
+        published: null,
+        updatedBy: "t",
+      });
+    const res = await mine("owner");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.items[0]).toMatchObject({ id: SHOP_A, logo_url: null });
+  });
+
   it("lists only the granted shop for a restricted member", async () => {
     await seedOrgs();
     await h().db.insert(shopAccess).values({ orgId: ORG, userId: "client", shopId: SHOP_B });
