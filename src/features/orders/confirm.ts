@@ -7,6 +7,7 @@ import { SHIP_DEADLINE_MS } from "../protection/rules.js";
 import { inTrial } from "../protection/trial.js";
 import { queueServerEvents } from "../server-events/service.js";
 import { MESSAGES_COD } from "../shipping/cod.js";
+import { hasCurrentConsent } from "../shop-consents/service.js";
 import { stockRepository } from "../stock/repository.js";
 import { baseQty, convertReservation, MESSAGES_STOCK, reserve } from "../stock/service.js";
 import { reclaimRedemption } from "../vouchers/service.js";
@@ -96,6 +97,8 @@ export async function confirmPaid(
   const channel = await repo.channel(tx, order.channelId);
   const direct = channelKind(channel?.type ?? "own_store") === "direct";
   const shop = direct ? await repo.shop(tx, order.shopId) : null;
+  // Protected only while the shop is in trial AND its refund consent stands at payment time.
+  const protectedNow = shop ? inTrial(shop) && (await hasCurrentConsent(tx, order.shopId)) : false;
   const paid = await transitionOrder(tx, {
     order,
     to: "paid",
@@ -104,8 +107,11 @@ export async function confirmPaid(
     patch: {
       paymentChannel: p.channel ?? null,
       paidAt: p.now,
-      shipDeadlineAt: direct ? new Date(p.now.getTime() + SHIP_DEADLINE_MS) : null,
-      buyerProtected: shop ? inTrial(shop) : false,
+      shipDeadlineAt:
+        direct && (protectedNow || !(shop && inTrial(shop)))
+          ? new Date(p.now.getTime() + SHIP_DEADLINE_MS)
+          : null,
+      buyerProtected: protectedNow,
     },
   });
   const fee: LedgerInput[] = p.gatewayFee

@@ -5,7 +5,6 @@ import {
   markTrial,
   seedConsent,
   seedOrder,
-  seedProduct,
   seedShop,
   seedSubscription,
 } from "../../../__tests__/fixtures.js";
@@ -15,8 +14,10 @@ import { orders, outbox, shopConsents, shops } from "../../../db/schema/index.js
 import { createHandlers } from "../../../jobs/handlers.js";
 import { drainOutbox } from "../../../jobs/outbox.js";
 import { createSecretBox } from "../../../lib/secret-box.js";
+import { hashToken } from "../../../lib/tokens.js";
 import type { Notification } from "../../../ports/notifications.js";
 import type { PaymentGateway } from "../../../ports/payment.js";
+import { confirmPaid } from "../../orders/confirm.js";
 import { insertAccount, sealCredentials } from "../../payments/accounts.js";
 import { cancelLateOrders } from "../../protection/deadline.js";
 import { SUPERSEDED_REFUND_CONSENT_VERSIONS } from "../../protection/rules.js";
@@ -49,7 +50,6 @@ const call = async (method: "GET" | "POST" | "DELETE", payload?: object, perms =
 const accept = (version = REFUND_CONSENT_VERSION) => call("POST", { version });
 const storefront = async () => {
   const r = await h().app.inject({ url: "/store/v1/storefront", headers: HOST });
-  if (r.statusCode !== 200) console.log(r.body);
   return r.json().data;
 };
 const rows = () => h().db.select().from(shopConsents);
@@ -173,7 +173,6 @@ describe("refund consent", () => {
   it("after a withdrawal, an order paid earlier is still refunded at its deadline", async () => {
     await accept();
     const T0 = new Date("2026-12-23T00:00:00Z");
-    const variant = (await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 })).variant;
     const base = await seedOrder(h().db, SHOP_A, "OMZ-1");
     await h()
       .db.update(orders)
@@ -190,7 +189,6 @@ describe("refund consent", () => {
         shipDeadlineAt: new Date(T0.getTime() + 72 * 3_600_000),
       })
       .where(eq(orders.id, base.id));
-    void variant;
     await call("DELETE");
     const deps = { couriers: { cancelComing: async () => "none" as const } };
     const res = await cancelLateOrders(h().db, deps, new Date(T0.getTime() + 73 * 3_600_000));
@@ -247,5 +245,67 @@ describe("refund consent", () => {
     expect(c.history).toHaveLength(1);
     expect(c.history[0]).toMatchObject({ version: REFUND_CONSENT_VERSION });
     expect(c.history[0].withdrawn_at).toBeTruthy();
+  });
+
+  describe("after a withdrawal", () => {
+    const pending = async (over: Partial<typeof orders.$inferInsert> = {}) => {
+      const o = await seedOrder(h().db, SHOP_A, "OMZ-9");
+      await h()
+        .db.update(orders)
+        .set({
+          statusTokenHash: hashToken("tok"),
+          paymentMethod: "midtrans",
+          paymentAccountId: accountId,
+          total: 50000,
+          subtotal: 50000,
+          ...over,
+        })
+        .where(eq(orders.id, o.id));
+      return o.id;
+    };
+    const row = async (id: string) =>
+      (await h().db.select().from(orders).where(eq(orders.id, id)))[0]!;
+
+    it("pay now creates no payment link", async () => {
+      await accept();
+      const id = await pending();
+      await call("DELETE");
+      const res = await h().app.inject({
+        method: "POST",
+        url: "/store/v1/orders/tok/pay",
+        headers: HOST,
+      });
+      expect(res.statusCode).toBe(422);
+      expect(res.json().message).toBe("Toko ini hanya menerima bayar di tempat (COD)");
+      expect((await row(id)).paymentUrl).toBeNull();
+    });
+
+    it("an order whose link predates the withdrawal is not protected when paid", async () => {
+      await accept();
+      const id = await pending({ paymentUrl: "https://pay.test/x" });
+      await call("DELETE");
+      await confirmPaid(h().db, id, {
+        source: "seller",
+        actor: "u1",
+        now: new Date("2026-12-23T03:00:00Z"),
+      });
+      const o = await row(id);
+      expect(o.status).toBe("paid");
+      expect(o.buyerProtected).toBe(false);
+      expect(o.shipDeadlineAt).toBeNull();
+    });
+
+    it("an order paid while the consent stands is protected with a deadline", async () => {
+      await accept();
+      const id = await pending({ paymentUrl: "https://pay.test/x" });
+      await confirmPaid(h().db, id, {
+        source: "seller",
+        actor: "u1",
+        now: new Date("2026-12-23T03:00:00Z"),
+      });
+      const o = await row(id);
+      expect(o.buyerProtected).toBe(true);
+      expect(o.shipDeadlineAt).not.toBeNull();
+    });
   });
 });

@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { createTestDb } from "../../../__tests__/db.js";
-import { markTrial, seedOrder, seedShop } from "../../../__tests__/fixtures.js";
+import { markTrial, seedConsent, seedOrder, seedShop } from "../../../__tests__/fixtures.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { orderRefunds, orders, salesChannels } from "../../../db/schema/index.js";
 import { SHIP_DEADLINE_MS } from "../../protection/rules.js";
@@ -19,6 +19,7 @@ describe("confirmPaid stamps the ship deadline", () => {
   it("gives a paid trial order a 72-hour deadline and protects it", async () => {
     await seedShop(t.db, SHOP_A);
     await markTrial(t.db, SHOP_A);
+    await seedConsent(t.db, SHOP_A);
     const o = await pay((await seedOrder(t.db, SHOP_A)).id);
     expect(o.shipDeadlineAt!.getTime() - o.paidAt!.getTime()).toBe(72 * 3_600_000);
     expect(SHIP_DEADLINE_MS).toBe(72 * 3_600_000);
