@@ -15,6 +15,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const DUE_DAYS = 14;
 /** An add-on invoice is due when its payment link lapses (Midtrans caps links at 7 days). */
 export const ADDON_DUE_DAYS = 7;
+/** Days an add-on purchase may wait for payment; no link outlives it (then it is cancelled). */
+export const ADDON_PAY_DAYS = 14;
 /** The payment link outlives the due date until the suspension point. */
 const LINK_DAYS_AFTER_DUE = 30;
 /** Gateways want a payer email; used when the shop has no billing email yet. */
@@ -100,6 +102,10 @@ export type IssueDeps = {
  * leaves the link null. The link is stored only if nothing changed meanwhile (a void, or a
  * concurrent issue that stored its own); otherwise the new payment is expired.
  */
+/** When an add-on invoice stops being payable: its purchase is cancelled after that. */
+const payWindowEnd = (inv: Pick<PlatformInvoiceRow, "createdAt">) =>
+  new Date(inv.createdAt.getTime() + ADDON_PAY_DAYS * DAY_MS);
+
 export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDeps) {
   const { gateway, credentials } = deps;
   if (!gateway || !credentials) throw new AppError(503, MESSAGES_BILLING.noGateway);
@@ -119,6 +125,9 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
     } else if (row.status !== "issued") {
       throw new AppError(422, MESSAGES_BILLING.notDraft);
     }
+    if (row.kind === "addon" && payWindowEnd(row) <= now) {
+      throw new AppError(422, MESSAGES_BILLING.addonPayWindow);
+    }
     const addonName =
       row.kind === "addon"
         ? ((await repo.lines(tx, [row.id])).find((l) => l.kind === "addon")?.description ?? "")
@@ -134,7 +143,12 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
   // on its due date (a later "Bayar" makes a fresh one).
   const expiresAt =
     addonName !== null
-      ? new Date(Math.max(dueAt.getTime(), now.getTime() + ADDON_DUE_DAYS * DAY_MS))
+      ? new Date(
+          Math.min(
+            Math.max(dueAt.getTime(), now.getTime() + ADDON_DUE_DAYS * DAY_MS),
+            payWindowEnd(inv).getTime()
+          )
+        )
       : new Date(
           Math.max(
             dueAt.getTime() + LINK_DAYS_AFTER_DUE * DAY_MS,
@@ -243,13 +257,26 @@ function addonInvoiceMail(
 }
 
 /** Draft or issued → void; an issued payment link is expired after commit (logged on failure). */
-export async function voidInvoice(db: Db, id: string, now: Date, deps: IssueDeps) {
+/**
+ * Draft or issued → void, expiring an outstanding link. `refuseAddon` is the operator's
+ * "Tagihan toko" path: an add-on invoice is voided only with its purchase (Add-ons toko).
+ */
+export async function voidInvoice(
+  db: Db,
+  id: string,
+  now: Date,
+  deps: IssueDeps,
+  opts: { refuseAddon?: boolean } = {}
+) {
   // system: operators void any shop's invoice; the invoice names its shop.
   const inv = await withSystem(db, async (tx) => {
     const row = await repo.byId(tx, id, { lock: true });
     if (!row) throw new AppError(404, MESSAGES_BILLING.notFound);
     if (row.status !== "draft" && row.status !== "issued") {
       throw new AppError(422, MESSAGES_BILLING.cannotVoid);
+    }
+    if (opts.refuseAddon && row.kind === "addon") {
+      throw new AppError(422, MESSAGES_BILLING.addonVoid);
     }
     return repo.updateInvoice(tx, row.id, { status: "void", voidedAt: now });
   });

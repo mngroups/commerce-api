@@ -91,7 +91,7 @@ export function createBillingService(db: Db, deps: Partial<IssueDeps> = {}) {
 
     /** Operator: draft or issued → void; expires an outstanding payment link. */
     async void(id: string): Promise<InvoiceView> {
-      return viewById(await voidInvoice(db, id, new Date(), issueDeps));
+      return viewById(await voidInvoice(db, id, new Date(), issueDeps, { refuseAddon: true }));
     },
 
     /** Seller: their own issued, paid and void invoices. */

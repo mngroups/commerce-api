@@ -11,6 +11,8 @@ export const MESSAGES_BILLING = {
   badWebhook: "Webhook tidak valid",
   notAdjustment: "Hanya baris penyesuaian yang bisa dihapus",
   cannotVoid: "Tagihan ini tidak bisa dibatalkan",
+  addonVoid: "Tagihan add-on dibatalkan dari halaman Add-ons toko",
+  addonPayWindow: "Batas pembayaran add-on ini sudah lewat",
 } as const;
 
 export type BuildResult = { created: number; updated: number; skipped: number };

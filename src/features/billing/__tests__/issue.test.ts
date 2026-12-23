@@ -248,6 +248,55 @@ describe("issuing an add-on invoice", () => {
     expect(row!.paymentExpiresAt?.getTime()).toBe(row!.dueAt?.getTime());
   });
 
+  it("a fresh link never outlives the 14-day pay window", async () => {
+    const DAY = 24 * 3600_000;
+    const created = Date.now() - 10 * DAY;
+    const inv = await addonDraft();
+    // Re-pay on day 10: the old link lapsed on day 7.
+    await h()
+      .db.update(platformInvoices)
+      .set({
+        status: "issued",
+        createdAt: new Date(created),
+        issuedAt: new Date(created),
+        dueAt: new Date(created + 7 * DAY),
+        paymentUrl: "https://pay.test/old",
+        paymentRef: "old",
+        paymentExpiresAt: new Date(created + 7 * DAY),
+      })
+      .where(eq(platformInvoices.id, inv.id));
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(res.statusCode).toBe(200);
+    const [row] = await h()
+      .db.select()
+      .from(platformInvoices)
+      .where(eq(platformInvoices.id, inv.id));
+    expect(row!.paymentUrl).not.toBe("https://pay.test/old");
+    expect(row!.paymentExpiresAt?.getTime()).toBe(created + 14 * DAY);
+
+    // Past the window, no new link at all: the purchase is about to be cancelled.
+    await h()
+      .db.update(platformInvoices)
+      .set({ createdAt: new Date(created - 5 * DAY), paymentExpiresAt: new Date(created) })
+      .where(eq(platformInvoices.id, inv.id));
+    const late = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(late.statusCode).toBe(422);
+    expect(late.json().message).toBe("Batas pembayaran add-on ini sudah lewat");
+  });
+
+  it("is not voided from Tagihan toko", async () => {
+    const inv = await addonDraft();
+    await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/void`);
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("Tagihan add-on dibatalkan dari halaman Add-ons toko");
+    const [row] = await h()
+      .db.select()
+      .from(platformInvoices)
+      .where(eq(platformInvoices.id, inv.id));
+    expect(row!.status).toBe("issued");
+  });
+
   it("mails the seller a bill naming the add-on", async () => {
     const inv = await addonDraft();
     await post(`/v1/platform/billing/invoices/${inv.id}/issue`);

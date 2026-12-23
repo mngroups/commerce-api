@@ -162,7 +162,15 @@ export async function cancelAwaiting(
   now: Date,
   deps: IssueDeps
 ): Promise<void> {
-  await voidInvoice(db, invoiceId, now, deps);
+  try {
+    await voidInvoice(db, invoiceId, now, deps);
+  } catch (err) {
+    // Already void (a crash between the two steps, or an older void): finish the cancel.
+    if (!(err instanceof AppError && err.message === MESSAGES_BILLING.cannotVoid)) throw err;
+    // system: reading the invoice the purchase names.
+    const inv = await withSystem(db, (tx) => billing.byId(tx, invoiceId));
+    if (inv?.status !== "void") throw err;
+  }
   // system: the caller checked the purchase belongs to them (seller) or is an operator/job.
   await withSystem(db, (tx) =>
     repo.updatePurchase(tx, purchaseId, {

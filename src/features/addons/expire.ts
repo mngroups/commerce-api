@@ -2,12 +2,13 @@ import { and, eq, lt, ne } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { addonPurchases, platformInvoices } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
+import { ADDON_PAY_DAYS } from "../billing/issue.js";
 import { cancelAwaiting } from "./purchase.js";
 import { CANCEL_REASONS } from "./schema.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Days a purchase may wait for payment before it is cancelled. */
-export const ADDON_PAY_DAYS = 14;
+
+export { ADDON_PAY_DAYS };
 
 /**
  * Daily: purchases still awaiting payment 14 days after they were made are cancelled and
@@ -36,7 +37,7 @@ export async function expireAddonPurchases(
   let cancelled = 0;
   for (const p of stale) {
     try {
-      // No gateway here: the link lapsed already (7 days), so nothing to expire.
+      // No gateway here: no add-on link outlives the 14-day window, so nothing to expire.
       await cancelAwaiting(db, p.id, p.invoiceId, CANCEL_REASONS.expired, now, {
         credentials: null,
       });

@@ -49,6 +49,16 @@ describe("expireAddonPurchases", () => {
     expect(row!.cancelReason).toBe("Tidak dibayar dalam 14 hari");
   });
 
+  it("cancels one whose invoice was already voided", async () => {
+    const p = await boughtDaysAgo(15);
+    await h()
+      .db.update(platformInvoices)
+      .set({ status: "void", voidedAt: new Date() })
+      .where(eq(platformInvoices.id, p.invoice.id));
+    expect(await expireAddonPurchases(h().db, new Date())).toBe(1);
+    expect(await statuses(p)).toEqual(["cancelled", "void"]);
+  });
+
   it("leaves a 13-day-old one", async () => {
     const p = await boughtDaysAgo(13);
     expect(await expireAddonPurchases(h().db, new Date())).toBe(0);
