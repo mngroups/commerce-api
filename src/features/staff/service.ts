@@ -9,6 +9,7 @@ import {
   AuthServiceError,
 } from "../../integrations/auth-service.js";
 import { queueStaffLimit } from "../plans/service.js";
+import { deliverStaffLimit } from "../plans/staff-limit.js";
 import {
   assertStaffRoom,
   forgetMember,
@@ -223,6 +224,11 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       if (orgWide && !caller.orgWide) throw noAccess();
       await checkRoles(caller, input.role_ids);
       await checkRoom(caller, { adding: "new", exempt: orgWide });
+      // Auth's org limit is the sum of the shops' plans plus the org-wide members: send it with
+      // this member already counted, or auth refuses an org-wide add the plans exempt.
+      if (orgWide && limitStaff) {
+        await ask(deliverStaffLimit({ db, auth, log }, caller.orgId, { extraOrgWide: 1 }));
+      }
       // monexa-auth answers 409 `member_exists` for someone already in the org, so `add` never
       // adopts an existing member (that is what grant is for, within the rules above).
       const added = await ask(auth.addMember(caller.orgId, caller.userId, input));

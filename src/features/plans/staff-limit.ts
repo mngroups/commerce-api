@@ -20,7 +20,12 @@ export type StaffLimitDeps = {
  * every shop's `max_staff` plus the org-wide members, who count against no shop. `null` when any
  * shop is unlimited.
  */
-export async function orgStaffLimit(tx: Db, orgId: string): Promise<number | null> {
+export async function orgStaffLimit(
+  tx: Db,
+  orgId: string,
+  /** Org-wide members about to be added, counted already (several shops only). */
+  extraOrgWide = 0
+): Promise<number | null> {
   const shopIds = await repo.shopIdsOfOrg(tx, orgId);
   let total = 0;
   for (const shopId of shopIds) {
@@ -28,7 +33,7 @@ export async function orgStaffLimit(tx: Db, orgId: string): Promise<number | nul
     if (max === null) return null;
     total += max;
   }
-  return shopIds.length > 1 ? total + (await orgWideCount(tx, orgId)) : total;
+  return shopIds.length > 1 ? total + (await orgWideCount(tx, orgId)) + extraOrgWide : total;
 }
 
 /**
@@ -36,11 +41,15 @@ export async function orgStaffLimit(tx: Db, orgId: string): Promise<number | nul
  * of this moment, not of when it was queued, so late or repeated events do no harm. `id` is an
  * org id; an event queued before orgs owned shops carries a shop id, whose org is used.
  */
-export async function deliverStaffLimit(deps: StaffLimitDeps, id: string): Promise<void> {
+export async function deliverStaffLimit(
+  deps: StaffLimitDeps,
+  id: string,
+  opts: { extraOrgWide?: number } = {}
+): Promise<void> {
   // system: a background job for the one org named here.
   const limit = await withSystem(deps.db, async (tx) => {
     const orgId = (await repo.orgOfShop(tx, id)) ?? id;
-    const max = await orgStaffLimit(tx, orgId);
+    const max = await orgStaffLimit(tx, orgId, opts.extraOrgWide);
     const next =
       max === null
         ? undefined

@@ -22,6 +22,7 @@ const auth = {
   listMembers: vi.fn<AuthService["listMembers"]>(),
   listRoles: vi.fn<AuthService["listRoles"]>(),
   addMember: vi.fn<AuthService["addMember"]>(),
+  setMemberLimit: vi.fn<AuthService["setMemberLimit"]>(),
   setMemberRoles: vi.fn<AuthService["setMemberRoles"]>(),
   setMemberActive: vi.fn<AuthService["setMemberActive"]>(),
   removeMember: vi.fn<AuthService["removeMember"]>(),
@@ -42,6 +43,7 @@ function resetAuth(members: ReturnType<typeof member>[]) {
   auth.setMemberRoles.mockImplementation(async (_org, _actor, userId) => member(userId));
   auth.setMemberActive.mockImplementation(async (_org, _actor, userId) => member(userId));
   auth.removeMember.mockResolvedValue(undefined);
+  auth.setMemberLimit.mockResolvedValue({ used: 1 });
   auth.resetMemberPassword.mockResolvedValue({ temporary_password: "Rahasia-2" });
 }
 
@@ -506,5 +508,68 @@ describe("shop staff plan limit (AUTH_STAFF_LIMITS on)", () => {
   it("lets one in while there is room", async () => {
     resetAuth([]);
     expect((await add()).statusCode).toBe(201);
+  });
+});
+
+describe("shop staff plan limit in an org of two shops", () => {
+  const h = setupApp(
+    { AUTH_STAFF_LIMITS: "on", SHOP_ACCESS_ENFORCED: "true" },
+    { authService: auth as unknown as AuthService }
+  );
+  const ORG = "00000000-0000-4000-8000-0000000000f1";
+  const OWNER = "owner-1";
+  const ONLY_B = "only-b";
+  const LOOSE = "00000000-0000-4000-8000-0000000000d5";
+  const call = async (method: "POST", path: string, payload?: object, shopId = SHOP_A) =>
+    h().app.inject({
+      method,
+      url: `/v1/shop/staff${path}`,
+      payload,
+      headers: { ...(await h().as(MANAGE, { orgId: ORG, sub: OWNER })), "x-omza-shop": shopId },
+    });
+
+  beforeEach(async () => {
+    const db = h().db;
+    for (const [id, slug] of [
+      [SHOP_A, "toko-a"],
+      [SHOP_B, "toko-b"],
+    ] as const) {
+      await seedShop(db, id, slug);
+      await db.update(shops).set({ orgId: ORG }).where(eq(shops.id, id));
+      await seedSubscription(db, id, { plan: "mulai" }); // 1 staff each
+    }
+    await db.insert(orgWideMembers).values({ orgId: ORG, userId: OWNER });
+    await db.insert(shopAccess).values([
+      { orgId: ORG, userId: "only-a", shopId: SHOP_A },
+      { orgId: ORG, userId: ONLY_B, shopId: SHOP_B },
+    ]);
+    resetAuth([member(OWNER), member("only-a"), member(ONLY_B), member(LOOSE)]);
+  });
+
+  it("an org-wide add succeeds with restricted members filling the sum: auth hears the new limit first", async () => {
+    const res = await call("POST", "", { ...NEW, org_wide: true });
+    expect(res.statusCode).toBe(201);
+    // 1 + 1 (shops) + 1 (OWNER) + 1 (the new org-wide member)
+    expect(auth.setMemberLimit).toHaveBeenCalledWith(
+      ORG,
+      expect.objectContaining({ max_members: 4 })
+    );
+    expect(auth.setMemberLimit.mock.invocationCallOrder[0]).toBeLessThan(
+      auth.addMember.mock.invocationCallOrder[0] ?? 0
+    );
+  });
+
+  it("fails the add when auth cannot be told the new limit", async () => {
+    auth.setMemberLimit.mockRejectedValue(new AuthServiceError("down"));
+    const res = await call("POST", "", { ...NEW, org_wide: true });
+    expect(res.statusCode).toBe(503);
+    expect(auth.addMember).not.toHaveBeenCalled();
+  });
+
+  it("refuses a grant onto a full shop with 409 and the upgrade hint", async () => {
+    const res = await call("POST", `/${LOOSE}/access`, undefined, SHOP_B);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toContain("Naik ke paket");
+    expect(await h().db.select().from(shopAccess).where(eq(shopAccess.userId, LOOSE))).toEqual([]);
   });
 });
