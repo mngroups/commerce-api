@@ -26,6 +26,8 @@ import { createBiteship } from "./adapters/shipping/biteship.js";
 import { createFlatRateProvider } from "./adapters/shipping/flat-rate.js";
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
+import { addonRoutes } from "./features/addons/routes.js";
+import { createAddonsService } from "./features/addons/service.js";
 import { analyticsRoutes } from "./features/analytics/routes.js";
 import { createAnalyticsService } from "./features/analytics/service.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
@@ -305,6 +307,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const platform = platformPayment(env, gateways);
   await app.register(billingRoutes, {
     service: createBillingService(opts.db, { ...platform, log: app.log }),
+  });
+  await app.register(addonRoutes, {
+    service: createAddonsService(opts.db, { ...platform, log: app.log }),
   });
   await app.register(billingWebhookRoutes, {
     db: opts.db,

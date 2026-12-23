@@ -14,8 +14,12 @@ export const PERMISSIONS = {
   staffManage: "shop.staff:manage",
   /** Seller owners: MN's invoices to this shop. */
   billingView: "shop.billing:view",
+  /** Seller owners: buy add-ons (paid services) for the shop. */
+  addonManage: "shop.addon:manage",
   /** MN operators only: create and list shops (SaaS). */
   platformShopManage: "platform.shop:manage",
   /** MN operators only: issue, void and adjust invoices to shops. */
   platformBillingManage: "platform.billing:manage",
+  /** MN operators only: the add-on catalog and the queue of bought add-ons. */
+  platformAddonManage: "platform.addon:manage",
 } as const;
