@@ -5,7 +5,7 @@ import {
 } from "../adapters/ads/conversions.js";
 import type { Db } from "../db/client.js";
 import { createIndexNow, type IndexNow } from "../features/indexnow/service.js";
-import type { MailContent } from "../features/mail/content.js";
+import { type MailContent, mailPayload } from "../features/mail/content.js";
 import { loadLook, OMZA_LOOK } from "../features/mail/look.js";
 import { renderMail } from "../features/mail/render.js";
 import { deliverStaffLimit } from "../features/plans/staff-limit.js";
@@ -40,6 +40,8 @@ export function createHandlers(deps: {
   indexnowKey?: string;
   /** Tests pass a fake. */
   indexnow?: IndexNow;
+  /** `PLATFORM_ALERT_EMAIL`: where operator alerts go; unset, they are only logged. */
+  alertEmail?: string;
 }): OutboxHandlers {
   const { db, auth, log } = deps;
   /** Tells the shop's storefront which cache tags went stale; no URL, nothing to do. */
@@ -99,6 +101,18 @@ export function createHandlers(deps: {
       await indexnow.ping(shopId);
     },
     "notification.send": (p, ctx) => notify(p, ctx),
+    "operator.alert": async (p) => {
+      const line = `shop ${String(p.shop_id)}: ${String(p.kind)}${p.reason ? ` (${String(p.reason)})` : ""}`;
+      if (!deps.alertEmail) return log?.warn(p, `operator alert: ${line}`);
+      const content: MailContent = {
+        title: "Peringatan operator",
+        intro: line,
+        from: "omza",
+      };
+      await notify(mailPayload(deps.alertEmail, `Omza: ${line}`, content) as OutboxPayload, {
+        shopId: null,
+      });
+    },
     "server_event.send": createServerEventSender({
       db,
       box: deps.box ?? null,

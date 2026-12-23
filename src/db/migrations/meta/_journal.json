@@ -323,6 +323,13 @@
       "when": 1798006845482,
       "tag": "0045_shops_trial",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798006881362,
+      "tag": "0046_shop_freeze",
+      "breakpoints": true
     }
   ]
 }

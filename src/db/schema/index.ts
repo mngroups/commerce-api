@@ -10,6 +10,7 @@ export * from "./orders.js";
 export * from "./outbox.js";
 export * from "./plans.js";
 export * from "./platform.js";
+export * from "./protection.js";
 export * from "./shipping.js";
 export * from "./shops.js";
 export * from "./stock.js";

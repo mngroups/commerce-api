@@ -63,6 +63,8 @@ export function createJobs(deps: {
   ads?: AdsClients;
   /** `INDEXNOW_KEY`; unset = no IndexNow pings. */
   indexnowKey?: string;
+  /** `PLATFORM_ALERT_EMAIL`. */
+  alertEmail?: string;
 }): Jobs {
   const handlers = createHandlers({
     db: deps.db,
@@ -76,6 +78,7 @@ export function createJobs(deps: {
     hostSuffix: deps.hostSuffix,
     ads: deps.ads,
     indexnowKey: deps.indexnowKey,
+    alertEmail: deps.alertEmail,
   });
   return {
     sweep: async () => {

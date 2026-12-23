@@ -363,6 +363,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       hostSuffix: env.PLATFORM_HOST_SUFFIX,
       ads: opts.ads,
       indexnowKey: env.INDEXNOW_KEY,
+      alertEmail: env.PLATFORM_ALERT_EMAIL,
     }),
   });
 

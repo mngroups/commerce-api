@@ -36,6 +36,7 @@ const jobs = createJobs({
   box,
   hostSuffix: env.PLATFORM_HOST_SUFFIX,
   indexnowKey: env.INDEXNOW_KEY,
+  alertEmail: env.PLATFORM_ALERT_EMAIL,
 });
 const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => stop.abort());

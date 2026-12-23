@@ -10,7 +10,8 @@ export type OutboxTopic =
   | "storefront.changed"
   | "category.changed"
   | "staff_limit.changed"
-  | "server_event.send";
+  | "server_event.send"
+  | "operator.alert";
 
 export type OutboxPayload = Record<string, unknown>;
 
