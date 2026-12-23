@@ -18854,6 +18854,1300 @@
         }
       }
     },
+    "/v1/platform/addon-purchases": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "in": "query",
+            "name": "page",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "page_size",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": "queued,in_progress",
+              "type": "string"
+            },
+            "in": "query",
+            "name": "status",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "addon_code": {
+                                "type": "string"
+                              },
+                              "addon_name": {
+                                "type": "string"
+                              },
+                              "price": {
+                                "type": "number"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "awaiting_payment",
+                                  "queued",
+                                  "in_progress",
+                                  "done",
+                                  "cancelled"
+                                ]
+                              },
+                              "answers": {
+                                "type": "object",
+                                "additionalProperties": {}
+                              },
+                              "operator_note": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "operator_note_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "cancel_reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "invoice": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "draft",
+                                      "issued",
+                                      "paid",
+                                      "void"
+                                    ]
+                                  },
+                                  "total": {
+                                    "type": "number"
+                                  },
+                                  "due_at": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "payment_url": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "number",
+                                  "status",
+                                  "total",
+                                  "due_at",
+                                  "payment_url"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "paid_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "started_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "done_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "cancelled_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "shop_id": {
+                                "type": "string"
+                              },
+                              "shop_name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "addon_code",
+                              "addon_name",
+                              "price",
+                              "status",
+                              "answers",
+                              "operator_note",
+                              "operator_note_at",
+                              "cancel_reason",
+                              "invoice",
+                              "created_at",
+                              "paid_at",
+                              "started_at",
+                              "done_at",
+                              "cancelled_at",
+                              "shop_id",
+                              "shop_name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "total": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "total"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/addon-purchases/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "addon_code": {
+                          "type": "string"
+                        },
+                        "addon_name": {
+                          "type": "string"
+                        },
+                        "price": {
+                          "type": "number"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "awaiting_payment",
+                            "queued",
+                            "in_progress",
+                            "done",
+                            "cancelled"
+                          ]
+                        },
+                        "answers": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        "operator_note": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "operator_note_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cancel_reason": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "invoice": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "draft",
+                                "issued",
+                                "paid",
+                                "void"
+                              ]
+                            },
+                            "total": {
+                              "type": "number"
+                            },
+                            "due_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "payment_url": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "number",
+                            "status",
+                            "total",
+                            "due_at",
+                            "payment_url"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "paid_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "started_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "done_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cancelled_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "shop_id": {
+                          "type": "string"
+                        },
+                        "shop_name": {
+                          "type": "string"
+                        },
+                        "shop_billing_email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "products": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "addon_code",
+                        "addon_name",
+                        "price",
+                        "status",
+                        "answers",
+                        "operator_note",
+                        "operator_note_at",
+                        "cancel_reason",
+                        "invoice",
+                        "created_at",
+                        "paid_at",
+                        "started_at",
+                        "done_at",
+                        "cancelled_at",
+                        "shop_id",
+                        "shop_name",
+                        "shop_billing_email",
+                        "products"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/addon-purchases/{id}/start": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "addon_code": {
+                          "type": "string"
+                        },
+                        "addon_name": {
+                          "type": "string"
+                        },
+                        "price": {
+                          "type": "number"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "awaiting_payment",
+                            "queued",
+                            "in_progress",
+                            "done",
+                            "cancelled"
+                          ]
+                        },
+                        "answers": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        "operator_note": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "operator_note_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cancel_reason": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "invoice": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "draft",
+                                "issued",
+                                "paid",
+                                "void"
+                              ]
+                            },
+                            "total": {
+                              "type": "number"
+                            },
+                            "due_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "payment_url": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "number",
+                            "status",
+                            "total",
+                            "due_at",
+                            "payment_url"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "paid_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "started_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "done_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cancelled_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "shop_id": {
+                          "type": "string"
+                        },
+                        "shop_name": {
+                          "type": "string"
+                        },
+                        "shop_billing_email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "products": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "addon_code",
+                        "addon_name",
+                        "price",
+                        "status",
+                        "answers",
+                        "operator_note",
+                        "operator_note_at",
+                        "cancel_reason",
+                        "invoice",
+                        "created_at",
+                        "paid_at",
+                        "started_at",
+                        "done_at",
+                        "cancelled_at",
+                        "shop_id",
+                        "shop_name",
+                        "shop_billing_email",
+                        "products"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/addon-purchases/{id}/done": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "addon_code": {
+                          "type": "string"
+                        },
+                        "addon_name": {
+                          "type": "string"
+                        },
+                        "price": {
+                          "type": "number"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "awaiting_payment",
+                            "queued",
+                            "in_progress",
+                            "done",
+                            "cancelled"
+                          ]
+                        },
+                        "answers": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        "operator_note": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "operator_note_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cancel_reason": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "invoice": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "draft",
+                                "issued",
+                                "paid",
+                                "void"
+                              ]
+                            },
+                            "total": {
+                              "type": "number"
+                            },
+                            "due_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "payment_url": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "number",
+                            "status",
+                            "total",
+                            "due_at",
+                            "payment_url"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "paid_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "started_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "done_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cancelled_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "shop_id": {
+                          "type": "string"
+                        },
+                        "shop_name": {
+                          "type": "string"
+                        },
+                        "shop_billing_email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "products": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "addon_code",
+                        "addon_name",
+                        "price",
+                        "status",
+                        "answers",
+                        "operator_note",
+                        "operator_note_at",
+                        "cancel_reason",
+                        "invoice",
+                        "created_at",
+                        "paid_at",
+                        "started_at",
+                        "done_at",
+                        "cancelled_at",
+                        "shop_id",
+                        "shop_name",
+                        "shop_billing_email",
+                        "products"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/addon-purchases/{id}/cancel": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "addon_code": {
+                          "type": "string"
+                        },
+                        "addon_name": {
+                          "type": "string"
+                        },
+                        "price": {
+                          "type": "number"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "awaiting_payment",
+                            "queued",
+                            "in_progress",
+                            "done",
+                            "cancelled"
+                          ]
+                        },
+                        "answers": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        "operator_note": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "operator_note_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cancel_reason": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "invoice": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "draft",
+                                "issued",
+                                "paid",
+                                "void"
+                              ]
+                            },
+                            "total": {
+                              "type": "number"
+                            },
+                            "due_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "payment_url": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "number",
+                            "status",
+                            "total",
+                            "due_at",
+                            "payment_url"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "paid_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "started_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "done_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cancelled_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "shop_id": {
+                          "type": "string"
+                        },
+                        "shop_name": {
+                          "type": "string"
+                        },
+                        "shop_billing_email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "products": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "addon_code",
+                        "addon_name",
+                        "price",
+                        "status",
+                        "answers",
+                        "operator_note",
+                        "operator_note_at",
+                        "cancel_reason",
+                        "invoice",
+                        "created_at",
+                        "paid_at",
+                        "started_at",
+                        "done_at",
+                        "cancelled_at",
+                        "shop_id",
+                        "shop_name",
+                        "shop_billing_email",
+                        "products"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/addon-purchases/{id}/note": {
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "note"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "addon_code": {
+                          "type": "string"
+                        },
+                        "addon_name": {
+                          "type": "string"
+                        },
+                        "price": {
+                          "type": "number"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "awaiting_payment",
+                            "queued",
+                            "in_progress",
+                            "done",
+                            "cancelled"
+                          ]
+                        },
+                        "answers": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        "operator_note": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "operator_note_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cancel_reason": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "invoice": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "draft",
+                                "issued",
+                                "paid",
+                                "void"
+                              ]
+                            },
+                            "total": {
+                              "type": "number"
+                            },
+                            "due_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "payment_url": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "number",
+                            "status",
+                            "total",
+                            "due_at",
+                            "payment_url"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "paid_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "started_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "done_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cancelled_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "shop_id": {
+                          "type": "string"
+                        },
+                        "shop_name": {
+                          "type": "string"
+                        },
+                        "shop_billing_email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "products": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "addon_code",
+                        "addon_name",
+                        "price",
+                        "status",
+                        "answers",
+                        "operator_note",
+                        "operator_note_at",
+                        "cancel_reason",
+                        "invoice",
+                        "created_at",
+                        "paid_at",
+                        "started_at",
+                        "done_at",
+                        "cancelled_at",
+                        "shop_id",
+                        "shop_name",
+                        "shop_billing_email",
+                        "products"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/shop/payment-account": {
       "get": {
         "responses": {

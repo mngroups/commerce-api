@@ -152,3 +152,28 @@ export const addonPatchSchema = addonBodySchema.partial();
 export type AddonBody = z.infer<typeof addonBodySchema>;
 export type AddonPatch = z.infer<typeof addonPatchSchema>;
 export const addonListSchema = z.object({ items: z.array(addonViewSchema) });
+
+export const operatorPurchaseViewSchema = purchaseViewSchema.extend({
+  shop_id: z.string(),
+  shop_name: z.string(),
+  shop_billing_email: z.string().nullable(),
+  products: z.array(z.object({ id: z.string(), name: z.string() })),
+});
+export type OperatorPurchaseView = z.infer<typeof operatorPurchaseViewSchema>;
+export const operatorPurchaseListSchema = z.object({
+  items: z.array(purchaseViewSchema.extend({ shop_id: z.string(), shop_name: z.string() })),
+  total: z.number(),
+});
+export const operatorQuerySchema = pageQuerySchema.extend({
+  status: z
+    .string()
+    .default("queued,in_progress")
+    .transform((v) => v.split(",").filter(Boolean))
+    .pipe(z.array(z.enum(ADDON_PURCHASE_STATUSES)).min(1)),
+});
+export const cancelBodySchema = z.object({
+  reason: z.string().trim().min(1, MESSAGES_ADDONS.reasonRequired).max(200),
+});
+export const noteBodySchema = z.object({
+  note: z.string().trim().max(2000).nullable(),
+});

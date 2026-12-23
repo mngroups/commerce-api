@@ -8,9 +8,14 @@ import {
   addonPatchSchema,
   addonViewSchema,
   buyBodySchema,
+  cancelBodySchema,
   catalogSchema,
   codeParamsSchema,
   idParamsSchema,
+  noteBodySchema,
+  operatorPurchaseListSchema,
+  operatorPurchaseViewSchema,
+  operatorQuerySchema,
   pageQuerySchema,
   purchaseListSchema,
   purchaseViewSchema,
@@ -123,6 +128,65 @@ export const addonRoutes: FastifyPluginAsyncZod<{ service: AddonsService }> = as
     },
     async (request, reply) => {
       reply.ok(await service.updateAddon(request.params.id, request.body));
+    }
+  );
+
+  const opPurchase = { 200: envelopeSchema(operatorPurchaseViewSchema) };
+
+  app.get(
+    "/v1/platform/addon-purchases",
+    {
+      ...operator,
+      schema: {
+        querystring: operatorQuerySchema,
+        response: { 200: envelopeSchema(operatorPurchaseListSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await service.queue(request.query));
+    }
+  );
+
+  app.get(
+    "/v1/platform/addon-purchases/:id",
+    { ...operator, schema: { params: idParamsSchema, response: opPurchase } },
+    async (request, reply) => {
+      reply.ok(await service.operatorPurchase(request.params.id));
+    }
+  );
+
+  app.post(
+    "/v1/platform/addon-purchases/:id/start",
+    { ...operator, schema: { params: idParamsSchema, response: opPurchase } },
+    async (request, reply) => {
+      reply.ok(await service.start(request.params.id));
+    }
+  );
+
+  app.post(
+    "/v1/platform/addon-purchases/:id/done",
+    { ...operator, schema: { params: idParamsSchema, response: opPurchase } },
+    async (request, reply) => {
+      reply.ok(await service.done(request.params.id));
+    }
+  );
+
+  app.post(
+    "/v1/platform/addon-purchases/:id/cancel",
+    {
+      ...operator,
+      schema: { params: idParamsSchema, body: cancelBodySchema, response: opPurchase },
+    },
+    async (request, reply) => {
+      reply.ok(await service.cancelByOperator(request.params.id, request.body.reason));
+    }
+  );
+
+  app.put(
+    "/v1/platform/addon-purchases/:id/note",
+    { ...operator, schema: { params: idParamsSchema, body: noteBodySchema, response: opPurchase } },
+    async (request, reply) => {
+      reply.ok(await service.setNote(request.params.id, request.body.note));
     }
   );
 };

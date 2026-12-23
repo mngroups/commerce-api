@@ -1,11 +1,11 @@
 import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
-import type { AddonFormField, AddonRow } from "../../db/schema/index.js";
+import type { AddonFormField, AddonPurchaseStatus, AddonRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { isUniqueViolation } from "../../lib/db-errors.js";
 import type { IssueDeps } from "../billing/issue.js";
-import { blockedReason, buyAddon, payAgain, sellerCancel } from "./purchase.js";
+import { blockedReason, buyAddon, cancelAwaiting, payAgain, sellerCancel } from "./purchase.js";
 import { type PurchaseWithInvoice, addonsRepository as repo } from "./repository.js";
 import {
   type AddonBody,
@@ -13,6 +13,7 @@ import {
   type AddonView,
   type Catalog,
   MESSAGES_ADDONS,
+  type OperatorPurchaseView,
   type PurchaseView,
 } from "./schema.js";
 
@@ -92,6 +93,38 @@ export function createAddonsService(db: Db, deps: Partial<IssueDeps> = {}) {
     }
   }
 
+  async function operatorPurchase(id: string): Promise<OperatorPurchaseView> {
+    // system: operators see every shop.
+    return withSystem(db, async (tx) => {
+      const row = await repo.purchase(tx, id);
+      if (!row) throw new AppError(404, MESSAGES_ADDONS.purchaseNotFound);
+      const shop = await repo.shop(tx, row.purchase.shopId);
+      const ids = (row.purchase.answers as { product_ids?: string[] }).product_ids ?? [];
+      return {
+        ...toPurchaseView(row),
+        shop_id: row.purchase.shopId,
+        shop_name: shop?.name ?? "",
+        shop_billing_email: shop?.billingEmail ?? null,
+        products: await repo.productNames(tx, row.purchase.shopId, ids),
+      };
+    });
+  }
+
+  async function move(
+    id: string,
+    from: AddonPurchaseStatus,
+    to: { status: AddonPurchaseStatus; startedAt?: Date; doneAt?: Date }
+  ): Promise<OperatorPurchaseView> {
+    // system: operators act on any shop's purchase.
+    await withSystem(db, async (tx) => {
+      const row = await repo.purchase(tx, id, { lock: true });
+      if (!row) throw new AppError(404, MESSAGES_ADDONS.purchaseNotFound);
+      if (row.purchase.status !== from) throw new AppError(422, MESSAGES_ADDONS.badTransition);
+      await repo.updatePurchase(tx, id, to);
+    });
+    return operatorPurchase(id);
+  }
+
   return {
     /** Seller: the active catalog and whether this shop may buy. */
     catalog(caller: ShopCaller): Promise<Catalog> {
@@ -140,6 +173,78 @@ export function createAddonsService(db: Db, deps: Partial<IssueDeps> = {}) {
     async cancel(caller: ShopCaller, id: string): Promise<PurchaseView> {
       await sellerCancel(db, caller, id, new Date(), issueDeps);
       return sellerView(caller, id);
+    },
+
+    /** Operator: purchases in the given statuses, oldest paid first. */
+    queue(q: { page: number; page_size: number; status: AddonPurchaseStatus[] }) {
+      // system: operators see every shop.
+      return withSystem(db, async (tx) => {
+        const { rows, total } = await repo.purchases(tx, {
+          statuses: q.status,
+          oldestPaidFirst: true,
+          offset: (q.page - 1) * q.page_size,
+          limit: q.page_size,
+        });
+        return {
+          items: rows.map((r) => ({
+            ...toPurchaseView(r),
+            shop_id: r.purchase.shopId,
+            shop_name: r.shopName,
+          })),
+          total,
+        };
+      });
+    },
+
+    operatorPurchase,
+
+    /** queued → in_progress. */
+    start(id: string): Promise<OperatorPurchaseView> {
+      return move(id, "queued", { status: "in_progress", startedAt: new Date() });
+    },
+
+    /** in_progress → done. */
+    done(id: string): Promise<OperatorPurchaseView> {
+      return move(id, "in_progress", { status: "done", doneAt: new Date() });
+    },
+
+    /** Any open purchase → cancelled; an unpaid one also voids its invoice. */
+    async cancelByOperator(id: string, reason: string): Promise<OperatorPurchaseView> {
+      const now = new Date();
+      // system: operators act on any shop's purchase.
+      const row = await withSystem(db, (tx) => repo.purchase(tx, id));
+      if (!row) throw new AppError(404, MESSAGES_ADDONS.purchaseNotFound);
+      const { status } = row.purchase;
+      if (status === "awaiting_payment") {
+        await cancelAwaiting(db, id, row.invoice.id, reason, now, issueDeps);
+      } else if (status === "queued" || status === "in_progress") {
+        // system: as above.
+        await withSystem(db, (tx) =>
+          repo.updatePurchase(tx, id, {
+            status: "cancelled",
+            cancelledAt: now,
+            cancelReason: reason,
+          })
+        );
+      } else {
+        throw new AppError(422, MESSAGES_ADDONS.badTransition);
+      }
+      return operatorPurchase(id);
+    },
+
+    /** The note the seller reads; null clears it. */
+    async setNote(id: string, note: string | null): Promise<OperatorPurchaseView> {
+      // system: operators act on any shop's purchase.
+      await withSystem(db, async (tx) => {
+        if (!(await repo.purchase(tx, id))) {
+          throw new AppError(404, MESSAGES_ADDONS.purchaseNotFound);
+        }
+        await repo.updatePurchase(tx, id, {
+          operatorNote: note || null,
+          operatorNoteAt: note ? new Date() : null,
+        });
+      });
+      return operatorPurchase(id);
     },
 
     /** Operator: the whole catalog, inactive included. */

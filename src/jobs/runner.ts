@@ -1,6 +1,7 @@
 import type { AdsClients } from "../adapters/ads/conversions.js";
 import type { Db } from "../db/client.js";
 import type { Env } from "../env.js";
+import { expireAddonPurchases } from "../features/addons/expire.js";
 import { purgeOldEvents } from "../features/analytics/service.js";
 import { buildDrafts } from "../features/billing/build.js";
 import { applyOverdue } from "../features/billing/overdue.js";
@@ -121,8 +122,14 @@ export function createJobs(deps: {
           deps.log?.error({ err }, "queueing staff limits failed");
         }
       }
+      let expired = 0;
+      try {
+        expired = await expireAddonPurchases(deps.db, now, deps.log);
+      } catch (err) {
+        deps.log?.error({ err }, "add-on expiry failed");
+      }
       const overdue = await applyOverdue(deps.db, now);
-      return drafts.created + drafts.updated + overdue.pastDue + overdue.suspended;
+      return drafts.created + drafts.updated + expired + overdue.pastDue + overdue.suspended;
     },
     shipments: () => recoverShipments(deps.db, deps.couriers.sync, new Date(), deps.log),
   };
