@@ -13,6 +13,8 @@ import { billingRepository as repo } from "./repository.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const DUE_DAYS = 14;
+/** An add-on invoice is due when its payment link lapses (Midtrans caps links at 7 days). */
+export const ADDON_DUE_DAYS = 7;
 /** The payment link outlives the due date until the suspension point. */
 const LINK_DAYS_AFTER_DUE = 30;
 /** Gateways want a payer email; used when the shop has no billing email yet. */
@@ -74,7 +76,7 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
   const { gateway, credentials } = deps;
   if (!gateway || !credentials) throw new AppError(503, MESSAGES_BILLING.noGateway);
   // system: operators issue any shop's invoice; the invoice names its shop.
-  const { inv, shop } = await withSystem(db, async (tx) => {
+  const { inv, shop, addonName } = await withSystem(db, async (tx) => {
     let row = await repo.byId(tx, id, { lock: true });
     if (!row) throw new AppError(404, MESSAGES_BILLING.notFound);
     if (row.status === "draft") {
@@ -82,21 +84,35 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
       row = await repo.updateInvoice(tx, row.id, {
         status: "issued",
         issuedAt: now,
-        dueAt: new Date(now.getTime() + DUE_DAYS * DAY_MS),
+        dueAt: new Date(
+          now.getTime() + (row.kind === "addon" ? ADDON_DUE_DAYS : DUE_DAYS) * DAY_MS
+        ),
       });
     } else if (row.status !== "issued") {
       throw new AppError(422, MESSAGES_BILLING.notDraft);
     }
-    return { inv: row, shop: await repo.shopBilling(tx, row.shopId) };
+    const addonName =
+      row.kind === "addon"
+        ? ((await repo.lines(tx, [row.id])).find((l) => l.kind === "addon")?.description ?? "")
+        : null;
+    return { inv: row, shop: await repo.shopBilling(tx, row.shopId), addonName };
   });
   const linkExpired = Boolean(inv.paymentExpiresAt && inv.paymentExpiresAt <= now);
   if (inv.paymentUrl && !linkExpired) return inv.id;
 
   const payable = { kind: "platform_invoice" as const, id: inv.id, number: inv.number };
   const dueAt = inv.dueAt as Date;
-  const expiresAt = new Date(
-    Math.max(dueAt.getTime() + LINK_DAYS_AFTER_DUE * DAY_MS, now.getTime() + DUE_DAYS * DAY_MS)
-  );
+  // A monthly link outlives the due date until the suspension point; an add-on link lapses
+  // on its due date (a later "Bayar" makes a fresh one).
+  const expiresAt =
+    addonName !== null
+      ? new Date(Math.max(dueAt.getTime(), now.getTime() + ADDON_DUE_DAYS * DAY_MS))
+      : new Date(
+          Math.max(
+            dueAt.getTime() + LINK_DAYS_AFTER_DUE * DAY_MS,
+            now.getTime() + DUE_DAYS * DAY_MS
+          )
+        );
   let payment: Awaited<ReturnType<PaymentGateway["createPayment"]>>;
   try {
     // An expired link is replaced outright; otherwise reuse a payment a lost response made.
@@ -131,11 +147,18 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
       await enqueue(tx, {
         shopId: inv.shopId,
         topic: "notification.send",
-        payload: mailPayload(
-          shop.billingEmail,
-          `Tagihan Omza ${inv.number}`,
-          invoiceMail(inv, shop, payment.redirectUrl)
-        ),
+        payload:
+          addonName !== null
+            ? mailPayload(
+                shop.billingEmail,
+                `Tagihan add-on Omza ${inv.number}`,
+                addonInvoiceMail(inv, shop, addonName, payment.redirectUrl)
+              )
+            : mailPayload(
+                shop.billingEmail,
+                `Tagihan Omza ${inv.number}`,
+                invoiceMail(inv, shop, payment.redirectUrl)
+              ),
       });
     }
     return true;
@@ -169,6 +192,25 @@ function invoiceMail(
       { label: "Jatuh tempo", value: formatLocal(inv.dueAt as Date, shop.timezone) },
     ],
     action: { label: "Bayar tagihan", url },
+  };
+}
+
+function addonInvoiceMail(
+  inv: PlatformInvoiceRow,
+  shop: { name: string; timezone: ShopTimezone },
+  addonName: string,
+  url: string
+): MailContent {
+  return {
+    from: "omza",
+    title: "Tagihan add-on Omza",
+    intro: `Halo ${shop.name}, ini tagihan untuk ${addonName}. Tim kami mulai mengerjakan setelah pembayaran diterima.`,
+    rows: [
+      { label: "Nomor", value: inv.number as string },
+      { label: "Total", value: formatRupiah(inv.total) },
+      { label: "Jatuh tempo", value: formatLocal(inv.dueAt as Date, shop.timezone) },
+    ],
+    action: { label: "Bayar sekarang", url },
   };
 }
 

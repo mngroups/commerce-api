@@ -186,3 +186,27 @@ describe("buildDrafts", () => {
     expect(numbers).toEqual(["OMZ/2612/0001", "OMZ/2612/0002"]);
   });
 });
+
+describe("buildDrafts and add-on invoices", () => {
+  it("drafts the monthly invoice even when an add-on invoice exists for that period", async () => {
+    await seedSubscription(t.db, SHOP_A, { plan: "tumbuh", status: "trial" });
+    await fee(SHOP_A, -3000, "2026-12-10T03:00:00Z");
+    await t.db.insert(platformInvoices).values({
+      shopId: SHOP_A,
+      period: "2026-12",
+      number: "OMZ/2612/0009",
+      kind: "addon",
+      status: "issued",
+      total: 750_000,
+    });
+    await buildDrafts(t.db, NOW);
+    const rows = await t.db
+      .select()
+      .from(platformInvoices)
+      .where(eq(platformInvoices.shopId, SHOP_A));
+    expect(rows.map((r) => [r.kind, r.status, r.total]).sort()).toEqual([
+      ["addon", "issued", 750_000],
+      ["monthly", "draft", 3000],
+    ]);
+  });
+});

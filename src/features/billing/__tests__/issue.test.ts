@@ -210,3 +210,58 @@ describe("without MN's Xendit keys", () => {
     expect(after?.status).toBe("draft");
   });
 });
+
+describe("issuing an add-on invoice", () => {
+  async function addonDraft() {
+    const [inv] = await h()
+      .db.insert(platformInvoices)
+      .values({
+        shopId: SHOP_A,
+        period: "2026-12",
+        number: "OMZ/2612/0002",
+        kind: "addon",
+        total: 750_000,
+      })
+      .returning();
+    await h().db.insert(platformInvoiceLines).values({
+      invoiceId: inv!.id,
+      shopId: SHOP_A,
+      kind: "addon",
+      description: "Setup Iklan Meta",
+      amount: 750_000,
+      createdBy: "system",
+    });
+    return inv!;
+  }
+
+  it("is due in 7 days and its link expires then", async () => {
+    const inv = await addonDraft();
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(res.statusCode).toBe(200);
+    const data = res.json().data;
+    const due = new Date(data.due_at).getTime() - new Date(data.issued_at).getTime();
+    expect(due).toBe(7 * 24 * 3600_000);
+    const [row] = await h()
+      .db.select()
+      .from(platformInvoices)
+      .where(eq(platformInvoices.id, inv.id));
+    expect(row!.paymentExpiresAt?.getTime()).toBe(row!.dueAt?.getTime());
+  });
+
+  it("mails the seller a bill naming the add-on", async () => {
+    const inv = await addonDraft();
+    await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    const mails = await h().db.select().from(outbox).where(eq(outbox.topic, "notification.send"));
+    expect(mails).toHaveLength(1);
+    expect(mails[0]?.payload).toMatchObject({
+      to: "pemilik@toko-a.id",
+      subject: "Tagihan add-on Omza OMZ/2612/0002",
+    });
+    expect(mails[0]?.payload.content).toMatchObject({
+      title: "Tagihan add-on Omza",
+      intro:
+        "Halo Toko toko-a, ini tagihan untuk Setup Iklan Meta. Tim kami mulai mengerjakan setelah pembayaran diterima.",
+      action: { label: "Bayar sekarang", url: "https://pay.test/inv_1" },
+    });
+  });
+});

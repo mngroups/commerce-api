@@ -14,7 +14,9 @@ import {
 } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
+  addonPurchases,
   CURRENT_SUBSCRIPTION_STATUSES,
+  type InvoiceKind,
   type InvoiceStatus,
   ledgerEntries,
   type PlanRow,
@@ -79,6 +81,7 @@ export const billingRepository = {
         and(
           eq(platformInvoices.shopId, shopId),
           eq(platformInvoices.period, period),
+          eq(platformInvoices.kind, "monthly"),
           ne(platformInvoices.status, "void")
         )
       )
@@ -103,6 +106,7 @@ export const billingRepository = {
       .set(rule === "pastDue" ? { pastDueAppliedAt: now } : { suspendAppliedAt: now })
       .where(
         and(
+          eq(platformInvoices.kind, "monthly"),
           eq(platformInvoices.status, "issued"),
           lt(platformInvoices.dueAt, cutoff),
           isNull(column)
@@ -169,7 +173,13 @@ export const billingRepository = {
       })
       .from(platformInvoices)
       .innerJoin(shops, eq(shops.id, platformInvoices.shopId))
-      .where(and(eq(platformInvoices.status, "issued"), lt(platformInvoices.dueAt, now)))
+      .where(
+        and(
+          eq(platformInvoices.kind, "monthly"),
+          eq(platformInvoices.status, "issued"),
+          lt(platformInvoices.dueAt, now)
+        )
+      )
       .orderBy(platformInvoices.dueAt);
   },
 
@@ -181,6 +191,7 @@ export const billingRepository = {
       .where(
         and(
           eq(platformInvoices.shopId, shopId),
+          eq(platformInvoices.kind, "monthly"),
           eq(platformInvoices.status, "issued"),
           lt(platformInvoices.dueAt, cutoff)
         )
@@ -278,6 +289,16 @@ export const billingRepository = {
   },
 
   /** `OMZ/YYMM/NNNN`, sequential per period; the lock makes concurrent drafts take turns. */
+  /** The add-on purchase behind each add-on invoice, by invoice id. */
+  async addonPurchaseIds(tx: Db, invoiceIds: string[]): Promise<Map<string, string>> {
+    if (invoiceIds.length === 0) return new Map();
+    const rows = await tx
+      .select({ id: addonPurchases.id, invoiceId: addonPurchases.invoiceId })
+      .from(addonPurchases)
+      .where(inArray(addonPurchases.invoiceId, invoiceIds));
+    return new Map(rows.map((r) => [r.invoiceId, r.id]));
+  },
+
   async nextNumber(tx: Db, period: string): Promise<string> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice-number:${period}`}))`);
     const [row] = await tx
@@ -295,6 +316,7 @@ export const billingRepository = {
       shopId?: string;
       statuses?: readonly InvoiceStatus[];
       period?: string;
+      kind?: InvoiceKind;
       offset: number;
       limit: number;
     }
@@ -303,6 +325,7 @@ export const billingRepository = {
     if (p.shopId) filters.push(eq(platformInvoices.shopId, p.shopId));
     if (p.statuses) filters.push(inArray(platformInvoices.status, [...p.statuses]));
     if (p.period) filters.push(eq(platformInvoices.period, p.period));
+    if (p.kind) filters.push(eq(platformInvoices.kind, p.kind));
     const where = filters.length ? and(...filters) : undefined;
     const [rows, totals] = await Promise.all([
       tx

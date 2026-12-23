@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { INVOICE_LINE_KINDS, INVOICE_STATUSES } from "../../db/schema/index.js";
+import { INVOICE_KINDS, INVOICE_LINE_KINDS, INVOICE_STATUSES } from "../../db/schema/index.js";
 
 export const invoiceLineViewSchema = z.object({
   id: z.string(),
@@ -15,6 +15,9 @@ export const invoiceViewSchema = z.object({
   shop_id: z.string(),
   shop_name: z.string(),
   period: z.string(),
+  kind: z.enum(INVOICE_KINDS),
+  /** The add-on purchase an `addon` invoice pays for; null on monthly invoices. */
+  addon_purchase_id: z.string().nullable(),
   number: z.string(),
   status: z.enum(INVOICE_STATUSES),
   total: z.number(),
@@ -37,6 +40,7 @@ export const sellerInvoiceQuerySchema = z.object(page);
 export const platformInvoiceQuerySchema = z.object({
   ...page,
   status: z.enum(INVOICE_STATUSES).optional(),
+  kind: z.enum(INVOICE_KINDS).optional(),
   period: z
     .string()
     .regex(/^\d{4}-\d{2}$/)

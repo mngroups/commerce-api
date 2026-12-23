@@ -15631,6 +15631,17 @@
                               "period": {
                                 "type": "string"
                               },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "monthly",
+                                  "addon"
+                                ]
+                              },
+                              "addon_purchase_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "number": {
                                 "type": "string"
                               },
@@ -15676,7 +15687,8 @@
                                         "subscription",
                                         "setup",
                                         "mall_fee",
-                                        "adjustment"
+                                        "adjustment",
+                                        "addon"
                                       ]
                                     },
                                     "description": {
@@ -15709,6 +15721,8 @@
                               "shop_id",
                               "shop_name",
                               "period",
+                              "kind",
+                              "addon_purchase_id",
                               "number",
                               "status",
                               "total",
@@ -15800,6 +15814,17 @@
                         "period": {
                           "type": "string"
                         },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "monthly",
+                            "addon"
+                          ]
+                        },
+                        "addon_purchase_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "number": {
                           "type": "string"
                         },
@@ -15845,7 +15870,8 @@
                                   "subscription",
                                   "setup",
                                   "mall_fee",
-                                  "adjustment"
+                                  "adjustment",
+                                  "addon"
                                 ]
                               },
                               "description": {
@@ -15878,6 +15904,8 @@
                         "shop_id",
                         "shop_name",
                         "period",
+                        "kind",
+                        "addon_purchase_id",
                         "number",
                         "status",
                         "total",
@@ -15946,6 +15974,18 @@
           {
             "schema": {
               "type": "string",
+              "enum": [
+                "monthly",
+                "addon"
+              ]
+            },
+            "in": "query",
+            "name": "kind",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
               "pattern": "^\\d{4}-\\d{2}$"
             },
             "in": "query",
@@ -15998,6 +16038,17 @@
                               "period": {
                                 "type": "string"
                               },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "monthly",
+                                  "addon"
+                                ]
+                              },
+                              "addon_purchase_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "number": {
                                 "type": "string"
                               },
@@ -16043,7 +16094,8 @@
                                         "subscription",
                                         "setup",
                                         "mall_fee",
-                                        "adjustment"
+                                        "adjustment",
+                                        "addon"
                                       ]
                                     },
                                     "description": {
@@ -16076,6 +16128,8 @@
                               "shop_id",
                               "shop_name",
                               "period",
+                              "kind",
+                              "addon_purchase_id",
                               "number",
                               "status",
                               "total",
@@ -16167,6 +16221,17 @@
                         "period": {
                           "type": "string"
                         },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "monthly",
+                            "addon"
+                          ]
+                        },
+                        "addon_purchase_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "number": {
                           "type": "string"
                         },
@@ -16212,7 +16277,8 @@
                                   "subscription",
                                   "setup",
                                   "mall_fee",
-                                  "adjustment"
+                                  "adjustment",
+                                  "addon"
                                 ]
                               },
                               "description": {
@@ -16245,6 +16311,8 @@
                         "shop_id",
                         "shop_name",
                         "period",
+                        "kind",
+                        "addon_purchase_id",
                         "number",
                         "status",
                         "total",
@@ -16351,6 +16419,17 @@
                         "period": {
                           "type": "string"
                         },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "monthly",
+                            "addon"
+                          ]
+                        },
+                        "addon_purchase_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "number": {
                           "type": "string"
                         },
@@ -16396,7 +16475,8 @@
                                   "subscription",
                                   "setup",
                                   "mall_fee",
-                                  "adjustment"
+                                  "adjustment",
+                                  "addon"
                                 ]
                               },
                               "description": {
@@ -16429,6 +16509,8 @@
                         "shop_id",
                         "shop_name",
                         "period",
+                        "kind",
+                        "addon_purchase_id",
                         "number",
                         "status",
                         "total",
@@ -16519,6 +16601,17 @@
                         "period": {
                           "type": "string"
                         },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "monthly",
+                            "addon"
+                          ]
+                        },
+                        "addon_purchase_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "number": {
                           "type": "string"
                         },
@@ -16564,7 +16657,8 @@
                                   "subscription",
                                   "setup",
                                   "mall_fee",
-                                  "adjustment"
+                                  "adjustment",
+                                  "addon"
                                 ]
                               },
                               "description": {
@@ -16597,6 +16691,8 @@
                         "shop_id",
                         "shop_name",
                         "period",
+                        "kind",
+                        "addon_purchase_id",
                         "number",
                         "status",
                         "total",
@@ -16677,6 +16773,17 @@
                         "period": {
                           "type": "string"
                         },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "monthly",
+                            "addon"
+                          ]
+                        },
+                        "addon_purchase_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "number": {
                           "type": "string"
                         },
@@ -16722,7 +16829,8 @@
                                   "subscription",
                                   "setup",
                                   "mall_fee",
-                                  "adjustment"
+                                  "adjustment",
+                                  "addon"
                                 ]
                               },
                               "description": {
@@ -16755,6 +16863,8 @@
                         "shop_id",
                         "shop_name",
                         "period",
+                        "kind",
+                        "addon_purchase_id",
                         "number",
                         "status",
                         "total",
@@ -16835,6 +16945,17 @@
                         "period": {
                           "type": "string"
                         },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "monthly",
+                            "addon"
+                          ]
+                        },
+                        "addon_purchase_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "number": {
                           "type": "string"
                         },
@@ -16880,7 +17001,8 @@
                                   "subscription",
                                   "setup",
                                   "mall_fee",
-                                  "adjustment"
+                                  "adjustment",
+                                  "addon"
                                 ]
                               },
                               "description": {
@@ -16913,6 +17035,8 @@
                         "shop_id",
                         "shop_name",
                         "period",
+                        "kind",
+                        "addon_purchase_id",
                         "number",
                         "status",
                         "total",
