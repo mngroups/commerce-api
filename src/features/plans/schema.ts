@@ -1,3 +1,4 @@
+import { shopPlanFeatureSchema } from "@mono/commerce";
 import { z } from "zod";
 import { PLAN_CODES, SUBSCRIPTION_STATUSES } from "../../db/schema/index.js";
 
@@ -41,6 +42,8 @@ export const shopPlanSchema = z.object({
     customer_export: z.string().nullable(),
     custom_logo: z.string().nullable(),
   }),
+  /** The feature catalog, in catalog order: what the shop has and which plan unlocks the rest. */
+  features: z.array(shopPlanFeatureSchema),
   single_shop: z.boolean(),
 });
 
@@ -67,6 +70,24 @@ export const planViewSchema = z.object({
   active: z.boolean(),
 });
 export const planListSchema = z.object({ items: z.array(planViewSchema) });
+
+/**
+ * `GET /v1/public/plans`: an active plan for the public pricing page. No prices, fees or
+ * subscription data; `null` limits mean unlimited.
+ */
+export const publicPlanSchema = z.object({
+  code: z.enum(PLAN_CODES),
+  name: z.string(),
+  max_products: z.number().nullable(),
+  max_staff: z.number().nullable(),
+  themes: z.number().nullable(),
+  /** One entry per catalog feature, in catalog order. */
+  features: z.array(
+    z.object({ key: z.string(), label: z.string(), description: z.string(), has: z.boolean() })
+  ),
+});
+export const publicPlanListSchema = z.array(publicPlanSchema);
+export type PublicPlan = z.infer<typeof publicPlanSchema>;
 
 export const subscriptionViewSchema = z.object({
   id: z.string(),

@@ -1,3 +1,4 @@
+import { PLAN_FEATURES, type ShopPlanFeature } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
@@ -10,6 +11,7 @@ import { plansRepository as repo } from "./repository.js";
 import type {
   ChangeSubscriptionBody,
   PlanView,
+  PublicPlan,
   ShopBrand,
   ShopPlan,
   StaffUsage,
@@ -166,22 +168,48 @@ export function hasAdvancedAnalytics(
   return hasFeature(tx, shopId, "analytics_advanced", opts);
 }
 
+/** Boolean limit keys: every one of them has a catalog entry in `PLAN_FEATURES`. */
+type BooleanLimitKey = {
+  [K in keyof PlanLimits]: PlanLimits[K] extends boolean ? K : never;
+}[keyof PlanLimits];
+
+/** The cheapest active plan (`all` is ordered by price) that `allows`, or null. */
+const cheapestWith = (all: PlanRow[], allows: (l: PlanLimits) => boolean): string | null =>
+  all.find((p) => p.active && allows(p.limits))?.name ?? null;
+
+/** The cheapest active plan whose limits have the boolean `key`, or null when none has it. */
+const cheapestWithFeature = (all: PlanRow[], key: BooleanLimitKey) =>
+  cheapestWith(all, (l) => l[key] === true);
+
+/** The catalog with what this shop has and which plan unlocks the rest. */
+function featuresOf(all: PlanRow[], limits: PlanLimits | null): ShopPlanFeature[] {
+  return PLAN_FEATURES.map(({ key, label, description }) => {
+    const has = !limits || limits[key] === true;
+    return {
+      key,
+      label,
+      description,
+      has,
+      unlocked_by: has ? null : cheapestWithFeature(all, key),
+    };
+  });
+}
+
 /** The plans that lift the current limits; null where nothing is limited. */
-async function unlocksOf(tx: Db, limits: PlanLimits | null): Promise<ShopPlan["unlocks"]> {
-  const more = async (key: "max_products" | "max_staff") => {
+function unlocksOf(all: PlanRow[], limits: PlanLimits | null): ShopPlan["unlocks"] {
+  const more = (key: "max_products" | "max_staff") => {
     const max = limits?.[key] ?? null;
     if (max === null) return null;
-    return (await upgradeName(tx, (l) => atLeast(l[key], max + 1))) ?? null;
+    return cheapestWith(all, (l) => atLeast(l[key], max + 1));
   };
-  const feature = async (key: Feature) =>
-    !limits || limits[key] ? null : ((await upgradeName(tx, (l) => l[key])) ?? null);
+  const feature = (key: Feature) => (!limits || limits[key] ? null : cheapestWithFeature(all, key));
   return {
-    more_products: await more("max_products"),
-    custom_domain: await feature("custom_domain"),
-    more_staff: await more("max_staff"),
-    vouchers: await feature("vouchers"),
-    customer_export: await feature("customer_export"),
-    custom_logo: await feature("custom_logo"),
+    more_products: more("max_products"),
+    custom_domain: feature("custom_domain"),
+    more_staff: more("max_staff"),
+    vouchers: feature("vouchers"),
+    customer_export: feature("customer_export"),
+    custom_logo: feature("custom_logo"),
   };
 }
 
@@ -314,9 +342,33 @@ async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<Sub
   };
 }
 
+/** What the public pricing page may see of a plan: limits and catalog features, no money. */
+const toPublicPlan = (p: PlanRow): PublicPlan => ({
+  code: p.code,
+  name: p.name,
+  max_products: p.limits.max_products ?? null,
+  max_staff: p.limits.max_staff ?? null,
+  themes: p.limits.themes ?? null,
+  features: PLAN_FEATURES.map(({ key, label, description }) => ({
+    key,
+    label,
+    description,
+    has: p.limits[key] === true,
+  })),
+});
+
+/** The active plans in price order, for the public pricing page. */
+export async function listPublicPlans(db: Db): Promise<PublicPlan[]> {
+  // system: plans is a platform table, and only what is public leaves this function.
+  const rows = await withSystem(db, (tx) => repo.listPlans(tx));
+  return rows.filter((p) => p.active).map(toPublicPlan);
+}
+
 /** MN operators: plans and each shop's subscription. */
 export function createPlatformPlansService(db: Db, opts: { syncStaff: boolean }) {
   return {
+    listPublic: () => listPublicPlans(db),
+
     async listPlans(): Promise<{ items: PlanView[] }> {
       // system: plans is a platform table, read by operators.
       const rows = await withSystem(db, (tx) => repo.listPlans(tx));
@@ -380,6 +432,7 @@ export function createPlansService(
       return withShop(db, caller.shopId, async (tx) => {
         const ent = await entitlementOf(tx, caller.shopId);
         const current = await limitsFor(tx, caller.shopId, plan);
+        const all = await repo.listPlans(tx);
         return {
           plan: ent
             ? { code: ent.plan.code, name: ent.plan.name, monthly_price: ent.plan.monthlyPrice }
@@ -390,7 +443,8 @@ export function createPlansService(
           limits: current?.limits ?? null,
           limits_plan_name: current?.planName ?? null,
           usage: { products: await repo.countProducts(tx, caller.shopId) },
-          unlocks: await unlocksOf(tx, current?.limits ?? null),
+          unlocks: unlocksOf(all, current?.limits ?? null),
+          features: featuresOf(all, current?.limits ?? null),
           single_shop: plan.singleShop,
         };
       });
