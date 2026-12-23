@@ -1,5 +1,6 @@
 import { AppError } from "@mono/server-kit";
-import { AlreadyMovingError } from "../../adapters/shipping/biteship.js";
+import { eq } from "drizzle-orm";
+import { AlreadyMovingError, QUOTA_CODE } from "../../adapters/shipping/biteship.js";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import type {
@@ -10,7 +11,9 @@ import type {
   ShopRow,
   ShopShippingAccountRow,
 } from "../../db/schema/index.js";
+import { shops } from "../../db/schema/index.js";
 import { withShop } from "../../db/with-shop.js";
+import { enqueue } from "../../jobs/outbox.js";
 import type { SecretBox } from "../../lib/secret-box.js";
 import type {
   BookResult,
@@ -20,11 +23,12 @@ import type {
   CourierOrder,
   CourierRate,
 } from "../../ports/courier.js";
+import { mailPayload } from "../mail/content.js";
 import { ordersRepository } from "../orders/repository.js";
 import { MESSAGES_ORDERS } from "../orders/service.js";
 import { channelKind } from "../orders/state-machine.js";
 import { shipmentsRepository } from "../shipments/repository.js";
-import { keyOf, servingAccount, shippingAccountById } from "./accounts.js";
+import { keyOf, noteQuotaProblem, servingAccount, shippingAccountById } from "./accounts.js";
 import { applyCourierOrder } from "./apply.js";
 import { MESSAGES_COD } from "./cod.js";
 import { BOOK_MESSAGES, MESSAGES_SHIPPING } from "./messages.js";
@@ -119,6 +123,33 @@ export function createBookingService(
   ) =>
     withShop(db, shopId, (tx) => applyCourierOrder(tx, { shipmentId, answer, fetchedAt, ...by }));
 
+  /** Marks the account, and tells the seller and the operators, the first time only. */
+  async function reportQuota(tx: Db, shopId: string, accountId: string | null): Promise<void> {
+    const account = accountId && (await shippingAccountById(tx, accountId));
+    if (!account || !(await noteQuotaProblem(tx, account, QUOTA_CODE))) return;
+    const [shop] = await tx
+      .select({ email: shops.billingEmail, name: shops.name })
+      .from(shops)
+      .where(eq(shops.id, shopId));
+    if (shop?.email) {
+      await enqueue(tx, {
+        shopId,
+        topic: "notification.send",
+        payload: mailPayload(shop.email, "Kuota pesanan Biteship habis", {
+          title: "Kuota pesanan Biteship habis",
+          intro: `Biteship menolak pesanan kurir untuk ${shop.name} karena kuota pesanan bulanan paketnya sudah habis, jadi kurir belum bisa dipesan.`,
+          note: "Naikkan paket di dasbor Biteship, lalu buka Pengaturan pengiriman di Omza dan tekan “Periksa lagi”.",
+          from: "omza",
+        }),
+      });
+    }
+    await enqueue(tx, {
+      shopId,
+      topic: "operator.alert",
+      payload: { shop_id: shopId, kind: "biteship_quota" },
+    });
+  }
+
   /** The second half of a booking: what the aggregator answered goes into the database. */
   async function settle(
     shipment: ShipmentRow,
@@ -127,7 +158,16 @@ export function createBookingService(
     by: By
   ): Promise<void> {
     const shopId = shipment.operatorShopId;
-    if (result.ok) return apply(shopId, shipment.id, result.order, askedAt, by);
+    if (result.ok) {
+      await apply(shopId, shipment.id, result.order, askedAt, by);
+      // A booking that works means the quota is not used up (any more).
+      await withShop(db, shopId, async (tx) => {
+        const account =
+          shipment.shippingAccountId && (await shippingAccountById(tx, shipment.shippingAccountId));
+        if (account) await noteQuotaProblem(tx, account, null);
+      });
+      return;
+    }
     switch (result.reason) {
       case "unknown":
         // The webhook or the seller (`link`) names it.
@@ -139,6 +179,7 @@ export function createBookingService(
           const now = await shipmentsRepository.lockById(tx, shipment.id);
           if (now?.shipment.status !== "booking") return;
           await shipmentsRepository.update(tx, shipment.id, { status: "failed", failure: reason });
+          if (reason === "limit") await reportQuota(tx, shopId, shipment.shippingAccountId);
         });
         if (by.source === "seller") throw new AppError(422, BOOK_MESSAGES[reason]);
       }

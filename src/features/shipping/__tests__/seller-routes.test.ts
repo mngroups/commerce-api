@@ -60,6 +60,7 @@ describe("shipping account", () => {
       last_webhook_at: null,
       cod: { enabled: false, limit: 1_000_000 },
       problem: null,
+      quota_problem: null,
       webhook: {
         url: `https://api.toko.test/store/v1/shipping/webhook/biteship/${row!.id}`,
         header: "x-omza-webhook-secret",

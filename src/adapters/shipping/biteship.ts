@@ -32,7 +32,8 @@ export const MESSAGES_BITESHIP = {
   unreachable: "Gagal menghubungi Biteship, coba lagi",
   unknownOrder: "Pesanan kurir tidak ditemukan di Biteship",
   balance: "Saldo Biteship tidak cukup. Isi saldo dulu, lalu coba lagi.",
-  limit: "Batas pesanan bulanan Biteship sudah habis. Naikkan paket Biteship.",
+  limit:
+    "Kuota pesanan Biteship habis. Naikkan paket di dasbor Biteship, lalu tekan “Periksa lagi”.",
   plan: "Fitur ini belum ada di paket Biteship toko.",
   keyRefused: "Kunci Biteship ditolak. Hubungkan ulang di Pengaturan.",
   courierOff: "Kurir yang dipilih belum aktif di Biteship. Aktifkan di menu Courier Integration.",
@@ -57,13 +58,16 @@ const NO_ORDER = 40002057;
 const NO_LABEL_PLAN = 42200002;
 const LABEL_BUSY = 50300000;
 
+/** Biteship's refusal for a used-up monthly order quota. */
+export const QUOTA_CODE = 42200000;
+
 const BOOK_FAILURES = new Map<number, BookFailure>([
   [40200000, "balance"],
   [40009001, "balance"],
   [40009002, "balance"],
   [40009003, "balance"],
   [40009004, "balance"],
-  [42200000, "limit"],
+  [QUOTA_CODE, "limit"],
   [42200002, "plan"],
 ]);
 

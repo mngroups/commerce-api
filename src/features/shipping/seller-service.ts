@@ -23,6 +23,7 @@ import {
   insertShippingAccount,
   keyOf,
   modeOf,
+  noteQuotaProblem,
   noteRatesProblem,
   updateShippingAccount,
 } from "./accounts.js";
@@ -110,6 +111,10 @@ export function createShippingAccountService(
     problem: row.ratesProblem && {
       message: ratesMessage(row.ratesProblem.reason as RatesFailure, row.ratesProblem.code),
       since: row.ratesProblem.since,
+    },
+    quota_problem: row.quotaProblem && {
+      message: MESSAGES_BITESHIP.limit,
+      since: row.quotaProblem.since,
     },
     webhook: {
       url: `${base.replace(/\/+$/, "")}/store/v1/shipping/webhook/${row.provider}/${row.id}`,
@@ -219,6 +224,18 @@ export function createShippingAccountService(
       boxOrFail();
       await recheck(await withShop(db, caller.shopId, (tx) => connected(tx, caller.shopId)));
       return withShop(db, caller.shopId, (tx) => settings(tx, caller.shopId, base));
+    },
+
+    /**
+     * "Periksa lagi" for the order quota. Omza cannot read the quota, so this only clears the
+     * mark; the next refused booking sets it again.
+     */
+    async checkQuota(caller: ShopCaller, base: string): Promise<ShippingSettings> {
+      boxOrFail();
+      return withShop(db, caller.shopId, async (tx) => {
+        await noteQuotaProblem(tx, await connected(tx, caller.shopId), null);
+        return settings(tx, caller.shopId, base);
+      });
     },
 
     /** New checkouts use the flat rate; parcels on their way keep their account. */

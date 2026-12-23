@@ -2,6 +2,7 @@ import { and, eq, inArray, ne, notExists, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type Pickup,
+  type QuotaProblem,
   type RatesProblem,
   type ShipmentStatus,
   type ShopShippingAccountRow,
@@ -100,6 +101,7 @@ export async function updateShippingAccount(
     pickup?: Pickup;
     lastWebhookAt?: Date;
     ratesProblem?: RatesProblem | null;
+    quotaProblem?: QuotaProblem | null;
     codEnabled?: boolean;
     codLimit?: number;
   }
@@ -123,6 +125,29 @@ export async function noteRatesProblem(
       since: new Date().toISOString(),
     },
   });
+}
+
+/**
+ * Marks (`code`) or clears (null) the order-quota refusal. True only when a mark was newly set,
+ * so the seller is mailed once per problem; a second refusal changes nothing.
+ */
+export async function noteQuotaProblem(
+  tx: Db,
+  account: ShopShippingAccountRow,
+  code: number | null
+): Promise<boolean> {
+  // Read under the row lock: two refusals at once must not both count as the first.
+  const [row] = await tx.select().from(t).where(eq(t.id, account.id)).for("update");
+  const before = row?.quotaProblem ?? null;
+  if (code === null) {
+    if (before) await updateShippingAccount(tx, account.id, { quotaProblem: null });
+    return false;
+  }
+  if (before) return false;
+  await updateShippingAccount(tx, account.id, {
+    quotaProblem: { code, since: new Date().toISOString() },
+  });
+  return true;
 }
 
 export async function disconnectActiveShipping(tx: Db, shopId: string): Promise<void> {

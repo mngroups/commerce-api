@@ -59,6 +59,8 @@ export const shippingSettingsSchema = z.object({
       cod: z.object({ enabled: z.boolean(), limit: z.number() }),
       /** Why buyers cannot get courier prices now, from the last price check that was refused. */
       problem: z.object({ message: z.string(), since: z.string() }).nullable(),
+      /** Set after Biteship refused a booking for the monthly order quota. */
+      quota_problem: z.object({ message: z.string(), since: z.string() }).nullable(),
       webhook: z.object({ url: z.string(), header: z.string(), secret: z.string() }),
     })
     .nullable(),

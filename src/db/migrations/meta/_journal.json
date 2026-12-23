@@ -337,6 +337,13 @@
       "when": 1798006909004,
       "tag": "0047_ship_deadline_refunds",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798008682386,
+      "tag": "0048_shipping_quota",
+      "breakpoints": true
     }
   ]
 }
