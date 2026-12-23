@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "../../../__tests__/db.js";
 import { markTrial, seedOrder, seedShop } from "../../../__tests__/fixtures.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
+import { createMidtrans } from "../../../adapters/payment/midtrans.js";
 import {
   ledgerEntries,
   type OrderRow,
@@ -215,13 +216,35 @@ describe("the order.refund handler", () => {
     expect(await ledger()).toEqual([-50000]);
   });
 
-  it("a not-yet-settled transaction (retry later) leaves the refund requested and the shop unfrozen", async () => {
-    const order = await protectedOrder();
+  it("a card still in capture (412 then status capture) stays requested and unfrozen; a later retry succeeds", async () => {
+    const order = await protectedOrder(
+      {},
+      box.seal(JSON.stringify({ secretKey: "SB-Mid-server-k", callbackToken: "" }))
+    );
     const r = (await requestRefund(t.db, order, now))!;
-    answers = ["502"];
-    await expect(handler()({ refund_id: r.id }, { shopId: SHOP_A, tx: t.db })).rejects.toThrow();
+    let settled = false;
+    const fetchFake = (async (input: string | URL, init: RequestInit = {}) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/refund"))
+        return Response.json(
+          settled ? { status_code: "200", transaction_status: "refund" } : { status_code: "412" }
+        );
+      if (path.endsWith("/status") && init.method === "GET")
+        return Response.json({ status_code: "200", transaction_status: "capture" });
+      return new Response("{}", { status: 404 });
+    }) as typeof fetch;
+    const real = createRefundHandler({
+      gateways: { midtrans: createMidtrans({ fetch: fetchFake }) },
+      box,
+      now: () => now,
+    });
+    const ctx = { shopId: SHOP_A, tx: t.db };
+    await expect(real({ refund_id: r.id }, ctx)).rejects.toMatchObject({ code: 502 });
     expect((await refund()).status).toBe("requested");
     expect((await shop()).ordersFrozenAt).toBeNull();
+    settled = true;
+    await real({ refund_id: r.id }, ctx);
+    expect((await refund()).status).toBe("succeeded");
   });
 
   it("refunds against the paid transaction's ref, falling back to the payment ref", async () => {

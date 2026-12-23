@@ -289,7 +289,10 @@ export function createMidtrans(
         // A card payment still in `capture` is not settled yet: it is refundable tomorrow, so
         // this is "retry later" (the outbox and the stale-refund sweep re-send), not a refusal.
         const st = await call(credentials, "GET", `${api}/v2/${ref}/status`);
-        if (codeOf(st) >= 200 && codeOf(st) < 300 && st.json?.transaction_status === "capture")
+        // No readable answer is not an answer: retry too, never a wrong "not refundable".
+        if (codeOf(st) < 200 || codeOf(st) >= 300)
+          throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
+        if (st.json?.transaction_status === "capture")
           throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
       }
       const message = String(res.json?.status_message ?? "");

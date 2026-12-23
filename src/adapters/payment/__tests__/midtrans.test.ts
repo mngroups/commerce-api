@@ -366,6 +366,7 @@ describe("midtrans refund", () => {
   it("maps 412 to not_refundable", async () => {
     const { go } = run({
       [`POST ${REFUND}`]: { json: { status_code: "412", status_message: "x" } },
+      [`GET ${STATUS}`]: { json: { status_code: "200", transaction_status: "settlement" } },
     });
     expect(await go()).toEqual({
       status: "refused",
@@ -380,6 +381,14 @@ describe("midtrans refund", () => {
       [`GET ${STATUS}`]: { json: { status_code: "200", transaction_status: "capture" } },
     });
     await expect(go()).rejects.toMatchObject({ code: 502 });
+  });
+
+  it("412 whose status lookup fails (5xx, 404 or network) is retry-later, not a refusal", async () => {
+    const post = { json: { status_code: "412", status_message: "x" } };
+    for (const lookup of [{ status: 503 }, { status: 404 }, new Error("down")]) {
+      const { go } = run({ [`POST ${REFUND}`]: post, [`GET ${STATUS}`]: lookup });
+      await expect(go()).rejects.toMatchObject({ code: 502 });
+    }
   });
 
   it("412 on a settled transaction stays not_refundable", async () => {
