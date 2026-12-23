@@ -7,8 +7,9 @@ import { withShop, withSystem } from "../../db/with-shop.js";
 import { localDate, localDayStart, type ShopTimezone } from "../../lib/local-time.js";
 import { hasAdvancedAnalytics, hasFeature, MESSAGES_PLANS } from "../plans/service.js";
 import { shopTimezone } from "../shops/timezone.js";
+import { groupAds } from "./ads.js";
 import { analyticsRepository as repo } from "./repository.js";
-import type { Analytics, AnalyticsRange } from "./schema.js";
+import type { AdsReport, Analytics, AnalyticsRange } from "./schema.js";
 import { sourceOf } from "./source.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -19,7 +20,7 @@ const TOP_PRODUCTS = 20;
 export const CRAWLS_PER_MINUTE = 600;
 
 /** `[from, to)` of the last `range` shop days, today included, and the period before it. */
-function periods(now: Date, range: number, tz: ShopTimezone) {
+export function periods(now: Date, range: number, tz: ShopTimezone) {
   const to = new Date(localDayStart(now, tz).getTime() + DAY_MS);
   const from = new Date(to.getTime() - range * DAY_MS);
   return { from, to, prevFrom: new Date(from.getTime() - range * DAY_MS) };
@@ -237,6 +238,28 @@ export function createAnalyticsService(db: Db, opts: { singleShopId?: string } =
               add_to_cart: p.addToCart,
             })) ?? null,
           ai_crawls: await aiCrawls(tx, caller.shopId, from, to, tz),
+        };
+      });
+    },
+
+    /** Sales per campaign and ad over the last `range` shop days; needs `ads_report`. */
+    ads(caller: ShopCaller, range: AnalyticsRange, now: Date = new Date()): Promise<AdsReport> {
+      return withShop(db, caller.shopId, async (tx) => {
+        if (!(await hasFeature(tx, caller.shopId, "ads_report", limitOpts))) {
+          throw new AppError(403, MESSAGES_PLANS.adsReport);
+        }
+        const tz = await shopTimezone(tx, caller.shopId);
+        const { from, to } = periods(now, range, tz);
+        const [sessions, orders, first] = await Promise.all([
+          repo.adSessions(tx, from, to),
+          repo.adOrders(tx, from, to),
+          repo.firstAdOrderAt(tx),
+        ]);
+        return {
+          range,
+          timezone: tz,
+          tracking_since: first ? first.toISOString() : null,
+          campaigns: groupAds(sessions, orders),
         };
       });
     },

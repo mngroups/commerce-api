@@ -27956,6 +27956,189 @@
         }
       }
     },
+    "/v1/analytics/ads": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "default": "30",
+              "type": "string",
+              "enum": [
+                "7",
+                "30",
+                "90"
+              ]
+            },
+            "in": "query",
+            "name": "range",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "range": {
+                          "type": "number"
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
+                        },
+                        "tracking_since": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "campaigns": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "campaign_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "name": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "source": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "sessions": {
+                                "type": "number"
+                              },
+                              "add_to_cart": {
+                                "type": "number"
+                              },
+                              "paid_orders": {
+                                "type": "number"
+                              },
+                              "revenue": {
+                                "type": "number"
+                              },
+                              "ads_manager_url": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "ads": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "ad_id": {
+                                      "nullable": true,
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "nullable": true,
+                                      "type": "string"
+                                    },
+                                    "sessions": {
+                                      "type": "number"
+                                    },
+                                    "add_to_cart": {
+                                      "type": "number"
+                                    },
+                                    "paid_orders": {
+                                      "type": "number"
+                                    },
+                                    "revenue": {
+                                      "type": "number"
+                                    },
+                                    "ads_manager_url": {
+                                      "nullable": true,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "ad_id",
+                                    "name",
+                                    "sessions",
+                                    "add_to_cart",
+                                    "paid_orders",
+                                    "revenue",
+                                    "ads_manager_url"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "campaign_id",
+                              "name",
+                              "source",
+                              "sessions",
+                              "add_to_cart",
+                              "paid_orders",
+                              "revenue",
+                              "ads_manager_url",
+                              "ads"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "range",
+                        "timezone",
+                        "tracking_since",
+                        "campaigns"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/analytics/export.csv": {
       "get": {
         "parameters": [
