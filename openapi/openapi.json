@@ -2978,6 +2978,49 @@
                           ],
                           "additionalProperties": false
                         },
+                        "features": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "custom_domain",
+                                  "vouchers",
+                                  "customer_export",
+                                  "custom_logo",
+                                  "analytics_advanced",
+                                  "seo_overrides",
+                                  "server_events",
+                                  "catalog_feed",
+                                  "ai_visibility"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "has": {
+                                "type": "boolean"
+                              },
+                              "unlocked_by": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label",
+                              "description",
+                              "has",
+                              "unlocked_by"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "single_shop": {
                           "type": "boolean"
                         }
@@ -2991,6 +3034,7 @@
                         "limits_plan_name",
                         "usage",
                         "unlocks",
+                        "features",
                         "single_shop"
                       ],
                       "additionalProperties": false

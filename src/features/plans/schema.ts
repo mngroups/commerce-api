@@ -1,3 +1,4 @@
+import { shopPlanFeatureSchema } from "@mono/commerce";
 import { z } from "zod";
 import { PLAN_CODES, SUBSCRIPTION_STATUSES } from "../../db/schema/index.js";
 
@@ -41,6 +42,8 @@ export const shopPlanSchema = z.object({
     customer_export: z.string().nullable(),
     custom_logo: z.string().nullable(),
   }),
+  /** The feature catalog, in catalog order: what the shop has and which plan unlocks the rest. */
+  features: z.array(shopPlanFeatureSchema),
   single_shop: z.boolean(),
 });
 
