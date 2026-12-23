@@ -18,7 +18,10 @@ export const refundsRepository = {
     return row ?? null;
   },
 
-  /** Refunds still `requested` since before `before`, oldest first. Cross-shop: call under withSystem. */
+  /**
+   * Refunds still `requested` and untouched since before `before` (by last update, so an
+   * operator retry gets a fresh window), oldest first. Cross-shop: call under withSystem.
+   */
   async stale(
     tx: Db,
     before: Date,
@@ -31,8 +34,8 @@ export const refundsRepository = {
         createdAt: orderRefunds.createdAt,
       })
       .from(orderRefunds)
-      .where(and(eq(orderRefunds.status, "requested"), lt(orderRefunds.createdAt, before)))
-      .orderBy(asc(orderRefunds.createdAt))
+      .where(and(eq(orderRefunds.status, "requested"), lt(orderRefunds.updatedAt, before)))
+      .orderBy(asc(orderRefunds.updatedAt))
       .limit(limit);
   },
 

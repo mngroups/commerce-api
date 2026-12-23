@@ -406,11 +406,13 @@ describe("checkout", () => {
       amount: 60000,
       updated_at: expect.any(String),
     });
+    expect((await lookup()).json().data.refund).not.toHaveProperty("failure");
     const mine = await h().app.inject({
       url: "/store/v1/me/orders",
       headers: { ...buyer, "x-shop-host": "toko-a.id" },
     });
     expect(mine.json().data.items[0].refund).toMatchObject({ status: "requested" });
+    expect(mine.json().data.items[0].refund).not.toHaveProperty("failure");
   });
 
   it("lists the storefront shop's orders for a buyer, guest orders under their email included", async () => {

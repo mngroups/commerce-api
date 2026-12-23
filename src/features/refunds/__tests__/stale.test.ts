@@ -16,7 +16,7 @@ import { purgeDisconnectedKeys } from "../../../jobs/sweep.js";
 import { createSecretBox } from "../../../lib/secret-box.js";
 import type { PaymentGateway, RefundResult } from "../../../ports/payment.js";
 import { insertAccount } from "../../payments/accounts.js";
-import { requestRefund, settleStaleRefunds } from "../service.js";
+import { requestRefund, retryRefund, settleStaleRefunds } from "../service.js";
 
 const H = 3_600_000;
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -70,7 +70,7 @@ async function requestedRefund(): Promise<OrderRow> {
     .where(eq(orders.id, base.id))
     .returning();
   await requestRefund(t.db, order!, t0);
-  await t.db.update(orderRefunds).set({ createdAt: t0 });
+  await t.db.update(orderRefunds).set({ createdAt: t0, updatedAt: t0 });
   return order!;
 }
 const refund = async () => (await t.db.select().from(orderRefunds))[0]!;
@@ -117,6 +117,35 @@ describe("settleStaleRefunds", () => {
     expect(await refund()).toMatchObject({ status: "failed", failure: "unanswered" });
   });
 
+  /** A refund created 5 days ago, failed, then retried by an operator at t0. */
+  async function retriedOld(): Promise<void> {
+    await requestedRefund();
+    const id = (await refund()).id;
+    await t.db
+      .update(orderRefunds)
+      .set({ status: "failed", failure: "balance", createdAt: at(-120) })
+      .where(eq(orderRefunds.id, id));
+    await t.db.transaction((tx) => retryRefund(tx, id, { midtrans: gateway }));
+    await t.db.update(orderRefunds).set({ updatedAt: t0 });
+  }
+
+  it("a retried old refund gets a fresh window: neither re-sent nor failed", async () => {
+    await retriedOld();
+    answers = ["502"];
+    expect(await sweep(at(1))).toBe(0);
+    expect(await sweep(at(23))).toBe(0);
+    expect(calls).toHaveLength(0);
+    expect(await refund()).toMatchObject({ status: "requested", failure: null });
+  });
+
+  it("a retried refund is picked up once 24h pass from the retry", async () => {
+    await retriedOld();
+    expect(await sweep(at(25))).toBe(1);
+    expect(calls).toHaveLength(1);
+    expect((await refund()).status).toBe("succeeded");
+    expect(await ledger()).toBe(1);
+  });
+
   it("leaves refunds younger than 24h alone", async () => {
     await requestedRefund();
     expect(await sweep(at(23))).toBe(0);
@@ -136,7 +165,7 @@ describe("settleStaleRefunds", () => {
 
   it("asks fetchRefund when the refund already has a gateway ref", async () => {
     await requestedRefund();
-    await t.db.update(orderRefunds).set({ gatewayRef: "g1" });
+    await t.db.update(orderRefunds).set({ gatewayRef: "g1", updatedAt: t0 });
     const fetched: string[] = [];
     const fetching = {
       ...gateway,

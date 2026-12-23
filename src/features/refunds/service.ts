@@ -296,7 +296,7 @@ export async function settleStaleRefunds(
         try {
           outcome = toOutcome(await sendRefund(gateway, credentials, order, refund));
         } catch (err) {
-          if (now.getTime() - refund.createdAt.getTime() <= GIVE_UP_AFTER_MS) throw err;
+          if (now.getTime() - refund.updatedAt.getTime() <= GIVE_UP_AFTER_MS) throw err;
           outcome = { status: "failed", failure: "unanswered" };
         }
       }
