@@ -214,12 +214,21 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const authService = opts.authService ?? authServiceFromEnv(env);
   const syncStaff = syncsStaffLimits(env);
 
+  const revalidate = createRevalidator({
+    db: opts.db,
+    fetch: opts.fetch ?? globalThis.fetch,
+    storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
+  });
+  // Short: the seller is waiting on the save.
+  const revalidateNow = (shopId: string) => revalidate(shopId, ["config"], { timeoutMs: 2000 });
   await app.register(shopRoutes, {
     service: createShopsService(opts.db, createShopsRepository(), {
       singleShopId: env.SINGLE_SHOP_ID,
       // Dev storefronts run on http://localhost; production may only call public https hosts.
       allowPrivateRevalidate: env.NODE_ENV !== "production",
       syncStaff,
+      revalidateNow,
+      log: app.log,
     }),
   });
 
@@ -237,11 +246,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
   await app.register(staffRoutes, { service: createStaffService(authService, app.log) });
 
-  const revalidate = createRevalidator({
-    db: opts.db,
-    fetch: opts.fetch ?? globalThis.fetch,
-    storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
-  });
   const gateways: GatewayRegistry = {
     manual_transfer: createManualTransferProvider(),
     xendit: createXendit({ fetch: opts.fetch, baseUrl: env.XENDIT_BASE_URL }),
@@ -254,18 +258,23 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       box,
       singleShopId: env.SINGLE_SHOP_ID,
       hostSuffix: env.PLATFORM_HOST_SUFFIX,
+      revalidateNow,
+      log: app.log,
     }),
   });
   await app.register(shopInfoRoutes, {
-    service: createShopInfoService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
+    service: createShopInfoService(opts.db, {
+      singleShopId: env.SINGLE_SHOP_ID,
+      revalidateNow,
+      log: app.log,
+    }),
   });
   const storefront = createStorefrontService(opts.db, {
     singleShopId: env.SINGLE_SHOP_ID,
     previewSecret: env.STOREFRONT_PREVIEW_SECRET,
     hostSuffix: env.PLATFORM_HOST_SUFFIX,
     mediaBaseUrl: env.MEDIA_BASE_URL,
-    // Short: the seller is waiting on "Terbitkan".
-    revalidateNow: (shopId) => revalidate(shopId, ["config"], { timeoutMs: 2000 }),
+    revalidateNow,
     log: app.log,
     payments: { gateways, box },
   });
