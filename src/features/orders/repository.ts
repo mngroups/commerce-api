@@ -1,4 +1,18 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  not,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type CheckoutRow,
@@ -256,7 +270,10 @@ export const ordersRepository = {
     await tx.update(orders).set({ shipRemindedAt: at }).where(eq(orders.id, id));
   },
 
-  /** Paid orders past their ship deadline that no sweep has settled yet. */
+  /**
+   * Paid orders past their ship deadline that no sweep has settled yet. An order whose courier
+   * already moved (past `pending`) is left to the courier's own update, so it never crowds the batch.
+   */
   async dueShipDeadlines(
     tx: Db,
     now: Date,
@@ -269,7 +286,22 @@ export const ordersRepository = {
         and(
           inArray(orders.status, ["paid", "processing"]),
           isNull(orders.deadlineMissedAt),
-          lt(orders.shipDeadlineAt, now)
+          lt(orders.shipDeadlineAt, now),
+          not(
+            exists(
+              tx
+                .select({ one: sql`1` })
+                .from(shipmentOrders)
+                .innerJoin(shipments, eq(shipments.id, shipmentOrders.shipmentId))
+                .where(
+                  and(
+                    eq(shipmentOrders.orderId, orders.id),
+                    eq(shipments.providerKind, "aggregator"),
+                    inArray(shipments.status, ["picked_up", "in_transit", "delivered", "returning"])
+                  )
+                )
+            )
+          )
         )
       )
       .orderBy(asc(orders.shipDeadlineAt))

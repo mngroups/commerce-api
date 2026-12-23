@@ -62,13 +62,16 @@ const stillLate = (
  */
 export async function cancelLateOrders(
   db: Db,
-  deps: { couriers: Pick<BookingService, "cancelComing"> },
+  deps: {
+    couriers: Pick<BookingService, "cancelComing">;
+    log?: { error(obj: object, msg: string): void };
+  },
   now: Date
 ): Promise<{ cancelled: number; extended: number; listed: number }> {
   const result = { cancelled: 0, extended: 0, listed: 0 };
   // system: due orders span shops; each is then handled inside its own shop.
   const due = await withSystem(db, (tx) => ordersRepository.dueShipDeadlines(tx, now, BATCH));
-  for (const d of due) {
+  const settle = async (d: (typeof due)[number]): Promise<void> => {
     if (!d.buyerProtected) {
       await withShop(db, d.shopId, async (tx) => {
         const order = await ordersRepository.lock(tx, d.id);
@@ -76,7 +79,7 @@ export async function cancelLateOrders(
         await ordersRepository.markDeadlineMissed(tx, order.id, now);
         result.listed += 1;
       });
-      continue;
+      return;
     }
     const live = await withShop(db, d.shopId, (tx) => shipmentsRepository.liveForOrder(tx, d.id));
     if (coming(live)) {
@@ -88,9 +91,9 @@ export async function cancelLateOrders(
         return "extended" as const;
       });
       if (extended === "extended") result.extended += 1;
-      if (extended !== "spent") continue;
+      if (extended !== "spent") return;
       // Biteship is asked outside any transaction.
-      if ((await deps.couriers.cancelComing(d.shopId, d.id)) === "picked") continue;
+      if ((await deps.couriers.cancelComing(d.shopId, d.id)) === "picked") return;
     }
     await withShop(db, d.shopId, async (tx) => {
       const order = await ordersRepository.lock(tx, d.id);
@@ -114,6 +117,14 @@ export async function cancelLateOrders(
         await freezeIfTrial(tx, order, { actor: "system", now, reason: "missed_deadlines" });
       result.cancelled += 1;
     });
+  };
+  for (const d of due) {
+    try {
+      await settle(d);
+    } catch (err) {
+      // One stuck order (a Biteship fault, say) must not stop the others or the rest of the sweep.
+      deps.log?.error({ err, orderId: d.id }, "ship deadline sweep failed for an order");
+    }
   }
   return result;
 }

@@ -19,12 +19,16 @@ import {
   shipments,
   shops,
   variants,
+  voucherRedemptions,
+  vouchers,
 } from "../../../db/schema/index.js";
+import { withShop } from "../../../db/with-shop.js";
 import { drainOutbox } from "../../../jobs/outbox.js";
 import { createSecretBox } from "../../../lib/secret-box.js";
 import type { PaymentGateway } from "../../../ports/payment.js";
 import { insertAccount } from "../../payments/accounts.js";
 import { createRefundHandler } from "../../refunds/service.js";
+import { applyCourierOrder } from "../../shipping/apply.js";
 import { cancelLateOrders, remindShipDeadlines } from "../deadline.js";
 
 const KEY = randomBytes(32).toString("base64");
@@ -45,10 +49,12 @@ const T0 = new Date("2026-12-23T00:00:00Z");
 const at = (ms: number) => new Date(T0.getTime() + ms);
 let cancelled: string[] = [];
 let courierAnswer: "cancelled" | "none" | "picked" = "cancelled";
+let onCancel: ((id: string) => Promise<void>) | null = null;
 const deps = {
   couriers: {
     cancelComing: async (_s: string, id: string) => {
       cancelled.push(id);
+      await onCancel?.(id);
       return courierAnswer;
     },
   },
@@ -59,6 +65,7 @@ let accountId = "";
 beforeEach(async () => {
   cancelled = [];
   courierAnswer = "cancelled";
+  onCancel = null;
   refundCalls.length = 0;
   await seedShop(h().db, SHOP_A);
   await seedSubscription(h().db, SHOP_A);
@@ -120,7 +127,25 @@ async function book(orderId: string, status: "pending" | "picked_up" = "pending"
     })
     .returning();
   await h().db.insert(shipmentOrders).values({ shipmentId: s!.id, orderId, shopId: SHOP_A });
+  return s!.id;
 }
+/** Biteship's word that the parcel was picked up. */
+const pickedUp = (shipmentId: string, at: Date) =>
+  withShop(h().db, SHOP_A, (tx) =>
+    applyCourierOrder(tx, {
+      shipmentId,
+      fetchedAt: at,
+      answer: {
+        id: "bts-1",
+        referenceId: shipmentId,
+        status: "picked",
+        trackingNumber: "WYB-1",
+        trackingUrl: null,
+        price: 0,
+        codFee: 0,
+      },
+    })
+  );
 const order = async (id: string) =>
   (await h().db.select().from(orders).where(eq(orders.id, id)))[0]!;
 const shop = async () => (await h().db.select().from(shops).where(eq(shops.id, SHOP_A)))[0]!;
@@ -135,19 +160,58 @@ const drain = async () => {
   await drainOutbox(h().db, handlers);
 };
 
-it("an order with a courier already moving is never cancelled", async () => {
-  const id = await paid({ status: "shipped" });
-  await book(id, "picked_up");
-  expect((await cancelLateOrders(h().db, deps, at(73 * H))).cancelled).toBe(0);
-  expect((await order(id)).status).toBe("shipped");
+it("a courier picked up just before the deadline sweep ships the order and is never cancelled", async () => {
+  const id = await paid({ shipDeadlineExtendedAt: at(73 * H), shipDeadlineAt: at(120 * H) });
+  const shipmentId = await book(id);
+  courierAnswer = "picked";
+  onCancel = async () => pickedUp(shipmentId, at(121 * H));
+  expect((await cancelLateOrders(h().db, deps, at(121 * H))).cancelled).toBe(0);
+  expect(cancelled).toEqual([id]);
+  const o = await order(id);
+  expect(o.status).toBe("shipped");
+  expect(o.deadlineMissedAt).toBeNull();
+  expect(await refundRows()).toHaveLength(0);
 });
 
 it("a late courier webhook cannot revive a cancelled order", async () => {
-  const id = await paid();
-  await cancelLateOrders(h().db, deps, at(73 * H));
+  const id = await paid({ shipDeadlineExtendedAt: at(73 * H), shipDeadlineAt: at(120 * H) });
+  const shipmentId = await book(id);
+  // what the real cancel leaves behind: the booking failed
+  onCancel = async () => void (await h().db.update(shipments).set({ status: "failed" }));
+  expect((await cancelLateOrders(h().db, deps, at(121 * H))).cancelled).toBe(1);
+  await pickedUp(shipmentId, at(122 * H));
   expect((await order(id)).status).toBe("cancelled");
-  expect((await cancelLateOrders(h().db, deps, at(74 * H))).cancelled).toBe(0);
-  expect((await order(id)).status).toBe("cancelled");
+  expect((await cancelLateOrders(h().db, deps, at(123 * H))).cancelled).toBe(0);
+});
+
+it("one order whose courier cancel throws does not stop the next late order", async () => {
+  const stuck = await paid({ shipDeadlineExtendedAt: at(1 * H), shipDeadlineAt: at(70 * H) });
+  await book(stuck);
+  const next = await paid();
+  onCancel = async (id) => {
+    if (id === stuck) throw new Error("biteship down");
+  };
+  const errors: object[] = [];
+  const log = { error: (o: object) => void errors.push(o) };
+  expect((await cancelLateOrders(h().db, { ...deps, log }, at(73 * H))).cancelled).toBe(1);
+  expect(errors).toHaveLength(1);
+  expect(errors[0]).toMatchObject({ orderId: stuck });
+  expect((await order(stuck)).status).toBe("paid");
+  expect((await order(next)).status).toBe("cancelled");
+});
+
+it("an order whose courier already moved is not asked about again and never crowds the batch", async () => {
+  const moved = await paid({ shipDeadlineExtendedAt: at(1 * H), shipDeadlineAt: at(60 * H) });
+  await book(moved, "picked_up");
+  const next = await paid();
+  expect(await cancelLateOrders(h().db, deps, at(73 * H))).toEqual({
+    cancelled: 1,
+    extended: 0,
+    listed: 0,
+  });
+  expect(cancelled).toEqual([]);
+  expect((await order(moved)).status).toBe("paid");
+  expect((await order(next)).status).toBe("cancelled");
 });
 
 it("a pending courier extends once by 48 hours, then is cancelled with the order", async () => {
@@ -212,12 +276,30 @@ it("a sweep racing the seller's own cancel refunds once", async () => {
   expect(await ledger()).toBe(1);
 });
 
-it("returns the stock", async () => {
-  await paid();
+it("returns the stock and gives the voucher use back", async () => {
+  const id = await paid();
   await h().db.update(variants).set({ onHand: 4 }).where(eq(variants.id, variantId));
+  const [v] = await h()
+    .db.insert(vouchers)
+    .values({
+      shopId: SHOP_A,
+      code: "HEMAT",
+      kind: "fixed",
+      value: 5000,
+      usedCount: 1,
+      startsAt: at(-H),
+      endsAt: at(1000 * H),
+    })
+    .returning();
+  await h()
+    .db.insert(voucherRedemptions)
+    .values({ shopId: SHOP_A, voucherId: v!.id, orderId: id, buyerEmail: "a@x.com" });
   await cancelLateOrders(h().db, deps, at(73 * H));
-  const [v] = await h().db.select().from(variants).where(eq(variants.id, variantId));
-  expect(v?.onHand).toBe(5);
+  const [row] = await h().db.select().from(variants).where(eq(variants.id, variantId));
+  expect(row?.onHand).toBe(5);
+  expect(await h().db.select().from(voucherRedemptions)).toHaveLength(0);
+  const [after] = await h().db.select().from(vouchers).where(eq(vouchers.id, v!.id));
+  expect(after?.usedCount).toBe(0);
 });
 
 it("an unprotected order is only listed, never cancelled or counted", async () => {
