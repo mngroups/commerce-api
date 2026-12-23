@@ -140,6 +140,9 @@ export function createAnalyticsService(db: Db, opts: { singleShopId?: string } =
           utmSource: event.utm_source,
           utmMedium: event.utm_medium,
           utmCampaign: event.utm_campaign,
+          utmContent: event.utm_content,
+          adId: event.ad_id,
+          campaignId: event.campaign_id,
           source: sourceOf(event, ownHosts),
           device: event.device,
         });
