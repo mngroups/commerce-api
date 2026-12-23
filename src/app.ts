@@ -314,6 +314,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(billingWebhookRoutes, {
     db: opts.db,
     webhooks: platformWebhooks(env, gateways),
+    notify: env.ADDONS_NOTIFY_EMAIL,
   });
   await app.register(paymentAccountRoutes, {
     service: createPaymentAccountService(opts.db, { gateways, box }),

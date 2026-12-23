@@ -16,7 +16,8 @@ import { applyBillingEvent } from "./paid.js";
 export const billingWebhookRoutes: FastifyPluginAsyncZod<{
   db: Db;
   webhooks: PlatformWebhooks;
-}> = async (app, { db, webhooks }) => {
+  notify?: readonly string[];
+}> = async (app, { db, webhooks, notify }) => {
   app.post(
     "/v1/platform/billing/webhook/:provider",
     {
@@ -44,6 +45,7 @@ export const billingWebhookRoutes: FastifyPluginAsyncZod<{
         await applyBillingEvent(db, event, request.body, new Date(), {
           provider: gateway.method,
           log: request.log,
+          notify,
         })
       );
     }

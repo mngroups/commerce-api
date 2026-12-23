@@ -4,7 +4,7 @@ import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import type { Harness } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { addons, shops } from "../../../db/schema/index.js";
-import type { GatewayPayment, PaymentGateway } from "../../../ports/payment.js";
+import type { GatewayPayment, PaymentGateway, WebhookEvent } from "../../../ports/payment.js";
 
 export const PLATFORM = {
   PLATFORM_XENDIT_SECRET_KEY: "xnd_platform",
@@ -38,6 +38,7 @@ export function fakeGateway() {
     async expirePayment(_c, ref) {
       state.expired.push(ref);
     },
+    parseWebhook: (body) => body as WebhookEvent,
     verifyWebhook: (headers, credentials) =>
       headers["x-callback-token"] === credentials.callbackToken,
   };
