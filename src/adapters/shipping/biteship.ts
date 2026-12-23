@@ -40,6 +40,14 @@ export const MESSAGES_BITESHIP = {
   labelBusy: "Label sedang dibuat Biteship. Coba lagi sebentar lagi.",
 } as const;
 
+/** Biteship refused a cancel because the parcel already moved (still a 409 for the seller). */
+export class AlreadyMovingError extends AppError {
+  constructor() {
+    super(409, MESSAGES_BITESHIP.tooLate);
+    this.name = "AlreadyMovingError";
+  }
+}
+
 const RATES_TIMEOUT_MS = 5_000;
 const TIMEOUT_MS = 15_000;
 const NO_COURIER = new Set([40001001, 40001010]);
@@ -279,7 +287,7 @@ export function createBiteship(
         cancellation_reason_code: "others",
         cancellation_reason: "Dibatalkan oleh toko",
       });
-      if (answer?.code === ALREADY_MOVING) throw new AppError(409, MESSAGES_BITESHIP.tooLate);
+      if (answer?.code === ALREADY_MOVING) throw new AlreadyMovingError();
       if (!succeeded(answer)) throw unreachable(answer);
     },
 

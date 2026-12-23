@@ -1,4 +1,5 @@
 import { AppError } from "@mono/server-kit";
+import { AlreadyMovingError } from "../../adapters/shipping/biteship.js";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import type {
@@ -320,8 +321,9 @@ export function createBookingService(
         await cancelShipment(live, shopId);
         return "cancelled";
       } catch (err) {
-        // `cancelShipment` has already synced the real status before rethrowing.
-        if (live.externalId && err instanceof AppError && err.code === 409) return "picked";
+        // Only Biteship's own refusal means moved; `cancelShipment` tried a sync before rethrowing
+        // (it may have failed silently), so the status can still be stale until the next sync.
+        if (err instanceof AlreadyMovingError) return "picked";
         throw err;
       }
     },

@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { AppError } from "@mono/server-kit";
 import { eq } from "drizzle-orm";
 import { type FakeFailure, startFakeBiteship } from "../../../../scripts/fake-biteship-lib.js";
 import { enableCod, placeCod } from "../../../__tests__/cod.js";
@@ -632,6 +633,40 @@ describe("cancelling a coming courier for the system", () => {
     fake.failNext("timeout", "timeout");
     await expect(service().cancelComing(SHOP_A, id)).rejects.toThrow();
     expect((await s.detail(id)).courier).toMatchObject({ status: "pending" });
+  });
+
+  it("rejects, never answers picked, for a booking Biteship has not named yet", async () => {
+    const id = await s.placed();
+    await s.couriers.connect();
+    fake.failNext("timeout");
+    await s.book(id);
+    await expect(service().cancelComing(SHOP_A, id)).rejects.toMatchObject({
+      code: 409,
+      message: MESSAGES_SHIPPING.checking,
+    });
+  });
+
+  it("rejects on a 409 that is not the already-moving refusal", async () => {
+    const id = await booked();
+    const real = createBiteship({ baseUrl: fake.url });
+    const other = createBookingService(s.h().db, {
+      aggregator: {
+        ...real,
+        cancel: async () => {
+          throw new AppError(409, "lain");
+        },
+      },
+      box: createSecretBox(KEY),
+      sandboxCheckout: false,
+    });
+    await expect(other.cancelComing(SHOP_A, id)).rejects.toMatchObject({ code: 409 });
+  });
+
+  it("answers cancelled when the refusal comes with a parcel that sync shows as failed", async () => {
+    const id = await booked();
+    fake.setStatus([...fake.parcels.keys()][0]!, "rejected");
+    expect(await service().cancelComing(SHOP_A, id)).toBe("cancelled");
+    expect((await s.detail(id)).courier).toMatchObject({ status: "failed" });
   });
 
   it("answers none without a courier", async () => {
