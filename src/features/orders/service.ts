@@ -5,6 +5,7 @@ import type { Db } from "../../db/client.js";
 import type {
   BuyerSnapshot,
   OrderLineRow,
+  OrderRefundRow,
   OrderRow,
   ShipmentRow,
   ShopRow,
@@ -372,7 +373,8 @@ export function toStoreOrder(
   shop: Pick<ShopRow, "name" | "bankTransfer" | "timezone">,
   statusToken: string | null = null,
   clientKey: string | null = null,
-  tracking?: OrderTracking
+  tracking?: OrderTracking,
+  refund: Pick<OrderRefundRow, "status" | "amount" | "updatedAt"> | null = null
 ): StoreOrder {
   const awaiting = order.status === "pending_payment" && order.paymentMethod === "manual_transfer";
   return {
@@ -382,8 +384,6 @@ export function toStoreOrder(
     shop_id: order.shopId,
     shop_name: shop.name,
     shop_timezone: shop.timezone,
-    // Buyer protection (contract 0.17) is not in this API yet: no refund to show.
-    refund: null,
     status: order.status,
     lines: lines
       .filter((l) => l.orderId === order.id)
@@ -418,6 +418,9 @@ export function toStoreOrder(
     },
     timeline: tracking?.timeline ?? buildTimeline(order, []),
     address_masked: maskAddress(order.address),
+    refund: refund
+      ? { status: refund.status, amount: refund.amount, updated_at: refund.updatedAt.toISOString() }
+      : null,
     created_at: order.createdAt.toISOString(),
   };
 }

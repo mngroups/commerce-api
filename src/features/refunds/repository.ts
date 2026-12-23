@@ -1,6 +1,6 @@
-import { and, asc, eq, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, lt } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { type OrderRefundRow, orderRefunds } from "../../db/schema/index.js";
+import { type OrderRefundRow, orderRefunds, orders } from "../../db/schema/index.js";
 
 export const refundsRepository = {
   /** Inserts the order's one refund; null when it already has one. */
@@ -57,5 +57,39 @@ export const refundsRepository = {
       .update(orderRefunds)
       .set({ ...patch, updatedAt: new Date() })
       .where(eq(orderRefunds.id, id));
+  },
+
+  /** The refunds of these orders, by order id. */
+  async forOrders(tx: Db, orderIds: string[]): Promise<Map<string, OrderRefundRow>> {
+    if (orderIds.length === 0) return new Map();
+    const rows = await tx
+      .select()
+      .from(orderRefunds)
+      .where(inArray(orderRefunds.orderId, orderIds));
+    return new Map(rows.map((r) => [r.orderId, r]));
+  },
+
+  /** The shop's refunds with their order numbers, newest first. */
+  async listForShop(tx: Db, shopId: string, p: { offset: number; limit: number }) {
+    const where = eq(orderRefunds.shopId, shopId);
+    const rows = await tx
+      .select({ refund: orderRefunds, orderNumber: orders.number })
+      .from(orderRefunds)
+      .innerJoin(orders, eq(orders.id, orderRefunds.orderId))
+      .where(where)
+      .orderBy(desc(orderRefunds.createdAt), desc(orderRefunds.id))
+      .limit(p.limit)
+      .offset(p.offset);
+    const [total] = await tx.select({ n: count() }).from(orderRefunds).where(where);
+    return { rows, total: total?.n ?? 0 };
+  },
+
+  /** How many refunds the shop has in each status (absent statuses are missing). */
+  async countByStatus(tx: Db, shopId: string): Promise<{ status: string; n: number }[]> {
+    return tx
+      .select({ status: orderRefunds.status, n: count() })
+      .from(orderRefunds)
+      .where(eq(orderRefunds.shopId, shopId))
+      .groupBy(orderRefunds.status);
   },
 };

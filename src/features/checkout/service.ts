@@ -36,6 +36,7 @@ import { isMallEligible, isVariantOnMall, MESSAGES_MALL } from "../plans/eligibi
 import { entitlementOf } from "../plans/service.js";
 import { MESSAGES_PROTECTION } from "../protection/rules.js";
 import { inTrial } from "../protection/trial.js";
+import { refundsRepository } from "../refunds/repository.js";
 import { COD_CONFIRM_MS, codHistory, codOffer, MESSAGE_COD_UNAVAILABLE } from "../shipping/cod.js";
 import type { ChosenQuote, QuoteItem, ShippingQuotes } from "../shipping/quotes.js";
 import { releaseReservation, reserve } from "../stock/service.js";
@@ -496,13 +497,15 @@ export function createCheckoutService(
           ? await accountById(tx, order.paymentAccountId)
           : null;
         const lines = await orders.linesOf(tx, [order.id]);
+        const refund = (await refundsRepository.forOrders(tx, [order.id])).get(order.id) ?? null;
         return toStoreOrder(
           order,
           lines,
           shop,
           null,
           account?.clientKey ?? null,
-          (await trackingOf(tx, [order])).get(order.id)
+          (await trackingOf(tx, [order])).get(order.id),
+          refund
         );
       });
     },
@@ -548,13 +551,15 @@ export function createCheckoutService(
         const order = await orders.byTokenHash(tx, hashToken(token));
         if (!order) throw new AppError(404, MESSAGES_ORDERS.notFound);
         const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
+        const refund = (await refundsRepository.forOrders(tx, [order.id])).get(order.id) ?? null;
         return toStoreOrder(
           order,
           await orders.linesOf(tx, [order.id]),
           shop,
           null,
           null,
-          (await trackingOf(tx, [order])).get(order.id)
+          (await trackingOf(tx, [order])).get(order.id),
+          refund
         );
       });
     },
@@ -572,9 +577,21 @@ export function createCheckoutService(
         for (const id of new Set(rows.map((o) => o.shopId)))
           shops.set(id, (await orders.shop(tx, id)) as ShopRow);
         const tracking = await trackingOf(tx, rows);
+        const refunds = await refundsRepository.forOrders(
+          tx,
+          rows.map((o) => o.id)
+        );
         return {
           items: rows.map((o) =>
-            toStoreOrder(o, lines, shops.get(o.shopId) as ShopRow, null, null, tracking.get(o.id))
+            toStoreOrder(
+              o,
+              lines,
+              shops.get(o.shopId) as ShopRow,
+              null,
+              null,
+              tracking.get(o.id),
+              refunds.get(o.id) ?? null
+            )
           ),
         };
       });
@@ -587,13 +604,15 @@ export function createCheckoutService(
         const order = await orders.ofBuyer(tx, buyerId, id, shopId);
         if (!order) throw new AppError(404, MESSAGES_ORDERS.notFound);
         const shop = (await orders.shop(tx, order.shopId)) as ShopRow;
+        const refund = (await refundsRepository.forOrders(tx, [order.id])).get(order.id) ?? null;
         return toStoreOrder(
           order,
           await orders.linesOf(tx, [order.id]),
           shop,
           null,
           null,
-          (await trackingOf(tx, [order])).get(order.id)
+          (await trackingOf(tx, [order])).get(order.id),
+          refund
         );
       });
     },

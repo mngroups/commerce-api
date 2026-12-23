@@ -90,6 +90,71 @@ export async function requestRefund(
   return refund;
 }
 
+/** The shared succeeded path: marks the refund done and posts its one ledger entry. */
+async function succeed(
+  tx: Db,
+  refundId: string,
+  order: OrderRow,
+  p: { gatewayRef?: string; actor: string; now: Date }
+): Promise<void> {
+  await repo.patch(tx, refundId, {
+    status: "succeeded",
+    ...(p.gatewayRef ? { gatewayRef: p.gatewayRef } : {}),
+    settledAt: p.now,
+    settledBy: p.actor,
+  });
+  await postRefund(tx, order);
+}
+
+export const MESSAGES_REFUNDS = {
+  notFound: "Pengembalian dana tidak ditemukan",
+  notRetryable: "Pengembalian dana ini tidak bisa dicoba ulang",
+  notSettleable: "Pengembalian dana ini sudah selesai atau masih berjalan",
+} as const;
+
+/**
+ * Operator: sends a `failed`/`manual` refund again. The same refund id (the gateway's
+ * idempotency key) goes back to `requested` and the handler re-sends it. 409 when the refund
+ * is in another state or its gateway has no refund API.
+ */
+export async function retryRefund(
+  tx: Db,
+  refundId: string,
+  gateways: GatewayRegistry
+): Promise<OrderRefundRow> {
+  const refund = await repo.lock(tx, refundId);
+  if (!refund) throw new AppError(404, MESSAGES_REFUNDS.notFound);
+  const gateway = gateways[refund.provider as PaymentGateway["method"]];
+  if (!["failed", "manual"].includes(refund.status) || !gateway?.refund)
+    throw new AppError(409, MESSAGES_REFUNDS.notRetryable);
+  await repo.patch(tx, refund.id, { status: "requested", gatewayRef: null, failure: null });
+  await enqueue(tx, {
+    shopId: refund.shopId,
+    topic: "order.refund",
+    payload: { refund_id: refund.id },
+  });
+  return (await repo.get(tx, refund.id)) as OrderRefundRow;
+}
+
+/**
+ * Operator: the seller refunded the buyer outside Omza. Allowed only from `failed`/`manual`;
+ * posts the ledger refund once and sends the buyer no mail. 409 otherwise.
+ */
+export async function settleOutsideOmza(
+  tx: Db,
+  refundId: string,
+  p: { actor: string; now: Date }
+): Promise<OrderRefundRow> {
+  const refund = await repo.lock(tx, refundId);
+  if (!refund) throw new AppError(404, MESSAGES_REFUNDS.notFound);
+  if (!["failed", "manual"].includes(refund.status))
+    throw new AppError(409, MESSAGES_REFUNDS.notSettleable);
+  const order = await ordersRepository.lock(tx, refund.orderId);
+  if (!order) throw new AppError(404, MESSAGES_REFUNDS.notFound);
+  await succeed(tx, refund.id, order, p);
+  return (await repo.get(tx, refund.id)) as OrderRefundRow;
+}
+
 /** Records the gateway's answer on a refund that is still `requested`; anything else is left alone. */
 export async function settleRefund(
   tx: Db,
@@ -106,13 +171,7 @@ export async function settleRefund(
     return;
   }
   if (outcome.status === "succeeded") {
-    await repo.patch(tx, refund.id, {
-      status: "succeeded",
-      gatewayRef: outcome.gatewayRef,
-      settledAt: p.now,
-      settledBy: p.actor,
-    });
-    await postRefund(tx, order);
+    await succeed(tx, refund.id, order, { gatewayRef: outcome.gatewayRef, ...p });
     await mailRefunded(tx, order);
     return;
   }

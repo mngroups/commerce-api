@@ -227,8 +227,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     service: createShopLocationService(opts.db, createShopsRepository()),
   });
 
-  await app.register(protectionRoutes, { service: createProtectionService(opts.db) });
-
   await app.register(planRoutes, {
     service: createPlansService(opts.db, {
       singleShopId: env.SINGLE_SHOP_ID,
@@ -248,6 +246,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     ...gatewaysFromEnv(env, opts.fetch),
     ...opts.gateways,
   };
+  await app.register(protectionRoutes, {
+    service: createProtectionService(opts.db, { gateways }),
+  });
   const box = env.PAYMENT_CREDENTIALS_KEY ? createSecretBox(env.PAYMENT_CREDENTIALS_KEY) : null;
   await app.register(marketingRoutes, {
     service: createMarketingService(opts.db, {

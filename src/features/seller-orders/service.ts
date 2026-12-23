@@ -13,6 +13,7 @@ import { channelKind } from "../orders/state-machine.js";
 import type { PaymentService } from "../payments/ensure.js";
 import { MESSAGES_PROTECTION } from "../protection/rules.js";
 import { inTrial } from "../protection/trial.js";
+import { refundsRepository } from "../refunds/repository.js";
 import { requestRefund } from "../refunds/service.js";
 import { shipmentsRepository } from "../shipments/repository.js";
 import type { BookingService } from "../shipping/booking.js";
@@ -70,6 +71,7 @@ export function createSellerOrdersService(
       deps.booking.view(tx, order, channel),
     ]);
     const shop = await ordersRepository.shop(tx, order.shopId);
+    const refund = (await refundsRepository.forOrders(tx, [id])).get(id);
     const phone = order.paymentMethod === "cod" ? order.buyerPhoneE164 : null;
     return {
       ...toItem(order, channel),
@@ -99,6 +101,16 @@ export function createSellerOrdersService(
       },
       ...courier,
       can_ship_manually: !(shop && inTrial(shop)) && order.paymentMethod !== "cod",
+      ship_deadline_at: order.shipDeadlineAt?.toISOString() ?? null,
+      buyer_protected: order.buyerProtected,
+      refund: refund
+        ? {
+            status: refund.status,
+            amount: refund.amount,
+            failure: refund.failure,
+            updated_at: refund.updatedAt.toISOString(),
+          }
+        : null,
       lines: lines.map((l) => ({
         variant_id: l.variantId,
         product_name: l.productName,

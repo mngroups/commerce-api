@@ -1,4 +1,10 @@
-import { CHANNEL_TYPES, LEDGER_TYPES, ORDER_STATUSES, PAYMENT_CHANNELS } from "@mono/commerce";
+import {
+  CHANNEL_TYPES,
+  LEDGER_TYPES,
+  ORDER_STATUSES,
+  PAYMENT_CHANNELS,
+  REFUND_STATUSES,
+} from "@mono/commerce";
 import { z } from "zod";
 import { STATUS_SOURCES } from "../../db/schema/index.js";
 import { orderCourierSchema } from "../shipping/schema.js";
@@ -56,6 +62,16 @@ export const orderDetailSchema = orderListItemSchema.extend({
   can_book: z.boolean(),
   /** The seller may mark the order shipped by hand: not in the trial, never for COD. */
   can_ship_manually: z.boolean(),
+  ship_deadline_at: z.string().nullable(),
+  buyer_protected: z.boolean(),
+  refund: z
+    .object({
+      status: z.enum(REFUND_STATUSES),
+      amount: z.number(),
+      failure: z.string().nullable(),
+      updated_at: z.string(),
+    })
+    .nullable(),
   lines: z.array(
     z.object({
       variant_id: z.string(),
