@@ -23,6 +23,8 @@ export const appRoleSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string(),
+  /** The permission strings the role grants in this app. */
+  permissions: z.array(z.string()),
 });
 export type AppRole = z.infer<typeof appRoleSchema>;
 

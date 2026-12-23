@@ -257,7 +257,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     }),
     platform: createPlatformPlansService(opts.db, { syncStaff }),
   });
-  await app.register(staffRoutes, { service: createStaffService(authService, app.log) });
+  await app.register(staffRoutes, {
+    service: createStaffService(authService, {
+      db: opts.db,
+      enforced: env.SHOP_ACCESS_ENFORCED,
+      log: app.log,
+    }),
+  });
 
   const gateways: GatewayRegistry = {
     ...gatewaysFromEnv(env, opts.fetch),

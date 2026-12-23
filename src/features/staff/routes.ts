@@ -9,6 +9,7 @@ import {
   removedStaffSchema,
   staffListSchema,
   staffMemberSchema,
+  staffOrgWideBodySchema,
   staffParamsSchema,
   staffPasswordSchema,
   staffRoleListSchema,
@@ -92,6 +93,38 @@ export const staffRoutes: FastifyPluginAsyncZod<{ service: StaffService }> = asy
     async (request, reply) => {
       reply.ok(await service.remove(await shopCallerOf(request), request.params.userId), {
         message: "Staf dikeluarkan",
+      });
+    }
+  );
+
+  app.post(
+    "/v1/shop/staff/:userId/access",
+    { ...manage, schema: { params, response: member } },
+    async (request, reply) => {
+      reply.ok(await service.grant(await shopCallerOf(request), request.params.userId), {
+        message: "Akses toko diberikan",
+      });
+    }
+  );
+
+  app.delete(
+    "/v1/shop/staff/:userId/access",
+    { ...manage, schema: { params, response: { 200: envelopeSchema(removedStaffSchema) } } },
+    async (request, reply) => {
+      reply.ok(await service.revoke(await shopCallerOf(request), request.params.userId), {
+        message: "Akses toko dicabut",
+      });
+    }
+  );
+
+  app.put(
+    "/v1/shop/staff/:userId/org-wide",
+    { ...manage, schema: { params, body: staffOrgWideBodySchema, response: member } },
+    async (request, reply) => {
+      const { userId } = request.params;
+      const caller = await shopCallerOf(request);
+      reply.ok(await service.setOrgWide(caller, userId, request.body.org_wide), {
+        message: "Akses toko disimpan",
       });
     }
   );

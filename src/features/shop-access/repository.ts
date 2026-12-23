@@ -60,3 +60,75 @@ export async function logoKeys(tx: Db, shopIds: string[]): Promise<Map<string, s
   }
   return keys;
 }
+
+/** Each member of `orgId` with any access there: org-wide, and the org's shops granted to them. */
+export async function orgMemberAccess(
+  tx: Db,
+  orgId: string
+): Promise<Map<string, { orgWide: boolean; shopIds: string[] }>> {
+  const access = new Map<string, { orgWide: boolean; shopIds: string[] }>();
+  const of = (userId: string) => {
+    let entry = access.get(userId);
+    if (!entry) {
+      entry = { orgWide: false, shopIds: [] };
+      access.set(userId, entry);
+    }
+    return entry;
+  };
+  const wide = await tx
+    .select({ userId: orgWideMembers.userId })
+    .from(orgWideMembers)
+    .where(eq(orgWideMembers.orgId, orgId));
+  for (const row of wide) of(row.userId).orgWide = true;
+  const grants = await tx
+    .select({ userId: shopAccess.userId, shopId: shopAccess.shopId })
+    .from(shopAccess)
+    .innerJoin(shops, eq(shops.id, shopAccess.shopId))
+    .where(and(eq(shopAccess.orgId, orgId), eq(shops.orgId, orgId)))
+    .orderBy(asc(shopAccess.shopId));
+  for (const row of grants) of(row.userId).shopIds.push(row.shopId);
+  return access;
+}
+
+/** The org that owns `shopId`, if the shop exists. */
+export async function orgOfShop(tx: Db, shopId: string): Promise<string | undefined> {
+  const [row] = await tx
+    .select({ orgId: shops.orgId })
+    .from(shops)
+    .where(eq(shops.id, shopId))
+    .limit(1);
+  return row?.orgId;
+}
+
+export async function insertShopAccess(
+  tx: Db,
+  row: { orgId: string; userId: string; shopId: string; createdBy: string }
+): Promise<void> {
+  await tx.insert(shopAccess).values(row).onConflictDoNothing();
+}
+
+export async function deleteShopAccess(tx: Db, userId: string, shopId: string): Promise<void> {
+  await tx
+    .delete(shopAccess)
+    .where(and(eq(shopAccess.userId, userId), eq(shopAccess.shopId, shopId)));
+}
+
+/** Every grant `userId` holds in `orgId`'s shops. */
+export async function deleteOrgShopAccess(tx: Db, orgId: string, userId: string): Promise<void> {
+  await tx
+    .delete(shopAccess)
+    .where(and(eq(shopAccess.orgId, orgId), eq(shopAccess.userId, userId)));
+}
+
+export async function insertOrgWide(
+  tx: Db,
+  row: { orgId: string; userId: string; createdBy: string }
+): Promise<void> {
+  await tx.insert(orgWideMembers).values(row).onConflictDoNothing();
+}
+
+export async function deleteOrgWide(tx: Db, orgId: string, userId: string): Promise<void> {
+  await tx
+    .delete(orgWideMembers)
+    .where(and(eq(orgWideMembers.orgId, orgId), eq(orgWideMembers.userId, userId)));
+}

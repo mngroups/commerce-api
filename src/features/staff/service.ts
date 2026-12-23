@@ -1,15 +1,31 @@
 import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
+import type { Db } from "../../db/client.js";
 import {
   type AppMember,
+  type AppRole,
   type AuthService,
   AuthServiceError,
 } from "../../integrations/auth-service.js";
+import {
+  forgetMember,
+  grantShop,
+  type MemberAccess,
+  memberAccessIn,
+  revokeShop,
+  setOrgWide,
+  shopIdsOf,
+} from "../shop-access/grants.js";
+import { MESSAGES_SHOP_ACCESS } from "../shop-access/resolve.js";
 import type { AddStaffBody, StaffMember } from "./schema.js";
 
 export const MESSAGES_STAFF = {
   unavailable: "Layanan akun sedang tidak bisa dihubungi. Coba lagi sebentar.",
   refused: "Perubahan ditolak oleh layanan akun",
+  noAccess: MESSAGES_SHOP_ACCESS.noAccess,
+  roleNotAllowed: "Anda tidak bisa memberikan peran ini",
+  notMember: "Staf tidak ditemukan",
+  self: "Anda tidak bisa mengubah akses toko Anda sendiri",
 } as const;
 
 /** Refusals about the request itself; anything else is our or monexa-auth's trouble. */
@@ -25,15 +41,28 @@ function toAppError(err: unknown): unknown {
   return new AppError(503, MESSAGES_STAFF.unavailable);
 }
 
+/** A role a restricted manager (a client owner) may give: shop permissions only. */
+const isShopRole = (role: AppRole) => role.permissions.every((p) => p.startsWith("shop."));
+
+const NO_ACCESS: MemberAccess = { orgWide: false, shopIds: [] };
+const noAccess = () => new AppError(403, MESSAGES_STAFF.noAccess);
+
+export type StaffDeps = {
+  db: Db;
+  /** `SHOP_ACCESS_ENFORCED`. Off: every org member is org-wide (the rule before per-shop access). */
+  enforced: boolean;
+  log?: { warn(obj: object, msg: string): void };
+};
+
 /**
- * The shop's people. They live in monexa-auth, which holds the rules (staff limit, no change to
- * oneself, when a password may be reset); this passes on who asks and for which shop, both from
- * the caller's token.
+ * The people of the caller's active shop. Accounts and roles live in monexa-auth (org-wide: it
+ * checks the staff limit, no change to oneself, when a password may be reset); which shops a
+ * member may use lives here, and so do the rules for restricted managers: they act only on
+ * restricted members whose every shop they also hold.
  */
-export function createStaffService(
-  auth: AuthService,
-  log?: { warn(obj: object, msg: string): void }
-) {
+export function createStaffService(auth: AuthService, deps: StaffDeps) {
+  const { db, enforced, log } = deps;
+
   async function ask<T>(request: Promise<T>): Promise<T> {
     try {
       return await request;
@@ -43,47 +72,188 @@ export function createStaffService(
       throw mapped;
     }
   }
-  const view = (caller: ShopCaller, member: AppMember): StaffMember => ({
-    ...member,
-    is_self: member.user_id === caller.userId,
+
+  async function accessMap(orgId: string): Promise<(userId: string) => MemberAccess> {
+    const map = await memberAccessIn(db, orgId);
+    return (userId) => {
+      const access = map.get(userId) ?? NO_ACCESS;
+      return enforced ? access : { ...access, orgWide: true };
+    };
+  }
+
+  /** What `caller` may see of `member`. A restricted manager sees an org-wide member's name only. */
+  function view(
+    caller: ShopCaller,
+    member: AppMember,
+    access: MemberAccess,
+    callerShops?: Set<string>
+  ): StaffMember {
+    const base = {
+      ...member,
+      is_self: member.user_id === caller.userId,
+      access: access.orgWide ? ("org_wide" as const) : ("shop" as const),
+      shop_ids: callerShops ? access.shopIds.filter((id) => callerShops.has(id)) : access.shopIds,
+    };
+    if (callerShops && access.orgWide) {
+      return { ...base, roles: [], can_reset_password: false, shop_ids: [] };
+    }
+    return base;
+  }
+
+  /** The shops a restricted caller holds; `undefined` for an org-wide caller. */
+  async function callerShopsOf(caller: ShopCaller): Promise<Set<string> | undefined> {
+    if (caller.orgWide) return undefined;
+    return new Set(await shopIdsOf(db, caller.orgId, caller.userId));
+  }
+
+  /**
+   * Refuses a restricted caller acting on an org-wide member or on one holding a shop the caller
+   * lacks. `inShop`: the member must also hold the active shop (everything but a grant).
+   */
+  async function guard(caller: ShopCaller, userId: string, inShop: boolean) {
+    const accessOf = await accessMap(caller.orgId);
+    const access = accessOf(userId);
+    const callerShops = await callerShopsOf(caller);
+    if (callerShops) {
+      if (access.orgWide) throw noAccess();
+      if (inShop && !access.shopIds.includes(caller.shopId)) throw noAccess();
+      if (!access.shopIds.every((id) => callerShops.has(id))) throw noAccess();
+    }
+    return { access, callerShops };
+  }
+
+  async function allowedRoles(caller: ShopCaller): Promise<AppRole[]> {
+    const roles = await ask(auth.listRoles(caller.orgId));
+    return caller.orgWide ? roles : roles.filter(isShopRole);
+  }
+
+  async function checkRoles(caller: ShopCaller, roleIds: string[]) {
+    if (caller.orgWide) return;
+    const allowed = new Set((await allowedRoles(caller)).map((role) => role.id));
+    if (!roleIds.every((id) => allowed.has(id))) {
+      throw new AppError(403, MESSAGES_STAFF.roleNotAllowed);
+    }
+  }
+
+  async function memberOf(caller: ShopCaller, userId: string): Promise<AppMember> {
+    const member = (await ask(auth.listMembers(caller.orgId))).find((m) => m.user_id === userId);
+    if (!member) throw new AppError(404, MESSAGES_STAFF.notMember);
+    return member;
+  }
+
+  const scope = (caller: ShopCaller) => ({
+    orgId: caller.orgId,
+    shopId: caller.shopId,
+    by: caller.userId,
   });
+
+  const notSelf = (caller: ShopCaller, userId: string) => {
+    if (userId === caller.userId) throw new AppError(403, MESSAGES_STAFF.self);
+  };
+
+  /**
+   * Takes this shop away from `userId`; when that leaves them with no shop and they are not
+   * org-wide, they leave the org too (auth first, so a refusal there changes nothing).
+   */
+  async function revoke(caller: ShopCaller, userId: string, access: MemberAccess) {
+    const left = access.shopIds.filter((id) => id !== caller.shopId);
+    const leavesOrg = !access.orgWide && left.length === 0;
+    if (leavesOrg) {
+      await ask(auth.removeMember(caller.orgId, caller.userId, userId));
+      await forgetMember(db, caller.orgId, userId);
+    } else {
+      await revokeShop(db, { shopId: caller.shopId, userId });
+    }
+    return { user_id: userId, removed_from_org: leavesOrg };
+  }
 
   return {
     async list(caller: ShopCaller) {
-      const members = await ask(auth.listMembers(caller.shopId));
-      return { items: members.map((m) => view(caller, m)) };
+      const members = await ask(auth.listMembers(caller.orgId));
+      const accessOf = await accessMap(caller.orgId);
+      const callerShops = await callerShopsOf(caller);
+      const items: StaffMember[] = [];
+      const unassigned: StaffMember[] = [];
+      for (const member of members) {
+        const access = accessOf(member.user_id);
+        if (access.orgWide || access.shopIds.includes(caller.shopId)) {
+          items.push(view(caller, member, access, callerShops));
+        } else if (!callerShops && access.shopIds.length === 0) {
+          unassigned.push(view(caller, member, access));
+        }
+      }
+      return { items, unassigned };
     },
 
     async roles(caller: ShopCaller) {
-      return { items: await ask(auth.listRoles(caller.shopId)) };
+      return { items: await allowedRoles(caller) };
     },
 
     async add(caller: ShopCaller, body: AddStaffBody) {
-      const added = await ask(auth.addMember(caller.shopId, caller.userId, body));
-      return { ...added, member: view(caller, added.member) };
+      const { org_wide: orgWide = false, ...input } = body;
+      if (orgWide && !caller.orgWide) throw noAccess();
+      await checkRoles(caller, input.role_ids);
+      const added = await ask(auth.addMember(caller.orgId, caller.userId, input));
+      const userId = added.member.user_id;
+      if (orgWide) {
+        await setOrgWide(db, { ...scope(caller), userId, orgWide: true });
+      } else {
+        await grantShop(db, { shopId: caller.shopId, userId, by: caller.userId });
+      }
+      const access = (await accessMap(caller.orgId))(userId);
+      return { ...added, member: view(caller, added.member, access) };
     },
 
     async setRoles(caller: ShopCaller, userId: string, roleIds: string[]) {
-      return view(
-        caller,
-        await ask(auth.setMemberRoles(caller.shopId, caller.userId, userId, roleIds))
-      );
+      const { access, callerShops } = await guard(caller, userId, true);
+      await checkRoles(caller, roleIds);
+      const member = await ask(auth.setMemberRoles(caller.orgId, caller.userId, userId, roleIds));
+      return view(caller, member, access, callerShops);
     },
 
     async setActive(caller: ShopCaller, userId: string, active: boolean) {
-      return view(
-        caller,
-        await ask(auth.setMemberActive(caller.shopId, caller.userId, userId, active))
-      );
+      const { access, callerShops } = await guard(caller, userId, true);
+      const member = await ask(auth.setMemberActive(caller.orgId, caller.userId, userId, active));
+      return view(caller, member, access, callerShops);
     },
 
+    async grant(caller: ShopCaller, userId: string) {
+      notSelf(caller, userId);
+      const { callerShops } = await guard(caller, userId, false);
+      const member = await memberOf(caller, userId);
+      await grantShop(db, { shopId: caller.shopId, userId, by: caller.userId });
+      return view(caller, member, (await accessMap(caller.orgId))(userId), callerShops);
+    },
+
+    async revoke(caller: ShopCaller, userId: string) {
+      notSelf(caller, userId);
+      const { access } = await guard(caller, userId, true);
+      return revoke(caller, userId, access);
+    },
+
+    async setOrgWide(caller: ShopCaller, userId: string, orgWide: boolean) {
+      if (!caller.orgWide) throw noAccess();
+      notSelf(caller, userId);
+      const member = await memberOf(caller, userId);
+      await setOrgWide(db, { ...scope(caller), userId, orgWide });
+      return view(caller, member, (await accessMap(caller.orgId))(userId));
+    },
+
+    /** An org-wide caller removes the member from the org; a restricted one revokes this shop. */
     async remove(caller: ShopCaller, userId: string) {
-      await ask(auth.removeMember(caller.shopId, caller.userId, userId));
-      return { user_id: userId };
+      const { access, callerShops } = await guard(caller, userId, true);
+      if (callerShops) {
+        notSelf(caller, userId);
+        return revoke(caller, userId, access);
+      }
+      await ask(auth.removeMember(caller.orgId, caller.userId, userId));
+      await forgetMember(db, caller.orgId, userId);
+      return { user_id: userId, removed_from_org: true };
     },
 
-    resetPassword(caller: ShopCaller, userId: string) {
-      return ask(auth.resetMemberPassword(caller.shopId, caller.userId, userId));
+    async resetPassword(caller: ShopCaller, userId: string) {
+      await guard(caller, userId, true);
+      return ask(auth.resetMemberPassword(caller.orgId, caller.userId, userId));
     },
   };
 }
