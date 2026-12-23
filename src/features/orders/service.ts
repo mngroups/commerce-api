@@ -15,6 +15,7 @@ import { newToken } from "../../lib/tokens.js";
 import { variantLabel } from "../cart/service.js";
 import { type MailContent, mailPayload } from "../mail/content.js";
 import { clientKeyMode } from "../payments/key-mode.js";
+import { graduateIfEarned } from "../protection/trial.js";
 import { MESSAGES_STOCK, recordMovement } from "../stock/service.js";
 import { formatRupiah } from "../vouchers/service.js";
 import { postLedger } from "./ledger.js";
@@ -160,6 +161,8 @@ export async function transitionOrder(
     topic: "order.status_changed",
     payload: { order_id: row.id, number: row.number, from: p.order.status, to: p.to },
   });
+  // Inside this transaction, so the shipment that just became delivered is counted.
+  if (p.to === "completed") await graduateIfEarned(tx, row.shopId, new Date());
   const mail = buyerMail(row, p.source);
   if (mail && row.buyerSnapshot.email) {
     await enqueue(tx, {
