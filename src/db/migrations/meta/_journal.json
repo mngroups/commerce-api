@@ -365,6 +365,20 @@
       "when": 1798047812242,
       "tag": "0051_ads_report",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798089084462,
+      "tag": "0052_addons",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798089088484,
+      "tag": "0053_addons_rls_seed",
+      "breakpoints": true
     }
   ]
 }

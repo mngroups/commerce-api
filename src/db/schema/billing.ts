@@ -14,8 +14,17 @@ import { createdAt, inList, money, shopId, updatedAt } from "./columns.js";
 
 export const INVOICE_STATUSES = ["draft", "issued", "paid", "void"] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
-export const INVOICE_LINE_KINDS = ["subscription", "setup", "mall_fee", "adjustment"] as const;
+export const INVOICE_LINE_KINDS = [
+  "subscription",
+  "setup",
+  "mall_fee",
+  "adjustment",
+  "addon",
+] as const;
 export type InvoiceLineKind = (typeof INVOICE_LINE_KINDS)[number];
+/** `monthly`: the period bill the billing job drafts; `addon`: one paid-up-front add-on purchase. */
+export const INVOICE_KINDS = ["monthly", "addon"] as const;
+export type InvoiceKind = (typeof INVOICE_KINDS)[number];
 
 /**
  * MN's monthly bill to a shop: subscription + mall fees for one period (`YYYY-MM` in the
@@ -27,6 +36,7 @@ export const platformInvoices = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     shopId: shopId(),
     period: varchar("period", { length: 7 }).notNull(),
+    kind: text("kind", { enum: INVOICE_KINDS }).notNull().default("monthly"),
     number: varchar("number", { length: 20 }).notNull().unique(),
     status: text("status", { enum: INVOICE_STATUSES }).notNull().default("draft"),
     total: money("total").notNull(),
@@ -46,10 +56,12 @@ export const platformInvoices = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    // One live invoice per shop and period; a void one can be replaced by a fresh draft.
+    // One live monthly invoice per shop and period; a void one can be replaced by a fresh
+    // draft. Add-on invoices are not limited.
     uniqueIndex("platform_invoices_shop_period")
       .on(t.shopId, t.period)
-      .where(sql`${t.status} <> 'void'`),
+      .where(sql`${t.kind} = 'monthly' and ${t.status} <> 'void'`),
+    check("platform_invoices_kind_check", sql.raw(`kind in (${inList(INVOICE_KINDS)})`)),
     check("platform_invoices_status_check", sql.raw(`status in (${inList(INVOICE_STATUSES)})`)),
     check("platform_invoices_period_check", sql`${t.period} ~ '^[0-9]{4}-[0-9]{2}$'`),
     index("platform_invoices_status_due_idx").on(t.status, t.dueAt),
