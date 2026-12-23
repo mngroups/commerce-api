@@ -449,6 +449,26 @@ describe("midtrans refund", () => {
     });
   });
 
+  it("throws 502 unless the refund status is confirmed", async () => {
+    const shapes: [number, unknown][] = [
+      [200, { status_code: "201", transaction_status: "refund" }],
+      [200, { status_code: "200" }],
+      [200, { status_code: "200", transaction_status: "settlement" }],
+      [500, { status_code: "200", transaction_status: "refund" }],
+    ];
+    for (const [status, json] of shapes)
+      await expect(run({ [`POST ${REFUND}`]: { status, json } }).go()).rejects.toMatchObject({
+        code: 502,
+      });
+  });
+
+  it("accepts partial_refund as succeeded", async () => {
+    const { go } = run({
+      [`POST ${REFUND}`]: { json: { status_code: "200", transaction_status: "partial_refund" } },
+    });
+    expect(await go()).toEqual({ status: "succeeded", gatewayRef: "r-1" });
+  });
+
   it("throws 502 on 5xx, network error, or an unreadable body", async () => {
     await expect(run({ [`POST ${REFUND}`]: { status: 503 } }).go()).rejects.toMatchObject({
       code: 502,

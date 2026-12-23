@@ -261,12 +261,19 @@ export function createMidtrans(
         amount: p.amount,
         reason: p.reason,
       });
+      if (res.status >= 500) throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
       const raw = res.json?.status_code;
       // No body code on an HTTP 2xx is no readable answer; a non-2xx HTTP status stands in.
       const code = raw === undefined && res.status >= 300 ? res.status : Number(raw);
       if (!Number.isInteger(code)) throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
       const providerCode = String(code);
-      if (code >= 200 && code < 300) return { status: "succeeded", gatewayRef: p.refundId };
+      if (code >= 200 && code < 300) {
+        // Only a confirmed refund status counts; 201 (pending) or a bare 200 is retried.
+        const ts = res.json?.transaction_status;
+        if (res.status < 300 && code === 200 && (ts === "refund" || ts === "partial_refund"))
+          return { status: "succeeded", gatewayRef: p.refundId };
+        throw new AppError(502, MESSAGES_MIDTRANS.unreachable);
+      }
       if (code === 406) {
         const st = await call(credentials, "GET", `${api}/v2/${ref}/status`);
         const sc = codeOf(st);
