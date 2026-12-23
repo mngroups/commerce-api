@@ -9,7 +9,14 @@ import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { ADDRESS, storeClient } from "../../../__tests__/store.js";
 import { createBiteship } from "../../../adapters/shipping/biteship.js";
-import { orders, salesChannels, shipments, shops, variants } from "../../../db/schema/index.js";
+import {
+  orderRefunds,
+  orders,
+  salesChannels,
+  shipments,
+  shops,
+  variants,
+} from "../../../db/schema/index.js";
 import { createSecretBox } from "../../../lib/secret-box.js";
 import { insertAccount } from "../../payments/accounts.js";
 import { cancelLateOrders } from "../../protection/deadline.js";
@@ -684,7 +691,8 @@ describe("cancelling a coming courier for the system", () => {
 });
 
 describe("a ship deadline missed after a courier refusal", () => {
-  const s = setup();
+  const KEY = randomBytes(32).toString("base64");
+  const s = setup({ PAYMENT_CREDENTIALS_KEY: KEY });
   const lateDeps = { couriers: { cancelComing: async () => "none" as const } };
   let payAccount = "";
   beforeEach(async () => {
@@ -724,6 +732,10 @@ describe("a ship deadline missed after a courier refusal", () => {
     }
     expect((await cancelLateOrders(s.h().db, lateDeps, new Date())).cancelled).toBe(2);
     expect(await miss()).toEqual(["quota", "quota"]);
+    expect((await s.h().db.select().from(orderRefunds)).map((r) => r.status)).toEqual([
+      "requested",
+      "requested",
+    ]);
     expect((await s.h().db.select().from(orders)).map((o) => o.status)).toEqual([
       "cancelled",
       "cancelled",
@@ -743,5 +755,28 @@ describe("a ship deadline missed after a courier refusal", () => {
     expect(await miss()).toEqual(["missed", "missed"]);
     const [shop] = await s.h().db.select().from(shops).where(eq(shops.id, SHOP_A));
     expect(shop?.ordersFrozenReason).toBe("missed_deadlines");
+  });
+
+  it("a quota refusal followed by a booking that was then cancelled is a plain miss", async () => {
+    const id = await s.placed();
+    await markTrial(s.h().db, SHOP_A);
+    await s.couriers.connect();
+    fake.failNext("limit");
+    expect((await s.book(id)).statusCode).toBe(422);
+    expect((await s.book(id)).statusCode).toBe(200);
+    await s
+      .h()
+      .db.update(shipments)
+      .set({ createdAt: new Date(Date.now() + 1000) })
+      .where(eq(shipments.status, "pending"));
+    const service = createBookingService(s.h().db, {
+      aggregator: createBiteship({ baseUrl: fake.url }),
+      box: createSecretBox(KEY),
+      sandboxCheckout: false,
+    });
+    expect(await service.cancelComing(SHOP_A, id)).toBe("cancelled");
+    await protect(id);
+    expect((await cancelLateOrders(s.h().db, lateDeps, new Date())).cancelled).toBe(1);
+    expect(await miss()).toEqual(["missed"]);
   });
 });
