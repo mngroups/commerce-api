@@ -51,6 +51,7 @@ const jobs = createJobs({
           })
         : null,
     env,
+    singleShopId: env.SINGLE_SHOP_ID,
   },
 });
 const stop = new AbortController();

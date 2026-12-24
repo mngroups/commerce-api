@@ -78,8 +78,8 @@ const spendKeys = async (shopId = SHOP_A) =>
   (await withShop(t.db, shopId, (tx) => tx.select().from(adSpendDaily)))
     .map((r) => `${r.adId}/${r.date}`)
     .sort();
-const run = (meta: MetaMarketing | null, opts?: { shopId?: string }, e = env) =>
-  syncMetaAds({ db: t.db, box, meta, env: e }, now, opts);
+const run = (meta: MetaMarketing | null, opts?: { shopId?: string }, e = env, at = now) =>
+  syncMetaAds({ db: t.db, box, meta, env: e }, at, opts);
 
 beforeEach(async () => {
   t = await createTestDb();
@@ -112,6 +112,56 @@ describe("daily Meta spend sync", () => {
     expect(f.calls[0]).toMatchObject({ since: "2026-11-27", until: "2026-12-24" });
     expect(await spendKeys()).toEqual(["new/2026-12-11", "old/2026-10-01"]);
     expect((await conn())?.spendSince).toBe("2026-09-26");
+  });
+
+  it("after a 40-day gap a reconnect fetches from the day before the last sync", async () => {
+    await connect();
+    await run(fake().meta, undefined, env, new Date("2026-11-14T10:00:00Z"));
+    const f = fake();
+    await run(f.meta);
+    expect(f.calls[0]).toMatchObject({ since: "2026-11-13", until: "2026-12-24" });
+    expect((await conn())?.spendSince).toBe("2026-08-17");
+  });
+
+  it("a gap over 89 days is a first sync: 90 days, and spend_since moves up", async () => {
+    await connect();
+    await run(fake().meta, undefined, env, new Date("2026-09-01T10:00:00Z"));
+    expect((await conn())?.spendSince).toBe("2026-06-04");
+    const f = fake();
+    await run(f.meta);
+    expect(f.calls[0]).toMatchObject({ since: "2026-09-26", until: "2026-12-24" });
+    expect((await conn())?.spendSince).toBe("2026-09-26");
+  });
+
+  it("a token replaced while Meta answers is not flipped to reconnect by the old token's error", async () => {
+    await connect();
+    const meta: MetaMarketing = {
+      ...fake().meta,
+      spend: async () => {
+        await withShop(t.db, SHOP_A, (tx) =>
+          repo.upsertConnection(tx, {
+            shopId: SHOP_A,
+            status: "active",
+            tokenSealed: box.seal("tok-2"),
+            tokenExpiresAt: null,
+            connectedBy: "u",
+          })
+        );
+        throw new MetaTokenError("Meta 401: old token");
+      },
+    };
+    expect(await run(meta)).toBe(0);
+    expect(await conn()).toMatchObject({ status: "active", lastError: null });
+  });
+
+  it("in single-shop mode the plan gate matches the routes (no limits)", async () => {
+    await connect();
+    await setPlan("mulai");
+    const f = fake();
+    expect(await run(f.meta)).toBe(0);
+    expect(await syncMetaAds({ db: t.db, box, meta: f.meta, env, singleShopId: SHOP_A }, now)).toBe(
+      1
+    );
   });
 
   it("computes today in the account's zone", async () => {

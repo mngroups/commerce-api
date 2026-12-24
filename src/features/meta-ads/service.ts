@@ -196,8 +196,10 @@ export function createMetaAdsService(db: Db, deps: MetaAdsDeps) {
           tokenExpiresAt: expiresAt,
           connectedBy: caller.userId,
         });
-        if (!known) await repo.clearAccount(tx, caller.shopId);
-        else if (known.currency === "IDR") {
+        if (!known) {
+          await repo.clearAccount(tx, caller.shopId);
+          await repo.deleteAllSpend(tx, caller.shopId);
+        } else if (known.currency === "IDR") {
           await enqueue(tx, {
             shopId: caller.shopId,
             topic: "meta_ads.sync",
@@ -245,7 +247,7 @@ export function createMetaAdsService(db: Db, deps: MetaAdsDeps) {
 
     async disconnect(caller: ShopCaller): Promise<MetaStatus> {
       return withShop(db, caller.shopId, async (tx) => {
-        await needPlan(tx, caller.shopId);
+        // No plan or rollout gate: a downgraded or de-listed shop can still remove its token.
         await repo.remove(tx, caller.shopId);
         const shop = await shopOf(tx, caller.shopId);
         return toStatus(null, shop !== null && blockOf(shop) === null);

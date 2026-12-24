@@ -88,7 +88,11 @@ export function createJobs(deps: {
   /** The org-wide backfill: runs only while `enforced` is false. Unset = never runs. */
   shopAccess?: { enforced: boolean; auth: Pick<AuthService, "listMembers"> };
   /** Meta Marketing client (`null` = not set up) and the rollout list. */
-  metaAds?: { meta: MetaMarketing | null; env: { META_ADS_SHOP_IDS: string[] } };
+  metaAds?: {
+    meta: MetaMarketing | null;
+    env: { META_ADS_SHOP_IDS: string[] };
+    singleShopId?: string;
+  };
 }): Jobs {
   const handlers = createHandlers({
     db: deps.db,
@@ -124,7 +128,7 @@ export function createJobs(deps: {
       await purgeOldEvents(deps.db);
       return expiredOrders;
     },
-    outbox: async () => (await drainOutbox(deps.db, handlers)).done,
+    outbox: async () => (await drainOutbox(deps.db, handlers, undefined, deps.log)).done,
     billing: async () => {
       const now = new Date();
       // Drafting and the overdue rules run independently: one failing never blocks the other.

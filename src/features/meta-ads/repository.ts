@@ -91,26 +91,49 @@ export const metaAdsRepository = {
       .where(eq(metaAdConnections.shopId, shopId));
   },
 
-  /** `spendSince` is kept once set: it is the first day we ever held spend for. */
-  async markSynced(tx: Db, shopId: string, at: Date, spendSince: string): Promise<void> {
+  /**
+   * `spendSince` is kept once set: it is the first day we ever held spend for. `reset` overwrites
+   * it, for a sync whose window no longer reaches back to the last one (a long gap).
+   */
+  async markSynced(
+    tx: Db,
+    shopId: string,
+    at: Date,
+    spendSince: string,
+    reset = false
+  ): Promise<void> {
     await tx
       .update(metaAdConnections)
       .set({
         lastSyncedAt: at,
         lastError: null,
-        spendSince: sql`coalesce(${metaAdConnections.spendSince}, ${spendSince}::date)`,
+        spendSince: reset
+          ? sql`${spendSince}::date`
+          : sql`coalesce(${metaAdConnections.spendSince}, ${spendSince}::date)`,
       })
       .where(eq(metaAdConnections.shopId, shopId));
   },
 
-  async markError(tx: Db, shopId: string, message: string, reconnect: boolean): Promise<void> {
+  /** `expectedToken`: only mark the connection still holding that sealed token (not a fresh reconnect). */
+  async markError(
+    tx: Db,
+    shopId: string,
+    message: string,
+    reconnect: boolean,
+    expectedToken?: string
+  ): Promise<void> {
     await tx
       .update(metaAdConnections)
       .set({
         lastError: message.slice(0, 200),
         ...(reconnect ? { status: "reconnect" as const } : {}),
       })
-      .where(eq(metaAdConnections.shopId, shopId));
+      .where(
+        and(
+          eq(metaAdConnections.shopId, shopId),
+          expectedToken ? eq(metaAdConnections.tokenSealed, expectedToken) : undefined
+        )
+      );
   },
 
   /** Disconnect: the connection and every spend row of the shop. */
@@ -145,6 +168,11 @@ export const metaAdsRepository = {
           rows.slice(i, i + 500).map((r) => ({ ...r, shopId, adAccountId: accountId, fetchedAt }))
         );
     }
+  },
+
+  /** A reconnect that lost its account: no spend of the shop stays. */
+  async deleteAllSpend(tx: Db, shopId: string): Promise<void> {
+    await tx.delete(adSpendDaily).where(eq(adSpendDaily.shopId, shopId));
   },
 
   /** After the seller switches account: the old account's rows go. */

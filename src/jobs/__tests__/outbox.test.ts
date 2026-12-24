@@ -62,6 +62,36 @@ describe("outbox", () => {
     expect((await row())?.doneAt).not.toBeNull();
   });
 
+  it("drops work queued with `after` by a handler that then fails", async () => {
+    await enqueue(t.db, { shopId: null, topic: "stock.changed", payload: {} });
+    const ran: string[] = [];
+    const res = await drainOutbox(t.db, {
+      "stock.changed": async (_p, { after: queue }) => {
+        queue?.(async () => void ran.push("after"));
+        throw new Error("boom");
+      },
+    });
+    expect(res).toEqual({ done: 0, failed: 1 });
+    expect(ran).toEqual([]);
+  });
+
+  it("logs a failure of work queued with `after`", async () => {
+    await enqueue(t.db, { shopId: null, topic: "stock.changed", payload: {} });
+    const warned: string[] = [];
+    await drainOutbox(
+      t.db,
+      {
+        "stock.changed": async (_p, { after: queue }) =>
+          queue?.(async () => {
+            throw new Error("late");
+          }),
+      },
+      50,
+      { warn: (_o, msg) => void warned.push(msg) }
+    );
+    expect(warned).toHaveLength(1);
+  });
+
   it("dead-letters an event after 10 failed attempts", async () => {
     await enqueue(t.db, { shopId: null, topic: "stock.changed", payload: {} });
     const handlers = {

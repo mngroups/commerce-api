@@ -52,7 +52,8 @@ export async function enqueue(
 export async function drainOutbox(
   db: Db,
   handlers: OutboxHandlers,
-  limit = 50
+  limit = 50,
+  log?: { warn(obj: object, msg: string): void }
 ): Promise<{ done: number; failed: number }> {
   const later: Array<() => Promise<void>> = [];
   const result = await db.transaction(async (tx) => {
@@ -66,14 +67,17 @@ export async function drainOutbox(
     let done = 0;
     let failed = 0;
     for (const row of rows) {
+      // Queued work counts only once this row is done: a handler that fails is retried whole.
+      const queued: Array<() => Promise<void>> = [];
       const handler = handlers[row.topic as OutboxTopic];
       try {
         await handler?.(row.payload, {
           shopId: row.shopId,
           tx: tx as unknown as Db,
-          after: (run) => void later.push(run),
+          after: (run) => void queued.push(run),
         });
         await tx.update(outbox).set({ doneAt: sql`now()` }).where(eq(outbox.id, row.id));
+        later.push(...queued);
         done += 1;
       } catch (err) {
         const attempts = row.attempts + 1;
@@ -93,6 +97,8 @@ export async function drainOutbox(
     return { done, failed };
   });
   // Locks are released: slow third-party calls queued by handlers run now.
-  for (const run of later) await run().catch(() => {});
+  for (const run of later) {
+    await run().catch((err: unknown) => log?.warn({ err }, "outbox after-commit work failed"));
+  }
   return result;
 }

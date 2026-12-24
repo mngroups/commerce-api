@@ -196,6 +196,13 @@ export const envSchema = z
         message: "ADMIN_BASE_URL is required when META_APP_ID is set",
       });
     }
+    if (env.META_APP_ID && !env.PUBLIC_API_URL) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PUBLIC_API_URL"],
+        message: "PUBLIC_API_URL is required when META_APP_ID is set",
+      });
+    }
     if (env.NODE_ENV === "production" && !env.SMTP_URL) {
       ctx.addIssue({
         code: "custom",

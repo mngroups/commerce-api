@@ -266,6 +266,26 @@ describe("POST /v1/ads/meta/complete", () => {
     expect(await events()).toHaveLength(0);
   });
 
+  it("a reconnect that lost the account also deletes the shop's spend rows", async () => {
+    await connected(IDR);
+    await metaAdsRepository.replaceSpend(h().db, SHOP_A, "111", "2026-12-01", "2026-12-02", [
+      {
+        date: "2026-12-01",
+        adId: "a1",
+        adName: null,
+        adsetId: null,
+        adsetName: null,
+        campaignId: "c1",
+        campaignName: null,
+        spend: "100.00",
+        currency: "IDR",
+      },
+    ]);
+    fake.accounts = [USD];
+    await complete({ code: "c", state: state() }, { sub: "u-1" });
+    expect(await h().db.select().from(adSpendDaily)).toHaveLength(0);
+  });
+
   it("502 metaDown when the code exchange fails, storing nothing", async () => {
     fake.exchangeFails = true;
     const res = await complete({ code: "c", state: state() }, { sub: "u-1" });
@@ -453,5 +473,16 @@ describe("DELETE /v1/ads/meta", () => {
     expect(res.json().data.status).toBe("none");
     expect(await rows()).toHaveLength(0);
     expect(await h().db.select().from(adSpendDaily)).toHaveLength(0);
+  });
+
+  it("still works on the Mulai plan", async () => {
+    await connected(IDR);
+    await h()
+      .db.update(shopSubscriptions)
+      .set({ planCode: "mulai" })
+      .where(eq(shopSubscriptions.shopId, SHOP_A));
+    const res = await call("DELETE", "/v1/ads/meta");
+    expect(res.statusCode).toBe(200);
+    expect(await rows()).toHaveLength(0);
   });
 });

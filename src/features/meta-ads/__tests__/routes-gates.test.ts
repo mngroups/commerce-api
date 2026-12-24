@@ -57,6 +57,22 @@ describe("not on the rollout list", () => {
     expect(done.json().message).toBe(MESSAGES_META_ADS.notAvailable);
     expect(await h().db.select().from(metaAdConnections)).toHaveLength(0);
   });
+
+  it("still lets the shop disconnect and remove its token", async () => {
+    await h().db.insert(metaAdConnections).values({
+      shopId: SHOP_A,
+      status: "active",
+      tokenSealed: "sealed",
+      connectedBy: "u",
+    });
+    const res = await h().app.inject({
+      method: "DELETE",
+      url: "/v1/ads/meta",
+      headers: await h().as(MANAGE),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(await h().db.select().from(metaAdConnections)).toHaveLength(0);
+  });
 });
 
 describe("Meta app not configured", () => {

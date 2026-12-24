@@ -206,7 +206,12 @@ describe("loadEnv (couriers)", () => {
 });
 
 describe("loadEnv (meta ads)", () => {
-  const meta = { META_APP_ID: "1", META_APP_SECRET: "s", ADMIN_BASE_URL: "https://admin.omza.id" };
+  const meta = {
+    META_APP_ID: "1",
+    META_APP_SECRET: "s",
+    ADMIN_BASE_URL: "https://admin.omza.id",
+    PUBLIC_API_URL: "https://api.omza.id",
+  };
   it("needs the app id and secret together", () => {
     expect(() => loadEnv({ ...minimal, ...meta, META_APP_SECRET: undefined })).toThrow(
       /META_APP_SECRET/
@@ -219,6 +224,11 @@ describe("loadEnv (meta ads)", () => {
       /ADMIN_BASE_URL/
     );
     expect(() => loadEnv(minimal)).not.toThrow();
+  });
+  it("needs PUBLIC_API_URL once the app id is set", () => {
+    const ok = { ...minimal, ...meta, PUBLIC_API_URL: "https://api.omza.id" };
+    expect(() => loadEnv(ok)).not.toThrow();
+    expect(() => loadEnv({ ...ok, PUBLIC_API_URL: undefined })).toThrow(/PUBLIC_API_URL/);
   });
   it("parses the rollout list", () => {
     expect(loadEnv({ ...minimal, META_ADS_SHOP_IDS: "a, b" }).META_ADS_SHOP_IDS).toEqual([

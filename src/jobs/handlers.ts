@@ -52,7 +52,11 @@ export function createHandlers(deps: {
   /** Seller gateways, for refunds; without them refunds fail to "keys" and go manual. */
   gateways?: GatewayRegistry;
   /** Meta Marketing client (`null` = not set up) and the rollout list, for `meta_ads.sync`. */
-  metaAds?: { meta: MetaMarketing | null; env: { META_ADS_SHOP_IDS: string[] } };
+  metaAds?: {
+    meta: MetaMarketing | null;
+    env: { META_ADS_SHOP_IDS: string[] };
+    singleShopId?: string;
+  };
 }): OutboxHandlers {
   const { db, auth, log } = deps;
   /** Tells the shop's storefront which cache tags went stale; no URL, nothing to do. */

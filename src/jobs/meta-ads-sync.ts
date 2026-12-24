@@ -27,6 +27,8 @@ export type MetaAdsSyncDeps = {
   /** `null` when the Meta app is not set up. */
   meta: MetaMarketing | null;
   env: { META_ADS_SHOP_IDS: string[] };
+  /** Same meaning as in the routes: a single-shop deployment has no plan limits. */
+  singleShopId?: string;
   log?: { warn(obj: object, msg: string): void };
 };
 
@@ -48,6 +50,19 @@ export function dateIn(now: Date, timeZone: string | null): string {
 
 const minusDays = (day: string, days: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * Where this sync starts reading. A first sync reads 90 days; a later one re-reads 28 days, or
+ * reaches back to the day before the last sync when a reconnect left a longer gap. A gap beyond
+ * 90 days cannot be covered: it counts as a first sync and `reset` moves `spend_since` up.
+ */
+function windowStart(today: string, c: MetaAdConnectionRow): { since: string; reset: boolean } {
+  const floor = minusDays(today, FIRST_DAYS);
+  if (!c.lastSyncedAt) return { since: floor, reset: false };
+  const wanted = minusDays(dateIn(c.lastSyncedAt, c.timezoneName), 1);
+  const since = [minusDays(today, LATER_DAYS), wanted].sort()[0] as string;
+  return since < floor ? { since: floor, reset: true } : { since, reset: false };
+}
 
 const toRow = (r: MetaSpendRow): SpendRow => ({
   date: r.date,
@@ -96,18 +111,18 @@ export async function syncMetaAds(
       const [shop] = await tx.select().from(shops).where(eq(shops.id, shopId));
       if (!shop) return false;
       if (metaAdsBlock({ env, shop, configured: true })) return false;
-      return hasFeature(tx, shopId, "ads_report", { singleShop: false });
+      return hasFeature(tx, shopId, "ads_report", { singleShop: Boolean(d.singleShopId) });
     });
     if (!eligible || !c.adAccountId) return false;
     if (c.tokenExpiresAt && c.tokenExpiresAt.getTime() <= at.getTime()) {
       await withShop(db, shopId, (tx) =>
-        repo.markError(tx, shopId, MESSAGES_META_ADS.reconnect, true)
+        repo.markError(tx, shopId, MESSAGES_META_ADS.reconnect, true, c.tokenSealed)
       );
       return false;
     }
     const accountId = c.adAccountId;
     const today = dateIn(at, c.timezoneName);
-    const since = minusDays(today, c.lastSyncedAt ? LATER_DAYS : FIRST_DAYS);
+    const { since, reset } = windowStart(today, c);
     let rows: SpendRow[];
     try {
       const token = (box as SecretBox).open(c.tokenSealed);
@@ -115,7 +130,7 @@ export async function syncMetaAds(
     } catch (err) {
       const message = err instanceof Error ? err.message : "Gagal mengambil biaya";
       await withShop(db, shopId, (tx) =>
-        repo.markError(tx, shopId, message, err instanceof MetaTokenError)
+        repo.markError(tx, shopId, message, err instanceof MetaTokenError, c.tokenSealed)
       );
       d.log?.warn({ shopId, err: message }, "meta ads spend not fetched");
       return false;
@@ -125,7 +140,7 @@ export async function syncMetaAds(
       const current = await repo.get(tx, shopId);
       if (!current || current.adAccountId !== accountId) return;
       await repo.replaceSpend(tx, shopId, accountId, since, today, rows);
-      await repo.markSynced(tx, shopId, at, since);
+      await repo.markSynced(tx, shopId, at, since, reset);
     });
     return true;
   }
