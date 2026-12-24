@@ -13,7 +13,9 @@ export type OutboxTopic =
   | "server_event.send"
   | "order.refund"
   | "operator.alert"
-  | "shop.consent_changed";
+  | "shop.consent_changed"
+  // Payload `{ shopId }`. Task 4 adds the handler; handlers are optional, so it waits until then.
+  | "meta_ads.sync";
 
 export type OutboxPayload = Record<string, unknown>;
 
