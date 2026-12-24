@@ -238,7 +238,12 @@ export function groupAds(
               name: ad.name.value,
               ...counts(ad),
               ...costOf(
-                (ad.id.value ? adSpend.get(ad.id.value)?.sum : 0) ?? 0,
+                // Spend belongs to its own campaign_id campaign only, so the campaign's spend
+                // stays the sum of its ads even when a click lacked the campaign_id.
+                (() => {
+                  const a = ad.id.value ? adSpend.get(ad.id.value) : undefined;
+                  return a?.campaignId === key ? a.sum : 0;
+                })(),
                 (e) => e.campaignKey === key && e.adKey === adKey
               ),
               ads_manager_url: adsManagerUrl("ad", ad.id.value, ad.source.value, accountId),

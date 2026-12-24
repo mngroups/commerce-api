@@ -212,6 +212,22 @@ describe("groupAds cost", () => {
     expect(list.find((c) => c.key === "Tanpa")).toMatchObject({ spend: 0, roas: null });
   });
 
+  it("counts spend once when a session has ad_id but no campaign_id", () => {
+    const list = groupAds(
+      [session({ campaignId: null, campaign: "Promo Desember", adId: "120385", content: "V" })],
+      [],
+      [spendRow(), spendRow({ date: "2026-12-21", spend: "100" })],
+      []
+    );
+    const total = list.reduce((t, c) => t + (c.spend ?? 0), 0);
+    expect(total).toBe(50100);
+    for (const c of list) {
+      expect(c.spend).toBe(c.ads.reduce((t, a) => t + (a.spend ?? 0), 0));
+    }
+    expect(list.find((c) => c.key === "Promo Desember")?.spend).toBe(0);
+    expect(list.find((c) => c.key === "900001")?.spend).toBe(50100);
+  });
+
   it("adds act= to Ads Manager links for the account", () => {
     const [c] = groupAds([], [], [spendRow()], [], "5550001");
     expect(c?.ads_manager_url).toBe(

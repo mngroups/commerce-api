@@ -264,8 +264,13 @@ export function createAnalyticsService(
 
         // Cost applies to a connected IDR account of an allowed shop with spend on record.
         // A `reconnect` connection keeps its last known cost.
-        const conn = await metaAdsRepository.get(tx, caller.shopId);
-        const [shop] = await tx.select().from(shops).where(eq(shops.id, caller.shopId));
+        const [conn, [shop]] = await Promise.all([
+          metaAdsRepository.get(tx, caller.shopId),
+          tx
+            .select({ id: shops.id, isSandbox: shops.isSandbox, isDemo: shops.isDemo })
+            .from(shops)
+            .where(eq(shops.id, caller.shopId)),
+        ]);
         const accountId = conn?.adAccountId;
         const applies =
           conn !== null &&
