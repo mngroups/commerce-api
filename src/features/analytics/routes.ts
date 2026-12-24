@@ -45,7 +45,7 @@ export const analyticsRoutes: FastifyPluginAsyncZod<{ service: AnalyticsService 
       },
     },
     async (request, reply) => {
-      reply.ok(await service.ads(shopCallerOf(request.user), rangeOf(request.query)));
+      reply.ok(await service.ads(await shopCallerOf(request), rangeOf(request.query)));
     }
   );
 
