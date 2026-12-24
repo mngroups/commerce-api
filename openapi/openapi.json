@@ -32271,6 +32271,32 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "cost": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "ad_account_id": {
+                              "type": "string"
+                            },
+                            "spend_since": {
+                              "type": "string"
+                            },
+                            "fetched_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "needs_reconnect": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "ad_account_id",
+                            "spend_since",
+                            "fetched_at",
+                            "needs_reconnect"
+                          ],
+                          "additionalProperties": false
+                        },
                         "campaigns": {
                           "type": "array",
                           "items": {
@@ -32301,6 +32327,14 @@
                                 "type": "number"
                               },
                               "revenue": {
+                                "type": "number"
+                              },
+                              "spend": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "roas": {
+                                "nullable": true,
                                 "type": "number"
                               },
                               "ads_manager_url": {
@@ -32335,6 +32369,14 @@
                                     "revenue": {
                                       "type": "number"
                                     },
+                                    "spend": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "roas": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
                                     "ads_manager_url": {
                                       "nullable": true,
                                       "type": "string"
@@ -32348,6 +32390,8 @@
                                     "add_to_cart",
                                     "paid_orders",
                                     "revenue",
+                                    "spend",
+                                    "roas",
                                     "ads_manager_url"
                                   ],
                                   "additionalProperties": false
@@ -32363,6 +32407,8 @@
                               "add_to_cart",
                               "paid_orders",
                               "revenue",
+                              "spend",
+                              "roas",
                               "ads_manager_url",
                               "ads"
                             ],
@@ -32374,6 +32420,7 @@
                         "range",
                         "timezone",
                         "tracking_since",
+                        "cost",
                         "campaigns"
                       ],
                       "additionalProperties": false

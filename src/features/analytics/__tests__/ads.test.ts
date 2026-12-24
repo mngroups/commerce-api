@@ -1,4 +1,10 @@
-import { type AdOrderRow, type AdSessionRow, adsManagerUrl, groupAds } from "../ads.js";
+import {
+  type AdOrderRow,
+  type AdSessionRow,
+  type AdSpendRow,
+  adsManagerUrl,
+  groupAds,
+} from "../ads.js";
 
 const order = (
   extra: Partial<OrderClick> = {},
@@ -115,5 +121,103 @@ describe("adsManagerUrl", () => {
     expect(adsManagerUrl("ad", "1234", "facebook")).toBeNull();
     expect(adsManagerUrl("ad", null, "facebook")).toBeNull();
     expect(adsManagerUrl("ad", "120385", null)).toBeNull();
+  });
+});
+
+const spendRow = (extra: Partial<AdSpendRow> = {}): AdSpendRow => ({
+  date: "2026-12-20",
+  adId: "120385",
+  campaignId: "900001",
+  adName: "Video 1",
+  campaignName: "Promo Desember",
+  spend: "50000.40",
+  ...extra,
+});
+
+describe("groupAds cost", () => {
+  const inCampaign = { campaign_id: "900001", ad_id: "120385" };
+
+  it("leaves spend and roas null without spend rows", () => {
+    const [c] = groupAds([], [order(inCampaign)]);
+    expect(c).toMatchObject({ spend: null, roas: null });
+    expect(c?.ads[0]).toMatchObject({ spend: null, roas: null });
+  });
+
+  it("joins spend on ad_id, sums days, rounds rupiah and computes roas to 2 decimals", () => {
+    const spend = [spendRow(), spendRow({ date: "2026-12-21", spend: "25000.30" })];
+    const [c] = groupAds([], [order(inCampaign, "2026-12-20", 300000)], spend, [
+      order(inCampaign, "2026-12-20", 300000),
+    ]);
+    expect(c).toMatchObject({ spend: 75001, roas: 4 });
+    expect(c?.ads[0]).toMatchObject({ spend: 75001, roas: 4 });
+  });
+
+  it("rounds roas to 2 decimals", () => {
+    const [c] = groupAds(
+      [],
+      [order(inCampaign, "2026-12-20", 100)],
+      [spendRow({ spend: "300" })],
+      [order(inCampaign, "2026-12-20", 100)]
+    );
+    expect(c?.roas).toBe(0.33);
+  });
+
+  it("uses only the cost orders for revenue", () => {
+    const [c] = groupAds(
+      [],
+      [order(inCampaign, "2026-12-01", 900)],
+      [spendRow({ spend: "100" })],
+      [order(inCampaign, "2026-12-20", 200)]
+    );
+    expect(c).toMatchObject({ revenue: 900, roas: 2 });
+  });
+
+  it("shows a spend-only ad with zero counts, names from spend, under its campaign", () => {
+    const [c] = groupAds([], [], [spendRow()]);
+    expect(c).toMatchObject({
+      key: "900001",
+      campaign_id: "900001",
+      name: "Promo Desember",
+      sessions: 0,
+      revenue: 0,
+      spend: 50000,
+      roas: 0,
+      ads_manager_url: expect.stringContaining("selected_campaign_ids=900001"),
+    });
+    expect(c?.ads[0]).toMatchObject({ ad_id: "120385", name: "Video 1", spend: 50000, roas: 0 });
+  });
+
+  it("merges spend into the Omza campaign and keeps Omza names; campaign spend sums its ads", () => {
+    const [c] = groupAds(
+      [session({ campaignId: "900001", adId: "120385", campaign: "Nama Omza", content: "Konten" })],
+      [],
+      [spendRow(), spendRow({ adId: "777", adName: "Lain", spend: "10" })],
+      []
+    );
+    expect(c).toMatchObject({ name: "Nama Omza", spend: 50010, sessions: 3 });
+    expect(c?.ads.map((a) => [a.ad_id, a.name, a.spend]).sort()).toEqual([
+      ["120385", "Konten", 50000],
+      ["777", "Lain", 10],
+    ]);
+  });
+
+  it("gives roas null when spend is 0, and spend 0 to rows without spend", () => {
+    const list = groupAds(
+      [session({ campaign: "Tanpa", adId: null })],
+      [],
+      [spendRow({ spend: "0" })],
+      [order(inCampaign)]
+    );
+    expect(list.find((c) => c.key === "900001")).toMatchObject({ spend: 0, roas: null });
+    expect(list.find((c) => c.key === "Tanpa")).toMatchObject({ spend: 0, roas: null });
+  });
+
+  it("adds act= to Ads Manager links for the account", () => {
+    const [c] = groupAds([], [], [spendRow()], [], "5550001");
+    expect(c?.ads_manager_url).toBe(
+      "https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=5550001&selected_campaign_ids=900001"
+    );
+    expect(c?.ads[0]?.ads_manager_url).toContain("act=5550001&selected_ad_ids=120385");
+    expect(adsManagerUrl("ad", "120385", "facebook")).not.toContain("act=");
   });
 });

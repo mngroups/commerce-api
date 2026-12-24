@@ -83,6 +83,13 @@ export const analyticsSchema = z.object({
 
 export type Analytics = z.infer<typeof analyticsSchema>;
 
+const adCost = {
+  /** Meta spend in rupiah, rounded, over the cost window; null when `cost` is null. */
+  spend: z.number().nullable(),
+  /** Revenue paid in the cost window over spend, 2 decimals; null without spend or cost. */
+  roas: z.number().nullable(),
+};
+
 const adCounts = {
   sessions: z.number(),
   add_to_cart: z.number(),
@@ -97,6 +104,21 @@ export const adsReportSchema = z.object({
   timezone: z.enum(SHOP_TIMEZONES),
   /** ISO time of the first order that carried an ad click; null before any. */
   tracking_since: z.string().nullable(),
+  /**
+   * Meta cost coverage; null when the shop is not allowed, not connected, not IDR or never
+   * synced (every `spend` and `roas` is then null). Revenue for ROAS counts only days from
+   * `spend_since`.
+   */
+  cost: z
+    .object({
+      ad_account_id: z.string(),
+      /** `YYYY-MM-DD`: the first day we hold spend for. */
+      spend_since: z.string(),
+      fetched_at: z.string().nullable(),
+      /** The token expired: the last known cost is shown until the seller reconnects. */
+      needs_reconnect: z.boolean(),
+    })
+    .nullable(),
   campaigns: z.array(
     z.object({
       key: z.string(),
@@ -105,6 +127,7 @@ export const adsReportSchema = z.object({
       /** The newest raw `utm_source` seen for the campaign. */
       source: z.string().nullable(),
       ...adCounts,
+      ...adCost,
       ads_manager_url: z.string().nullable(),
       ads: z.array(
         z.object({
@@ -112,6 +135,7 @@ export const adsReportSchema = z.object({
           ad_id: z.string().nullable(),
           name: z.string().nullable(),
           ...adCounts,
+          ...adCost,
           ads_manager_url: z.string().nullable(),
         })
       ),

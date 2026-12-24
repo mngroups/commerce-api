@@ -385,7 +385,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
   await app.register(dashboardRoutes, { service: createDashboardService(opts.db) });
   await app.register(analyticsRoutes, {
-    service: createAnalyticsService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
+    service: createAnalyticsService(opts.db, {
+      singleShopId: env.SINGLE_SHOP_ID,
+      metaAdsShopIds: env.META_ADS_SHOP_IDS,
+    }),
   });
 
   const vouchers = createVouchersService(opts.db, { singleShopId: env.SINGLE_SHOP_ID });

@@ -16,23 +16,36 @@ export type AdSessionRow = {
 /** One paid own-store order that came from an ad click. */
 export type AdOrderRow = { adClick: OrderAdClick; paidAt: Date; total: number };
 
+/** Meta spend of one ad on one day (`ad_spend_daily`); `spend` is Postgres numeric text. */
+export type AdSpendRow = {
+  date: string;
+  adId: string;
+  campaignId: string;
+  adName: string | null;
+  campaignName: string | null;
+  spend: string;
+};
+
 type Counts = { sessions: number; add_to_cart: number; paid_orders: number; revenue: number };
+type Cost = { spend: number | null; roas: number | null };
 
-export type AdsAd = Counts & {
-  key: string;
-  ad_id: string | null;
-  name: string | null;
-  ads_manager_url: string | null;
-};
+export type AdsAd = Counts &
+  Cost & {
+    key: string;
+    ad_id: string | null;
+    name: string | null;
+    ads_manager_url: string | null;
+  };
 
-export type AdsCampaign = Counts & {
-  key: string;
-  campaign_id: string | null;
-  name: string | null;
-  source: string | null;
-  ads_manager_url: string | null;
-  ads: AdsAd[];
-};
+export type AdsCampaign = Counts &
+  Cost & {
+    key: string;
+    campaign_id: string | null;
+    name: string | null;
+    source: string | null;
+    ads_manager_url: string | null;
+    ads: AdsAd[];
+  };
 
 const META_SOURCES = new Set(["facebook", "fb", "instagram", "ig", "meta"]);
 const NUMERIC_ID = /^\d{5,25}$/;
@@ -42,13 +55,15 @@ const MANAGER = "https://adsmanager.facebook.com/adsmanager/manage";
 export function adsManagerUrl(
   kind: "campaign" | "ad",
   id: string | null,
-  source: string | null
+  source: string | null,
+  accountId?: string
 ): string | null {
   if (!id || !NUMERIC_ID.test(id)) return null;
   if (!source || !META_SOURCES.has(source.toLowerCase())) return null;
+  const act = accountId ? `act=${accountId}&` : "";
   return kind === "ad"
-    ? `${MANAGER}/ads?selected_ad_ids=${id}`
-    : `${MANAGER}/campaigns?selected_campaign_ids=${id}`;
+    ? `${MANAGER}/ads?${act}selected_ad_ids=${id}`
+    : `${MANAGER}/campaigns?${act}selected_campaign_ids=${id}`;
 }
 
 /** One session or order row, reduced to what grouping needs. */
@@ -113,7 +128,13 @@ const bySales = (a: Counts & { name: string | null }, b: Counts & { name: string
  * (or `utm_campaign|utm_content` without one), a campaign its `campaign_id` (or `utm_campaign`);
  * a renamed ad stays one row and shows its newest name. Sorted by revenue, sessions, name.
  */
-export function groupAds(sessions: AdSessionRow[], orders: AdOrderRow[]): AdsCampaign[] {
+export function groupAds(
+  sessions: AdSessionRow[],
+  orders: AdOrderRow[],
+  spend?: AdSpendRow[],
+  costOrders: AdOrderRow[] = [],
+  accountId?: string
+): AdsCampaign[] {
   const entries: Entry[] = [
     ...sessions.map((s) => ({
       campaignId: s.campaignId,
@@ -147,6 +168,47 @@ export function groupAds(sessions: AdSessionRow[], orders: AdOrderRow[]): AdsCam
     take(a.acc, e, e.content, e.adId);
   }
 
+  // Cost: spend per ad summed over the range, and the revenue of the orders paid inside the
+  // cost window per (campaign, ad). Spend dates are account-local and the range is shop-local;
+  // both are Indonesian calendars in practice, so the dates are compared as is.
+  const adSpend = new Map<string, { campaignId: string; sum: number; ad: Latest; camp: Latest }>();
+  for (const r of spend ?? []) {
+    const t = Date.parse(r.date);
+    const a = adSpend.get(r.adId) ?? {
+      campaignId: r.campaignId,
+      sum: 0,
+      ad: new Latest(),
+      camp: new Latest(),
+    };
+    adSpend.set(r.adId, a);
+    a.sum += Number(r.spend);
+    a.ad.offer(r.adName, t);
+    a.camp.offer(r.campaignName, t);
+  }
+  const costEntries = costOrders.map((o) => ({
+    campaignKey: o.adClick.campaign_id ?? o.adClick.utm_campaign ?? "",
+    adKey: o.adClick.ad_id ?? `${o.adClick.utm_campaign ?? ""}|${o.adClick.utm_content ?? ""}`,
+    total: o.total,
+  }));
+  for (const [adId, a] of adSpend) {
+    const c = campaigns.get(a.campaignId) ?? { acc: empty(), ads: new Map<string, { acc: Acc }>() };
+    campaigns.set(a.campaignId, c);
+    c.acc.id.offer(a.campaignId, 0);
+    c.acc.name.offer(a.camp.value, -1);
+    c.acc.source.offer("facebook", -1); // spend comes from Meta only
+    if (!c.ads.has(adId)) c.ads.set(adId, { acc: empty() });
+    const ad = c.ads.get(adId)!.acc;
+    ad.id.offer(adId, 0);
+    ad.name.offer(a.ad.value, -1);
+    ad.source.offer("facebook", -1);
+  }
+  const costOf = (spendSum: number, keys: (e: (typeof costEntries)[number]) => boolean): Cost => {
+    if (!spend) return { spend: null, roas: null };
+    if (spendSum === 0) return { spend: 0, roas: null };
+    const revenue = costEntries.filter(keys).reduce((t, e) => t + e.total, 0);
+    return { spend: Math.round(spendSum), roas: Math.round((revenue / spendSum) * 100) / 100 };
+  };
+
   const counts = (a: Acc): Counts => ({
     sessions: a.sessions,
     add_to_cart: a.add_to_cart,
@@ -157,13 +219,17 @@ export function groupAds(sessions: AdSessionRow[], orders: AdOrderRow[]): AdsCam
   return [...campaigns]
     .map(([key, { acc, ads }]): AdsCampaign => {
       const source = acc.source.value;
+      const campaignSpend = [...adSpend.values()]
+        .filter((a) => a.campaignId === key)
+        .reduce((t, a) => t + a.sum, 0);
       return {
         key,
         campaign_id: acc.id.value,
         name: acc.name.value,
         source,
         ...counts(acc),
-        ads_manager_url: adsManagerUrl("campaign", acc.id.value, source),
+        ...costOf(campaignSpend, (e) => e.campaignKey === key),
+        ads_manager_url: adsManagerUrl("campaign", acc.id.value, source, accountId),
         ads: [...ads]
           .map(
             ([adKey, { acc: ad }]): AdsAd => ({
@@ -171,7 +237,11 @@ export function groupAds(sessions: AdSessionRow[], orders: AdOrderRow[]): AdsCam
               ad_id: ad.id.value,
               name: ad.name.value,
               ...counts(ad),
-              ads_manager_url: adsManagerUrl("ad", ad.id.value, ad.source.value),
+              ...costOf(
+                (ad.id.value ? adSpend.get(ad.id.value)?.sum : 0) ?? 0,
+                (e) => e.campaignKey === key && e.adKey === adKey
+              ),
+              ads_manager_url: adsManagerUrl("ad", ad.id.value, ad.source.value, accountId),
             })
           )
           .sort(bySales),

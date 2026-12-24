@@ -1,10 +1,13 @@
 import type { AiOperator, CrawlPageKind, StoreCrawl, StoreEvent } from "@mono/commerce";
 import { AppError } from "@mono/server-kit";
+import { eq } from "drizzle-orm";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
-import type { ShopRow } from "../../db/schema/index.js";
+import { type ShopRow, shops } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { localDate, localDayStart, type ShopTimezone } from "../../lib/local-time.js";
+import { metaAdsBlock } from "../meta-ads/eligibility.js";
+import { metaAdsRepository } from "../meta-ads/repository.js";
 import { hasAdvancedAnalytics, hasFeature, MESSAGES_PLANS } from "../plans/service.js";
 import { shopTimezone } from "../shops/timezone.js";
 import { groupAds } from "./ads.js";
@@ -38,7 +41,10 @@ const CSV_HEADER = [
   "revenue",
 ] as const;
 
-export function createAnalyticsService(db: Db, opts: { singleShopId?: string } = {}) {
+export function createAnalyticsService(
+  db: Db,
+  opts: { singleShopId?: string; metaAdsShopIds?: string[] } = {}
+) {
   const limitOpts = { singleShop: Boolean(opts.singleShopId) };
   /** Per shop: the minute (epoch minutes) and the hits taken in it. Per instance, best effort. */
   const crawlWindow = new Map<string, { minute: number; taken: number }>();
@@ -255,11 +261,56 @@ export function createAnalyticsService(db: Db, opts: { singleShopId?: string } =
           repo.adOrders(tx, from, to),
           repo.firstAdOrderAt(tx),
         ]);
+
+        // Cost applies to a connected IDR account of an allowed shop with spend on record.
+        // A `reconnect` connection keeps its last known cost.
+        const conn = await metaAdsRepository.get(tx, caller.shopId);
+        const [shop] = await tx.select().from(shops).where(eq(shops.id, caller.shopId));
+        const accountId = conn?.adAccountId;
+        const applies =
+          conn !== null &&
+          shop !== undefined &&
+          (conn.status === "active" || conn.status === "reconnect") &&
+          conn.currency === "IDR" &&
+          Boolean(accountId) &&
+          conn.spendSince !== null &&
+          metaAdsBlock({
+            env: { META_ADS_SHOP_IDS: opts.metaAdsShopIds ?? [] },
+            shop,
+            configured: true,
+          }) === null;
+        if (!applies || !accountId || !conn.spendSince) {
+          return {
+            range,
+            timezone: tz,
+            tracking_since: first ? first.toISOString() : null,
+            cost: null,
+            campaigns: groupAds(sessions, orders),
+          };
+        }
+
+        const sinceStart = localDayStart(new Date(`${conn.spendSince}T12:00:00Z`), tz);
+        const costFrom = new Date(Math.max(sinceStart.getTime(), from.getTime()));
+        const [spend, costOrders] = await Promise.all([
+          repo.adSpend(
+            tx,
+            accountId,
+            localDate(costFrom, tz),
+            localDate(new Date(to.getTime() - 1), tz)
+          ),
+          repo.adOrders(tx, costFrom, to),
+        ]);
         return {
           range,
           timezone: tz,
           tracking_since: first ? first.toISOString() : null,
-          campaigns: groupAds(sessions, orders),
+          cost: {
+            ad_account_id: accountId,
+            spend_since: conn.spendSince,
+            fetched_at: conn.lastSyncedAt?.toISOString() ?? null,
+            needs_reconnect: conn.status === "reconnect",
+          },
+          campaigns: groupAds(sessions, orders, spend, costOrders, accountId),
         };
       });
     },
