@@ -7,6 +7,7 @@ export * from "./carts.js";
 export * from "./catalog.js";
 export * from "./channels.js";
 export * from "./consents.js";
+export * from "./meta-ads.js";
 export * from "./money.js";
 export * from "./orders.js";
 export * from "./outbox.js";

@@ -204,3 +204,27 @@ describe("loadEnv (couriers)", () => {
     expect(() => loadEnv({ ...prod, SHIPPING_SANDBOX_CHECKOUT: "false" })).not.toThrow();
   });
 });
+
+describe("loadEnv (meta ads)", () => {
+  const meta = { META_APP_ID: "1", META_APP_SECRET: "s", ADMIN_BASE_URL: "https://admin.omza.id" };
+  it("needs the app id and secret together", () => {
+    expect(() => loadEnv({ ...minimal, ...meta, META_APP_SECRET: undefined })).toThrow(
+      /META_APP_SECRET/
+    );
+    expect(() => loadEnv({ ...minimal, ...meta, META_APP_ID: undefined })).toThrow(/META_APP_ID/);
+    expect(() => loadEnv({ ...minimal, ...meta })).not.toThrow();
+  });
+  it("needs ADMIN_BASE_URL once the app id is set", () => {
+    expect(() => loadEnv({ ...minimal, ...meta, ADMIN_BASE_URL: undefined })).toThrow(
+      /ADMIN_BASE_URL/
+    );
+    expect(() => loadEnv(minimal)).not.toThrow();
+  });
+  it("parses the rollout list", () => {
+    expect(loadEnv({ ...minimal, META_ADS_SHOP_IDS: "a, b" }).META_ADS_SHOP_IDS).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(loadEnv(minimal).META_ADS_SHOP_IDS).toEqual([]);
+  });
+});
