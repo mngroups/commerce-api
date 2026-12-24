@@ -4,6 +4,7 @@ import {
   createMetaCapi,
   createTikTokEvents,
 } from "../adapters/ads/conversions.js";
+import type { MetaMarketing } from "../adapters/ads/meta-marketing.js";
 import type { Db } from "../db/client.js";
 import { shops } from "../db/schema/index.js";
 import { createIndexNow, type IndexNow } from "../features/indexnow/service.js";
@@ -18,6 +19,7 @@ import type { AuthService } from "../integrations/auth-service.js";
 import type { SecretBox } from "../lib/secret-box.js";
 import type { Notification, NotificationSender } from "../ports/notifications.js";
 import type { GatewayRegistry } from "../ports/payment.js";
+import { syncMetaAds } from "./meta-ads-sync.js";
 import type { OutboxContext, OutboxHandlers, OutboxPayload } from "./outbox.js";
 import { createRevalidator } from "./revalidate.js";
 
@@ -49,6 +51,8 @@ export function createHandlers(deps: {
   alertEmail?: string;
   /** Seller gateways, for refunds; without them refunds fail to "keys" and go manual. */
   gateways?: GatewayRegistry;
+  /** Meta Marketing client (`null` = not set up) and the rollout list, for `meta_ads.sync`. */
+  metaAds?: { meta: MetaMarketing | null; env: { META_ADS_SHOP_IDS: string[] } };
 }): OutboxHandlers {
   const { db, auth, log } = deps;
   /** Tells the shop's storefront which cache tags went stale; no URL, nothing to do. */
@@ -138,6 +142,22 @@ export function createHandlers(deps: {
         tiktok: createTikTokEvents({ fetch: deps.fetch }),
       },
     }),
+    "meta_ads.sync": async (p, { after }) => {
+      const shopId = typeof p.shopId === "string" ? p.shopId : null;
+      if (!shopId || !deps.metaAds) return;
+      const run = async () => {
+        try {
+          await syncMetaAds({ db, box: deps.box ?? null, log, ...deps.metaAds! }, new Date(), {
+            shopId,
+          });
+        } catch (err) {
+          log?.warn({ err, shopId }, "meta ads spend not synced");
+        }
+      };
+      // The drain holds a transaction open: Meta is called only after it commits.
+      if (after) after(run);
+      else await run();
+    },
     "shop.consent_changed": async (p, { shopId, tx }) => {
       if (!shopId) return;
       // The drain's transaction reads the shop; `shops` has no row-level policy.

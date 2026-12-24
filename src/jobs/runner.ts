@@ -1,4 +1,5 @@
 import type { AdsClients } from "../adapters/ads/conversions.js";
+import type { MetaMarketing } from "../adapters/ads/meta-marketing.js";
 import type { Db } from "../db/client.js";
 import type { Env } from "../env.js";
 import { expireAddonPurchases } from "../features/addons/expire.js";
@@ -22,6 +23,7 @@ import {
 } from "../ports/notifications.js";
 import type { GatewayRegistry } from "../ports/payment.js";
 import { createHandlers } from "./handlers.js";
+import { syncMetaAds } from "./meta-ads-sync.js";
 import { drainOutbox } from "./outbox.js";
 import { recoverShipments } from "./shipments.js";
 import { purgeDisconnectedKeys, remindCod, sweepExpired } from "./sweep.js";
@@ -47,6 +49,8 @@ export type Jobs = {
    * takes nobody's access away; a no-op (0) once it is on. Returns the members added.
    */
   shopAccessBackfill(): Promise<number>;
+  /** Daily Meta ad spend for every connected shop; answers how many shops synced. */
+  adsSync(): Promise<number>;
 };
 
 /** The worker runs its slow jobs at most once per interval (the first tick always runs them). */
@@ -83,6 +87,8 @@ export function createJobs(deps: {
   gateways?: GatewayRegistry;
   /** The org-wide backfill: runs only while `enforced` is false. Unset = never runs. */
   shopAccess?: { enforced: boolean; auth: Pick<AuthService, "listMembers"> };
+  /** Meta Marketing client (`null` = not set up) and the rollout list. */
+  metaAds?: { meta: MetaMarketing | null; env: { META_ADS_SHOP_IDS: string[] } };
 }): Jobs {
   const handlers = createHandlers({
     db: deps.db,
@@ -98,6 +104,7 @@ export function createJobs(deps: {
     indexnowKey: deps.indexnowKey,
     alertEmail: deps.alertEmail,
     gateways: deps.gateways,
+    metaAds: deps.metaAds,
   });
   return {
     sweep: async () => {
@@ -150,5 +157,12 @@ export function createJobs(deps: {
       deps.log?.info?.({ lines, added, already }, "shop access backfill");
       return added;
     },
+    adsSync: () =>
+      deps.metaAds
+        ? syncMetaAds(
+            { db: deps.db, box: deps.box ?? null, log: deps.log, ...deps.metaAds },
+            new Date()
+          )
+        : Promise.resolve(0),
   };
 }

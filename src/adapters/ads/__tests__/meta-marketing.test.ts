@@ -191,6 +191,51 @@ describe("Meta Marketing API client", () => {
     expect(err.message).not.toContain(SECRET);
   });
 
+  it("never reads a 2xx that is not JSON, or has no data, as an empty result", async () => {
+    const html = (async () =>
+      new Response("<html>gateway</html>", { status: 200 })) as unknown as typeof fetch;
+    expect(
+      await make(html)
+        .spend(TOKEN, "1", "a", "b")
+        .catch((e) => e)
+    ).toBeInstanceOf(MetaApiError);
+    const noData = seqFetch([{ json: { paging: {} } }]);
+    expect(
+      await make(noData.fetch)
+        .spend(TOKEN, "1", "a", "b")
+        .catch((e) => e)
+    ).toBeInstanceOf(MetaApiError);
+  });
+
+  it("drops insight rows that miss the day, the ad or the campaign", async () => {
+    const ok = { date_start: "2026-12-01", ad_id: "1", campaign_id: "c", spend: "5" };
+    const f = seqFetch([
+      {
+        json: {
+          data: [
+            ok,
+            { ...ok, date_start: undefined },
+            { ...ok, ad_id: undefined },
+            { ...ok, campaign_id: undefined },
+          ],
+        },
+      },
+    ]);
+    const r = await make(f.fetch).spend(TOKEN, "1", "a", "b");
+    expect(r.map((x) => x.ad_id)).toEqual(["1"]);
+  });
+
+  it("turns a failed fetch into MetaApiError without the token", async () => {
+    const boom = (async () => {
+      throw new Error(`timeout calling /insights?access_token=${TOKEN}`);
+    }) as unknown as typeof fetch;
+    const err = await make(boom)
+      .spend(TOKEN, "1", "a", "b")
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(MetaApiError);
+    expect(err.message).not.toContain(TOKEN);
+  });
+
   it("stops after 50 pages with MetaApiError", async () => {
     const f = seqFetch([{ json: { data: [], paging: { next: "https://g/next" } } }]);
     const err = await make(f.fetch)

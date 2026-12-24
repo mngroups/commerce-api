@@ -88,13 +88,19 @@ export function createMetaMarketing(deps: {
       );
     }
     let json: Json = {};
+    let parsedOk = true;
     try {
       const parsed = await res.json();
       if (parsed && typeof parsed === "object") json = parsed as Json;
+      else parsedOk = false;
     } catch {
-      /* no body */
+      parsedOk = false;
     }
-    if (res.ok) return json;
+    if (res.ok) {
+      // A success that is not JSON must never read as "no data": the sync replaces a window.
+      if (!parsedOk) throw new MetaApiError(`Meta ${res.status}: balasan bukan JSON`);
+      return json;
+    }
     const error = (json.error ?? {}) as { message?: unknown; code?: unknown };
     const message = `Meta ${res.status}: ${short(error.message, secrets)}`;
     if (res.status === 401 || error.code === 190 || error.code === 102) {
@@ -109,7 +115,8 @@ export function createMetaMarketing(deps: {
     for (let page = 0; url; page++) {
       if (page >= MAX_PAGES) throw new MetaApiError("Meta: terlalu banyak halaman hasil");
       const json: Json = await get(url, [token, deps.appSecret]);
-      if (Array.isArray(json.data)) out.push(...(json.data as Json[]));
+      if (!Array.isArray(json.data)) throw new MetaApiError("Meta: balasan tanpa data");
+      out.push(...(json.data as Json[]));
       const paging = json.paging as { next?: unknown } | undefined;
       url = str(paging?.next);
     }
@@ -192,17 +199,20 @@ export function createMetaMarketing(deps: {
         }),
         token
       );
-      return rows.map((r) => ({
-        date: String(r.date_start ?? ""),
-        ad_id: String(r.ad_id ?? ""),
-        ad_name: str(r.ad_name),
-        adset_id: str(r.adset_id),
-        adset_name: str(r.adset_name),
-        campaign_id: String(r.campaign_id ?? ""),
-        campaign_name: str(r.campaign_name),
-        spend: String(r.spend ?? "0"),
-        currency: String(r.account_currency ?? ""),
-      }));
+      // A row without a day, ad or campaign cannot be placed: drop it rather than store "".
+      return rows
+        .filter((r) => str(r.date_start) && str(r.ad_id) && str(r.campaign_id))
+        .map((r) => ({
+          date: String(r.date_start),
+          ad_id: String(r.ad_id),
+          ad_name: str(r.ad_name),
+          adset_id: str(r.adset_id),
+          adset_name: str(r.adset_name),
+          campaign_id: String(r.campaign_id),
+          campaign_name: str(r.campaign_name),
+          spend: String(r.spend ?? "0"),
+          currency: String(r.account_currency ?? ""),
+        }));
     },
   };
 }

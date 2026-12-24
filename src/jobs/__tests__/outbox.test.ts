@@ -26,6 +26,22 @@ describe("outbox", () => {
     expect((await drainOutbox(t.db, { "product.changed": async () => {} })).done).toBe(0);
   });
 
+  it("runs work queued with `after` once the drain has committed, and survives its failure", async () => {
+    await enqueue(t.db, { shopId: null, topic: "stock.changed", payload: {} });
+    const order: string[] = [];
+    const res = await drainOutbox(t.db, {
+      "stock.changed": async (_p, { after }) => {
+        after?.(async () => {
+          order.push(`after (done=${(await row())?.doneAt ? "yes" : "no"})`);
+          throw new Error("late failure");
+        });
+        order.push("handler");
+      },
+    });
+    expect(res).toEqual({ done: 1, failed: 0 });
+    expect(order).toEqual(["handler", "after (done=yes)"]);
+  });
+
   it("retries a failed delivery with backoff and finishes on success", async () => {
     await enqueue(t.db, { shopId: null, topic: "stock.changed", payload: {} });
     let calls = 0;
