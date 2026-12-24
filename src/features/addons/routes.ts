@@ -34,7 +34,7 @@ export const addonRoutes: FastifyPluginAsyncZod<{ service: AddonsService }> = as
     "/v1/shop/addons",
     { ...seller, schema: { response: { 200: envelopeSchema(catalogSchema) } } },
     async (request, reply) => {
-      reply.ok(await service.catalog(shopCallerOf(request.user)));
+      reply.ok(await service.catalog(await shopCallerOf(request)));
     }
   );
 
@@ -54,7 +54,7 @@ export const addonRoutes: FastifyPluginAsyncZod<{ service: AddonsService }> = as
     { ...seller, schema: { params: codeParamsSchema, body: buyBodySchema, response: purchase } },
     async (request, reply) => {
       reply.ok(
-        await service.buy(shopCallerOf(request.user), request.params.code, request.body.answers)
+        await service.buy(await shopCallerOf(request), request.params.code, request.body.answers)
       );
     }
   );
@@ -69,7 +69,7 @@ export const addonRoutes: FastifyPluginAsyncZod<{ service: AddonsService }> = as
       },
     },
     async (request, reply) => {
-      reply.ok(await service.purchases(shopCallerOf(request.user), request.query));
+      reply.ok(await service.purchases(await shopCallerOf(request), request.query));
     }
   );
 
@@ -77,7 +77,7 @@ export const addonRoutes: FastifyPluginAsyncZod<{ service: AddonsService }> = as
     "/v1/shop/addon-purchases/:id",
     { ...seller, schema: { params: idParamsSchema, response: purchase } },
     async (request, reply) => {
-      reply.ok(await service.purchase(shopCallerOf(request.user), request.params.id));
+      reply.ok(await service.purchase(await shopCallerOf(request), request.params.id));
     }
   );
 
@@ -85,7 +85,7 @@ export const addonRoutes: FastifyPluginAsyncZod<{ service: AddonsService }> = as
     "/v1/shop/addon-purchases/:id/pay",
     { ...seller, schema: { params: idParamsSchema, response: purchase } },
     async (request, reply) => {
-      reply.ok(await service.pay(shopCallerOf(request.user), request.params.id));
+      reply.ok(await service.pay(await shopCallerOf(request), request.params.id));
     }
   );
 
@@ -93,7 +93,7 @@ export const addonRoutes: FastifyPluginAsyncZod<{ service: AddonsService }> = as
     "/v1/shop/addon-purchases/:id/cancel",
     { ...seller, schema: { params: idParamsSchema, response: purchase } },
     async (request, reply) => {
-      reply.ok(await service.cancel(shopCallerOf(request.user), request.params.id));
+      reply.ok(await service.cancel(await shopCallerOf(request), request.params.id));
     }
   );
 
