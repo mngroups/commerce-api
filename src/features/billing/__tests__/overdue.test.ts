@@ -160,3 +160,58 @@ describe("GET /v1/platform/billing/attention", () => {
     expect(res.statusCode).toBe(403);
   });
 });
+
+describe("add-on invoices and the overdue rules", () => {
+  async function addonInvoice(daysPastDue: number, base = NOW) {
+    const [inv] = await h()
+      .db.insert(platformInvoices)
+      .values({
+        shopId: SHOP_A,
+        period: "2026-12",
+        number: "OMZ/2612/0050",
+        kind: "addon",
+        total: 750_000,
+        status: "issued",
+        issuedAt: new Date(base.getTime() - (daysPastDue + 7) * DAY),
+        dueAt: new Date(base.getTime() - daysPastDue * DAY),
+      })
+      .returning();
+    return inv!;
+  }
+
+  it("an add-on invoice 40 days past due marks nothing past_due or suspended", async () => {
+    const sub = await seedSubscription(h().db, SHOP_A, { status: "active" });
+    await addonInvoice(40);
+    expect(await applyOverdue(h().db, NOW)).toEqual({ pastDue: 0, suspended: 0 });
+    expect(await subStatus(sub.id)).toBe("active");
+    expect(await shopStatus()).toBe("active");
+  });
+
+  it("the attention list leaves add-on invoices out", async () => {
+    // The route reads the clock itself.
+    await addonInvoice(10, new Date());
+    const res = await h().app.inject({
+      url: "/v1/platform/billing/attention",
+      headers: await h().as(["platform:all"]),
+    });
+    expect(res.json().data.overdue).toEqual([]);
+  });
+
+  it("paying the overdue monthly invoice lifts past_due though an add-on invoice is unpaid", async () => {
+    const sub = await seedSubscription(h().db, SHOP_A, { status: "active" });
+    const monthly = await invoice(8);
+    await addonInvoice(20);
+    await applyOverdue(h().db, NOW);
+    expect(await subStatus(sub.id)).toBe("past_due");
+    const { applyBillingEvent } = await import("../paid.js");
+    await applyBillingEvent(
+      h().db,
+      { payableId: monthly.id, externalRef: "x1", status: "paid", amount: 549_000 },
+      {},
+      NOW,
+      { provider: "xendit" }
+    );
+    // Lifted back to trial: this subscription was never activated.
+    expect(await subStatus(sub.id)).not.toBe("past_due");
+  });
+});

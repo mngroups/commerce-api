@@ -179,8 +179,10 @@ describe("buildApp", () => {
       settingsManage: "shop.settings:manage",
       staffManage: "shop.staff:manage",
       billingView: "shop.billing:view",
+      addonManage: "shop.addon:manage",
       platformShopManage: "platform.shop:manage",
       platformBillingManage: "platform.billing:manage",
+      platformAddonManage: "platform.addon:manage",
     });
   });
 });

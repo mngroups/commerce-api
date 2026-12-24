@@ -1,3 +1,4 @@
+export * from "./addons.js";
 export * from "./analytics.js";
 export * from "./api-keys.js";
 export * from "./billing.js";

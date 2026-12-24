@@ -4,6 +4,7 @@ import { paymentEvents } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import { isUniqueViolation } from "../../lib/db-errors.js";
 import type { WebhookEvent } from "../../ports/payment.js";
+import { onAddonInvoicePaid, onAddonLatePayment } from "../addons/paid.js";
 import { billingRepository as repo } from "./repository.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -25,9 +26,14 @@ export async function applyBillingEvent(
   event: WebhookEvent | null,
   payload: unknown,
   now: Date,
-  opts: { provider: string; log?: { warn(obj: object, msg: string): void } }
+  opts: {
+    provider: string;
+    log?: { warn(obj: object, msg: string): void };
+    /** Who hears about paid add-ons and refunds owed (`ADDONS_NOTIFY_EMAIL`). */
+    notify?: readonly string[];
+  }
 ): Promise<PaidOutcome> {
-  const { provider, log } = opts;
+  const { provider, log, notify = [] } = opts;
   // system: a webhook names no shop; the invoice it names carries its shop.
   return withSystem(db, async (tx) => {
     if (!event || !z.uuid().safeParse(event.payableId).success) return IGNORED;
@@ -52,6 +58,7 @@ export async function applyBillingEvent(
           { invoiceId: inv.id, externalRef: event.externalRef, amount: event.amount },
           "billing payment on a void invoice; refund needed"
         );
+        if (inv.kind === "addon") await onAddonLatePayment(tx, inv, event.amount, notify);
       }
       return IGNORED;
     }
@@ -66,6 +73,7 @@ export async function applyBillingEvent(
       return IGNORED;
     }
     await repo.updateInvoice(tx, inv.id, { status: "paid", paidAt: now });
+    if (inv.kind === "addon") await onAddonInvoicePaid(tx, inv, now, notify);
     if (
       !(await repo.hasOverdue(tx, inv.shopId, new Date(now.getTime() - PAST_DUE_DAYS * DAY_MS)))
     ) {

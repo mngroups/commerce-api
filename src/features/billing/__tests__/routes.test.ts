@@ -166,3 +166,32 @@ describe("billing email", () => {
     expect(a?.billingEmail).toBe("tagihan@toko-a.id");
   });
 });
+
+describe("invoice kind in views", () => {
+  it("the seller list shows kind and addon_purchase_id; operators filter by kind", async () => {
+    const monthly = await seedInvoice(SHOP_A, "2026-11", "issued");
+    const [addon] = await h()
+      .db.insert(platformInvoices)
+      .values({
+        shopId: SHOP_A,
+        period: "2026-12",
+        number: "OMZ/A/addon",
+        kind: "addon",
+        status: "issued",
+        total: 750_000,
+      })
+      .returning();
+    const res = await get("/v1/shop/billing/invoices", SELLER, SHOP_A);
+    const items = res.json().data.items as { number: string; kind: string }[];
+    expect(items.map((i) => [i.number, i.kind])).toEqual(
+      expect.arrayContaining([
+        [monthly.number, "monthly"],
+        ["OMZ/A/addon", "addon"],
+      ])
+    );
+    expect(items).toHaveLength(2);
+    expect(res.json().data.items[0]).toHaveProperty("addon_purchase_id", null);
+    const op = await get("/v1/platform/billing/invoices?kind=addon");
+    expect(op.json().data.items.map((i: { id: string }) => i.id)).toEqual([addon!.id]);
+  });
+});

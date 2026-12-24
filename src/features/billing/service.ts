@@ -15,13 +15,16 @@ const SELLER_STATUSES = ["issued", "paid", "void"] as const;
 export function toInvoiceView(
   inv: PlatformInvoiceRow,
   shopName: string,
-  lines: PlatformInvoiceLineRow[]
+  lines: PlatformInvoiceLineRow[],
+  purchaseIds: Map<string, string> = new Map()
 ): InvoiceView {
   return {
     id: inv.id,
     shop_id: inv.shopId,
     shop_name: shopName,
     period: inv.period,
+    kind: inv.kind,
+    addon_purchase_id: purchaseIds.get(inv.id) ?? null,
     number: inv.number,
     status: inv.status,
     total: inv.total,
@@ -43,18 +46,24 @@ export function toInvoiceView(
 }
 
 async function viewsOf(tx: Db, rows: { invoice: PlatformInvoiceRow; shopName: string }[]) {
-  const lines = await repo.lines(
-    tx,
-    rows.map((r) => r.invoice.id)
-  );
-  return rows.map((r) => toInvoiceView(r.invoice, r.shopName, lines));
+  const ids = rows.map((r) => r.invoice.id);
+  const [lines, purchaseIds] = await Promise.all([
+    repo.lines(tx, ids),
+    repo.addonPurchaseIds(tx, ids),
+  ]);
+  return rows.map((r) => toInvoiceView(r.invoice, r.shopName, lines, purchaseIds));
 }
 
 /** One invoice as a view (any status); throws 404 when missing. */
 export async function invoiceView(tx: Db, id: string): Promise<InvoiceView> {
   const inv = await repo.byId(tx, id);
   if (!inv) throw new AppError(404, MESSAGES_BILLING.notFound);
-  return toInvoiceView(inv, await repo.shopName(tx, inv.shopId), await repo.lines(tx, [inv.id]));
+  return toInvoiceView(
+    inv,
+    await repo.shopName(tx, inv.shopId),
+    await repo.lines(tx, [inv.id]),
+    await repo.addonPurchaseIds(tx, [inv.id])
+  );
 }
 
 async function draftOrFail(tx: Db, id: string): Promise<PlatformInvoiceRow> {
@@ -82,7 +91,7 @@ export function createBillingService(db: Db, deps: Partial<IssueDeps> = {}) {
 
     /** Operator: draft or issued → void; expires an outstanding payment link. */
     async void(id: string): Promise<InvoiceView> {
-      return viewById(await voidInvoice(db, id, new Date(), issueDeps));
+      return viewById(await voidInvoice(db, id, new Date(), issueDeps, { refuseAddon: true }));
     },
 
     /** Seller: their own issued, paid and void invoices. */
@@ -112,6 +121,7 @@ export function createBillingService(db: Db, deps: Partial<IssueDeps> = {}) {
         const { rows, total } = await repo.list(tx, {
           statuses: q.status ? [q.status] : undefined,
           period: q.period,
+          kind: q.kind,
           offset: (q.page - 1) * q.page_size,
           limit: q.page_size,
         });

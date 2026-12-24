@@ -63,6 +63,8 @@ export const envSchema = z
     S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     UPLOAD_MAX_BYTES: int(10485760),
     UPLOAD_ALLOWED_TYPES: list(["application/pdf", "image/jpeg", "image/png"]),
+    /** MN's team addresses for paid add-ons and refunds owed; comma-separated, may be empty. */
+    ADDONS_NOTIFY_EMAIL: list(),
 
     // Bearer secret Vercel Cron sends to /internal/cron/*.
     CRON_SECRET: z.string().min(16),
