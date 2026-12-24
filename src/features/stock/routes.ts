@@ -23,7 +23,7 @@ export const stockRoutes: FastifyPluginAsyncZod<{ service: StockService }> = asy
       schema: { body: adjustBodySchema, response: { 200: envelopeSchema(variantStockSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.adjust(shopCallerOf(request.user), request.body), {
+      reply.ok(await service.adjust(await shopCallerOf(request), request.body), {
         message: "Stok diperbarui",
       });
     }
@@ -39,7 +39,7 @@ export const stockRoutes: FastifyPluginAsyncZod<{ service: StockService }> = asy
       },
     },
     async (request, reply) => {
-      reply.ok(await service.levels(shopCallerOf(request.user), request.query));
+      reply.ok(await service.levels(await shopCallerOf(request), request.query));
     }
   );
 
@@ -53,7 +53,7 @@ export const stockRoutes: FastifyPluginAsyncZod<{ service: StockService }> = asy
       },
     },
     async (request, reply) => {
-      reply.ok(await service.movements(shopCallerOf(request.user), request.query));
+      reply.ok(await service.movements(await shopCallerOf(request), request.query));
     }
   );
 };

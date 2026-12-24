@@ -1,0 +1,168 @@
+import { and, asc, count, eq, inArray, notExists } from "drizzle-orm";
+import type { Db } from "../../db/client.js";
+import {
+  orgWideMembers,
+  type ShopRow,
+  shopAccess,
+  shops,
+  storefrontConfigs,
+} from "../../db/schema/index.js";
+
+/**
+ * Queries only. None of these tables is RLS-scoped by shop: call inside `withSystem`, and every
+ * query names the org.
+ */
+
+/** Every shop the org owns, by name. */
+export function orgShops(tx: Db, orgId: string): Promise<ShopRow[]> {
+  return tx.select().from(shops).where(eq(shops.orgId, orgId)).orderBy(asc(shops.name));
+}
+
+/**
+ * The shops of `orgId` that `userId` may use: all of them when the user is org-wide there,
+ * otherwise the granted ones (a grant only counts while its shop still belongs to the org).
+ */
+export async function accessibleShops(
+  tx: Db,
+  orgId: string,
+  userId: string
+): Promise<{ orgWide: boolean; shops: ShopRow[] }> {
+  const [wide] = await tx
+    .select({ userId: orgWideMembers.userId })
+    .from(orgWideMembers)
+    .where(and(eq(orgWideMembers.orgId, orgId), eq(orgWideMembers.userId, userId)))
+    .limit(1);
+  if (wide) return { orgWide: true, shops: await orgShops(tx, orgId) };
+  const rows = await tx
+    .select({ shop: shops })
+    .from(shopAccess)
+    .innerJoin(shops, eq(shops.id, shopAccess.shopId))
+    .where(and(eq(shopAccess.orgId, orgId), eq(shopAccess.userId, userId), eq(shops.orgId, orgId)))
+    .orderBy(asc(shops.name));
+  return { orgWide: false, shops: rows.map((r) => r.shop) };
+}
+
+/** Each shop's logo key: the published storefront's, else the draft's. Absent (or no brand) = none. */
+export async function logoKeys(tx: Db, shopIds: string[]): Promise<Map<string, string>> {
+  if (shopIds.length === 0) return new Map();
+  const rows = await tx
+    .select({
+      shopId: storefrontConfigs.shopId,
+      draft: storefrontConfigs.draft,
+      published: storefrontConfigs.published,
+    })
+    .from(storefrontConfigs)
+    .where(inArray(storefrontConfigs.shopId, shopIds));
+  const keys = new Map<string, string>();
+  for (const row of rows) {
+    // A legacy config may have no brand at all.
+    const key = (row.published ?? row.draft)?.brand?.logo_key;
+    if (key) keys.set(row.shopId, key);
+  }
+  return keys;
+}
+
+/** Each member of `orgId` with any access there: org-wide, and the org's shops granted to them. */
+export async function orgMemberAccess(
+  tx: Db,
+  orgId: string
+): Promise<Map<string, { orgWide: boolean; shopIds: string[] }>> {
+  const access = new Map<string, { orgWide: boolean; shopIds: string[] }>();
+  const of = (userId: string) => {
+    let entry = access.get(userId);
+    if (!entry) {
+      entry = { orgWide: false, shopIds: [] };
+      access.set(userId, entry);
+    }
+    return entry;
+  };
+  const wide = await tx
+    .select({ userId: orgWideMembers.userId })
+    .from(orgWideMembers)
+    .where(eq(orgWideMembers.orgId, orgId));
+  for (const row of wide) of(row.userId).orgWide = true;
+  const grants = await tx
+    .select({ userId: shopAccess.userId, shopId: shopAccess.shopId })
+    .from(shopAccess)
+    .innerJoin(shops, eq(shops.id, shopAccess.shopId))
+    .where(and(eq(shopAccess.orgId, orgId), eq(shops.orgId, orgId)))
+    .orderBy(asc(shopAccess.shopId));
+  for (const row of grants) of(row.userId).shopIds.push(row.shopId);
+  return access;
+}
+
+/** How many members are org-wide in `orgId`. */
+export async function orgWideCount(tx: Db, orgId: string): Promise<number> {
+  const [row] = await tx
+    .select({ n: count() })
+    .from(orgWideMembers)
+    .where(eq(orgWideMembers.orgId, orgId));
+  return row?.n ?? 0;
+}
+
+/** Members holding a grant on `shopId` who are not org-wide: the ones that use the shop's own quota. */
+export async function shopRestrictedCount(tx: Db, shopId: string): Promise<number> {
+  const [row] = await tx
+    .select({ n: count() })
+    .from(shopAccess)
+    .where(
+      and(
+        eq(shopAccess.shopId, shopId),
+        notExists(
+          tx
+            .select({ one: orgWideMembers.userId })
+            .from(orgWideMembers)
+            .where(
+              and(
+                eq(orgWideMembers.orgId, shopAccess.orgId),
+                eq(orgWideMembers.userId, shopAccess.userId)
+              )
+            )
+        )
+      )
+    );
+  return row?.n ?? 0;
+}
+
+/** The org that owns `shopId`, if the shop exists. */
+export async function orgOfShop(tx: Db, shopId: string): Promise<string | undefined> {
+  const [row] = await tx
+    .select({ orgId: shops.orgId })
+    .from(shops)
+    .where(eq(shops.id, shopId))
+    .limit(1);
+  return row?.orgId;
+}
+
+export async function insertShopAccess(
+  tx: Db,
+  row: { orgId: string; userId: string; shopId: string; createdBy: string }
+): Promise<void> {
+  await tx.insert(shopAccess).values(row).onConflictDoNothing();
+}
+
+export async function deleteShopAccess(tx: Db, userId: string, shopId: string): Promise<void> {
+  await tx
+    .delete(shopAccess)
+    .where(and(eq(shopAccess.userId, userId), eq(shopAccess.shopId, shopId)));
+}
+
+/** Every grant `userId` holds in `orgId`'s shops. */
+export async function deleteOrgShopAccess(tx: Db, orgId: string, userId: string): Promise<void> {
+  await tx
+    .delete(shopAccess)
+    .where(and(eq(shopAccess.orgId, orgId), eq(shopAccess.userId, userId)));
+}
+
+export async function insertOrgWide(
+  tx: Db,
+  row: { orgId: string; userId: string; createdBy: string }
+): Promise<void> {
+  await tx.insert(orgWideMembers).values(row).onConflictDoNothing();
+}
+
+export async function deleteOrgWide(tx: Db, orgId: string, userId: string): Promise<void> {
+  await tx
+    .delete(orgWideMembers)
+    .where(and(eq(orgWideMembers.orgId, orgId), eq(orgWideMembers.userId, userId)));
+}

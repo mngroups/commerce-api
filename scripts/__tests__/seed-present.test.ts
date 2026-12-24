@@ -73,7 +73,14 @@ describe("seedPresent", () => {
     const sold = all.filter((o) => o.status !== "pending_payment");
     expect(sales).toBe(sold.reduce((n, o) => n + o.subtotal, 0));
     const summary = await createDashboardService(t.db).summary(
-      { userId: "u", userName: "u", shopId: SHOP_A, permissions: new Set() },
+      {
+        userId: "u",
+        userName: "u",
+        shopId: SHOP_A,
+        orgId: SHOP_A,
+        orgWide: true,
+        permissions: new Set(),
+      },
       NOW
     );
     expect(JSON.stringify(summary)).toContain("own_store");

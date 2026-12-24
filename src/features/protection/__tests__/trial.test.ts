@@ -12,7 +12,7 @@ async function createShop(slug: string) {
     method: "POST",
     url: "/v1/platform/shops",
     headers: await h().as(OPERATOR),
-    payload: { id: SHOP_A, slug, name: `Toko ${slug}` },
+    payload: { org_id: SHOP_A, slug, name: `Toko ${slug}` },
   });
 }
 

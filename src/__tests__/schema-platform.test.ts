@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { platformCategories, products } from "../db/schema/index.js";
+import {
+  orgWideMembers,
+  platformCategories,
+  products,
+  shopAccess,
+  shops,
+} from "../db/schema/index.js";
 import { createTestDb } from "./db.js";
 import { seedPlatformCategory, seedProduct, seedShop } from "./fixtures.js";
 import { SHOP_A } from "./helpers.js";
@@ -61,5 +67,36 @@ describe("platform categories", () => {
     )) as unknown as { rows: { indexdef: string }[] };
     expect(res.rows[0]?.indexdef).toMatch(/gin/i);
     expect(res.rows[0]?.indexdef).toContain("to_tsvector('simple'");
+  });
+});
+
+describe("org ownership of shops", () => {
+  const ORG = "00000000-0000-4000-8000-0000000000aa";
+
+  it("a shop row has org_id", async () => {
+    const res = (await t.db.execute(
+      sql`select org_id from shops where id = ${SHOP_A}`
+    )) as unknown as { rows: { org_id: string }[] };
+    expect(res.rows[0]?.org_id).toBe(SHOP_A);
+  });
+
+  it("deleting a shop drops its shop_access rows", async () => {
+    await t.db.insert(shopAccess).values({ orgId: ORG, userId: "u1", shopId: SHOP_A });
+    await t.db.delete(shops).where(eq(shops.id, SHOP_A));
+    expect(await t.db.select().from(shopAccess)).toHaveLength(0);
+  });
+
+  it("shop_access rejects a duplicate (user, shop)", async () => {
+    await t.db.insert(shopAccess).values({ orgId: ORG, userId: "u1", shopId: SHOP_A });
+    await expect(
+      t.db.insert(shopAccess).values({ orgId: ORG, userId: "u1", shopId: SHOP_A })
+    ).rejects.toThrow();
+  });
+
+  it("org_wide_members rejects a duplicate (org, user)", async () => {
+    await t.db.insert(orgWideMembers).values({ orgId: ORG, userId: "u1" });
+    await expect(
+      t.db.insert(orgWideMembers).values({ orgId: ORG, userId: "u1" })
+    ).rejects.toThrow();
   });
 });

@@ -1,38 +1,97 @@
 import { eq } from "drizzle-orm";
+import { seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
-import { outbox, salesChannels } from "../../../db/schema/index.js";
+import { outbox, salesChannels, shopAccess, shops } from "../../../db/schema/index.js";
+import { type AuthService, AuthServiceError } from "../../../integrations/auth-service.js";
 
-const h = setupApp();
+const auth = {
+  listMembers: vi.fn<AuthService["listMembers"]>(),
+  listRoles: vi.fn<AuthService["listRoles"]>(),
+  addMember: vi.fn<AuthService["addMember"]>(),
+  setMemberLimit: vi.fn<AuthService["setMemberLimit"]>(),
+};
+const h = setupApp({}, { authService: auth as unknown as AuthService });
 const OPERATOR = ["platform:all"];
+const ORG = "00000000-0000-4000-8000-0000000000a0";
+const ROLE = "00000000-0000-4000-8000-0000000000c1";
+const OWNER_ROLE = {
+  id: ROLE,
+  name: "Pemilik Toko",
+  description: "",
+  permissions: ["shop.order:view"],
+};
+const person = (user_id: string, email = "budi@x.com") => ({
+  user_id,
+  name: "Budi",
+  email,
+  roles: [],
+  active: true,
+  can_reset_password: true,
+});
 
-async function createShop(id: string, slug: string) {
+beforeEach(() => {
+  for (const fn of Object.values(auth)) fn.mockReset();
+  auth.listRoles.mockResolvedValue([OWNER_ROLE]);
+  auth.setMemberLimit.mockResolvedValue({ used: 0 });
+});
+
+async function createShop(orgId: string, slug: string, extra: object = {}) {
   return h().app.inject({
     method: "POST",
     url: "/v1/platform/shops",
     headers: await h().as(OPERATOR),
-    payload: { id, slug, name: `Toko ${slug}` },
+    payload: { org_id: orgId, slug, name: `Toko ${slug}`, ...extra },
   });
 }
 
 describe("platform shops", () => {
   it("an operator creates a shop with its own-store and mall channels", async () => {
-    const res = await createShop(SHOP_A, "contoh");
+    const res = await createShop(ORG, "contoh");
     expect(res.statusCode).toBe(201);
-    expect(res.json().data).toMatchObject({ id: SHOP_A, slug: "contoh", status: "active" });
+    const shop = res.json().data;
+    expect(shop).toMatchObject({ org_id: ORG, slug: "contoh", status: "active" });
+    expect(shop.id).not.toBe(ORG);
     const channels = await h()
       .db.select()
       .from(salesChannels)
-      .where(eq(salesChannels.shopId, SHOP_A));
+      .where(eq(salesChannels.shopId, shop.id));
     expect(channels.map((c) => c.type).sort()).toEqual(["mall", "own_store"]);
   });
 
-  it("refuses a duplicate id or slug", async () => {
-    await createShop(SHOP_A, "contoh");
-    const dupId = await createShop(SHOP_A, "lain");
-    expect(dupId.statusCode).toBe(409);
-    expect(dupId.json().message).toBe("Toko sudah terdaftar");
-    expect((await createShop(SHOP_B, "contoh")).statusCode).toBe(409);
+  it("one org can own many shops, each with its own id", async () => {
+    const one = (await createShop(ORG, "toko-satu")).json().data;
+    const two = (await createShop(ORG, "toko-dua")).json().data;
+    expect(one.id).not.toBe(two.id);
+    const rows = await h().db.select().from(shops);
+    expect(rows.map((r) => r.orgId)).toEqual([ORG, ORG]);
+    const list = await h().app.inject({
+      url: `/v1/platform/shops?org_id=${ORG}`,
+      headers: await h().as(OPERATOR),
+    });
+    expect(list.json().data.total).toBe(2);
+    const other = await h().app.inject({
+      url: `/v1/platform/shops?org_id=${SHOP_B}`,
+      headers: await h().as(OPERATOR),
+    });
+    expect(other.json().data).toMatchObject({ total: 0, items: [] });
+  });
+
+  it("needs an org id", async () => {
+    const res = await h().app.inject({
+      method: "POST",
+      url: "/v1/platform/shops",
+      headers: await h().as(OPERATOR),
+      payload: { slug: "contoh", name: "Contoh" },
+    });
+    expect(res.statusCode).toBe(422);
+  });
+
+  it("refuses a duplicate slug", async () => {
+    await createShop(ORG, "contoh");
+    const dup = await createShop(SHOP_B, "contoh");
+    expect(dup.statusCode).toBe(409);
+    expect(dup.json().message).toBe("Toko sudah terdaftar");
   });
 
   it("rejects a slug that is not url-safe", async () => {
@@ -52,7 +111,7 @@ describe("platform shops", () => {
       method: "POST",
       url: "/v1/platform/shops",
       headers: await h().as(["shop:all"]),
-      payload: { id: SHOP_A, slug: "contoh", name: "Contoh" },
+      payload: { org_id: SHOP_A, slug: "contoh", name: "Contoh" },
     });
     expect(res.statusCode).toBe(403);
   });
@@ -69,15 +128,15 @@ describe("platform shops", () => {
   });
 
   it("an operator reads one shop; sellers cannot; unknown is 404", async () => {
-    await createShop(SHOP_A, "toko-a");
+    const id = (await createShop(SHOP_A, "toko-a")).json().data.id;
     const one = await h().app.inject({
-      url: `/v1/platform/shops/${SHOP_A}`,
+      url: `/v1/platform/shops/${id}`,
       headers: await h().as(OPERATOR),
     });
     expect(one.statusCode).toBe(200);
-    expect(one.json().data).toMatchObject({ id: SHOP_A, slug: "toko-a" });
+    expect(one.json().data).toMatchObject({ id, org_id: SHOP_A, slug: "toko-a" });
     const seller = await h().app.inject({
-      url: `/v1/platform/shops/${SHOP_A}`,
+      url: `/v1/platform/shops/${id}`,
       headers: await h().as(["shop:all"]),
     });
     expect(seller.statusCode).toBe(403);
@@ -90,7 +149,7 @@ describe("platform shops", () => {
   });
 
   it("an operator turns mode uji on and off; the storefront is told; sellers cannot", async () => {
-    await createShop(SHOP_A, "toko-a");
+    const SHOP = (await createShop(SHOP_A, "toko-a")).json().data.id as string;
     const sandbox = async (id: string, on: boolean, perms = OPERATOR) =>
       h().app.inject({
         method: "PUT",
@@ -98,30 +157,30 @@ describe("platform shops", () => {
         headers: await h().as(perms),
         payload: { sandbox: on },
       });
-    const on = await sandbox(SHOP_A, true);
+    const on = await sandbox(SHOP, true);
     expect(on.statusCode).toBe(200);
     expect(on.json()).toMatchObject({ message: "Mode uji dinyalakan", data: { is_sandbox: true } });
     const events = await h().db.select().from(outbox).where(eq(outbox.topic, "storefront.changed"));
-    expect(events.map((e) => e.shopId)).toEqual([SHOP_A]);
+    expect(events.map((e) => e.shopId)).toEqual([SHOP]);
     const settings = await h().app.inject({
       url: "/v1/shop/settings",
       headers: await h().as(["shop.settings:manage"]),
     });
     expect(settings.json().data.is_sandbox).toBe(true);
-    const off = await sandbox(SHOP_A, false);
+    const off = await sandbox(SHOP, false);
     expect(off.json()).toMatchObject({
       message: "Mode uji dimatikan",
       data: { is_sandbox: false },
     });
-    expect((await sandbox(SHOP_A, true, ["shop:all"])).statusCode).toBe(403);
+    expect((await sandbox(SHOP, true, ["shop:all"])).statusCode).toBe(403);
     expect((await sandbox(SHOP_B, true)).statusCode).toBe(404);
   });
 });
 
 describe("shop settings", () => {
   beforeEach(async () => {
-    await createShop(SHOP_A, "toko-a");
-    await createShop(SHOP_B, "toko-b");
+    await seedShop(h().db, SHOP_A);
+    await seedShop(h().db, SHOP_B);
   });
 
   it("reads and updates only the caller's shop; the secret is write-only", async () => {
@@ -178,14 +237,14 @@ describe("shop settings", () => {
     expect(res.statusCode).toBe(422);
   });
 
-  it("answers 404 when the org has no shop yet, 403 without an org", async () => {
+  it("answers 403 when the org has no shop yet or no org", async () => {
     const other = "00000000-0000-4000-8000-0000000000ff";
     const none = await h().app.inject({
       url: "/v1/shop/settings",
       headers: await h().as(["shop:all"], { orgId: other }),
     });
-    expect(none.statusCode).toBe(404);
-    expect(none.json().message).toBe("Toko tidak ditemukan");
+    expect(none.statusCode).toBe(403);
+    expect(none.json().message).toBe("Belum ada toko untuk akun ini");
     const noOrg = await h().app.inject({
       url: "/v1/shop/settings",
       headers: await h().as(["shop:all"], { orgId: null }),
@@ -214,9 +273,109 @@ describe("single-shop mode", () => {
       method: "POST",
       url: "/v1/platform/shops",
       headers: await single().as(OPERATOR),
-      payload: { id: SHOP_B, slug: "toko-b", name: "B" },
+      payload: { org_id: SHOP_B, slug: "toko-b", name: "B" },
     });
     expect(res.statusCode).toBe(403);
     expect(res.json().message).toBe("Tidak tersedia pada mode satu toko");
+  });
+});
+
+describe("creating a shop with its owner", () => {
+  const OWNER = { owner_email: "Budi@X.com", owner_name: "Budi" };
+  const accessOf = async () => h().db.select().from(shopAccess);
+
+  it("adds the owner to the org and grants only the new shop", async () => {
+    auth.addMember.mockResolvedValue({
+      member: person("user-9"),
+      created: true,
+      temporary_password: "Rahasia-1",
+    });
+    await seedShop(h().db, SHOP_B);
+    const res = await createShop(ORG, "toko-baru", OWNER);
+    expect(res.statusCode).toBe(201);
+    const shop = res.json().data;
+    expect(shop.owner_temporary_password).toBe("Rahasia-1");
+    expect(auth.addMember).toHaveBeenCalledWith(ORG, "user-1", {
+      email: "budi@x.com",
+      name: "Budi",
+      role_ids: [ROLE],
+    });
+    expect(await accessOf()).toMatchObject([
+      { orgId: ORG, userId: "user-9", shopId: shop.id, createdBy: "user-1" },
+    ]);
+  });
+
+  it("an owner already in the org only gets the new shop", async () => {
+    auth.addMember.mockRejectedValue(
+      new AuthServiceError("conflict", { status: 409, reason: "member_exists" })
+    );
+    auth.listMembers.mockResolvedValue([person("user-7", "budi@x.com")]);
+    const res = await createShop(ORG, "toko-dua", OWNER);
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.owner_temporary_password).toBeUndefined();
+    expect(await accessOf()).toMatchObject([{ userId: "user-7", shopId: res.json().data.id }]);
+  });
+
+  it("answers 422 and creates nothing when auth has no Pemilik Toko role", async () => {
+    auth.listRoles.mockResolvedValue([]);
+    const res = await createShop(ORG, "toko-baru", OWNER);
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe("Role Pemilik Toko belum ada di layanan akun");
+    expect(await h().db.select().from(shops)).toHaveLength(0);
+  });
+
+  it("answers 503 and creates nothing when auth cannot be reached for the role", async () => {
+    auth.listRoles.mockRejectedValue(new AuthServiceError("auth service unreachable"));
+    const res = await createShop(ORG, "toko-baru", OWNER);
+    expect(res.statusCode).toBe(503);
+    expect(await h().db.select().from(shops)).toHaveLength(0);
+  });
+
+  it("answers 502 naming the shop when the owner cannot be added; the shop stays", async () => {
+    auth.addMember.mockRejectedValue(
+      new AuthServiceError("refused", { status: 422, publicMessage: "Email tidak valid" })
+    );
+    const res = await createShop(ORG, "toko-baru", OWNER);
+    expect(res.statusCode).toBe(502);
+    expect(res.json().message).toBe(
+      "Toko dibuat, tetapi pemilik belum bisa ditambahkan: Email tidak valid"
+    );
+    const [row] = await h().db.select().from(shops);
+    expect(res.json().data).toEqual({ shop_id: row?.id });
+    expect(await accessOf()).toHaveLength(0);
+  });
+
+  it("answers 502 when the owner exists but cannot be found by email", async () => {
+    auth.addMember.mockRejectedValue(
+      new AuthServiceError("conflict", { status: 409, reason: "member_exists" })
+    );
+    auth.listMembers.mockResolvedValue([]);
+    const res = await createShop(ORG, "toko-baru", OWNER);
+    expect(res.statusCode).toBe(502);
+  });
+
+  it("needs the owner's name with the email", async () => {
+    const res = await createShop(ORG, "toko-baru", { owner_email: "budi@x.com" });
+    expect(res.statusCode).toBe(422);
+    expect(auth.addMember).not.toHaveBeenCalled();
+  });
+});
+
+describe("creating a shop queues the org's staff limit", () => {
+  const limited = setupApp({ AUTH_STAFF_LIMITS: "on" });
+  it("once per shop, naming the org", async () => {
+    for (const slug of ["satu", "dua"]) {
+      await limited().app.inject({
+        method: "POST",
+        url: "/v1/platform/shops",
+        headers: await limited().as(OPERATOR),
+        payload: { org_id: ORG, slug, name: slug },
+      });
+    }
+    const events = await limited()
+      .db.select()
+      .from(outbox)
+      .where(eq(outbox.topic, "staff_limit.changed"));
+    expect(events.map((e) => e.payload)).toEqual([{ org_id: ORG }, { org_id: ORG }]);
   });
 });

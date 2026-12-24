@@ -460,6 +460,89 @@
         }
       }
     },
+    "/v1/shop/mine": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              },
+                              "logo_url": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "slug",
+                              "logo_url"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "org_wide": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "org_wide"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/attachments/presign": {
       "post": {
         "requestBody": {
@@ -578,7 +661,7 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "id": {
+                  "org_id": {
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -621,10 +704,21 @@
                       "tumbuh",
                       "multichannel"
                     ]
+                  },
+                  "owner_email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "owner_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
                   }
                 },
                 "required": [
-                  "id",
+                  "org_id",
                   "slug",
                   "name"
                 ]
@@ -661,6 +755,9 @@
                       "type": "object",
                       "properties": {
                         "id": {
+                          "type": "string"
+                        },
+                        "org_id": {
                           "type": "string"
                         },
                         "slug": {
@@ -762,10 +859,14 @@
                         },
                         "created_at": {
                           "type": "string"
+                        },
+                        "owner_temporary_password": {
+                          "type": "string"
                         }
                       },
                       "required": [
                         "id",
+                        "org_id",
                         "slug",
                         "name",
                         "domain",
@@ -821,6 +922,16 @@
             "in": "query",
             "name": "page_size",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "query",
+            "name": "org_id",
+            "required": false
           }
         ],
         "responses": {
@@ -857,6 +968,9 @@
                             "type": "object",
                             "properties": {
                               "id": {
+                                "type": "string"
+                              },
+                              "org_id": {
                                 "type": "string"
                               },
                               "slug": {
@@ -962,6 +1076,7 @@
                             },
                             "required": [
                               "id",
+                              "org_id",
                               "slug",
                               "name",
                               "domain",
@@ -1049,6 +1164,9 @@
                       "type": "object",
                       "properties": {
                         "id": {
+                          "type": "string"
+                        },
+                        "org_id": {
                           "type": "string"
                         },
                         "slug": {
@@ -1154,6 +1272,7 @@
                       },
                       "required": [
                         "id",
+                        "org_id",
                         "slug",
                         "name",
                         "domain",
@@ -1250,6 +1369,9 @@
                         "id": {
                           "type": "string"
                         },
+                        "org_id": {
+                          "type": "string"
+                        },
                         "slug": {
                           "type": "string"
                         },
@@ -1353,6 +1475,7 @@
                       },
                       "required": [
                         "id",
+                        "org_id",
                         "slug",
                         "name",
                         "domain",
@@ -1419,6 +1542,9 @@
                         "id": {
                           "type": "string"
                         },
+                        "org_id": {
+                          "type": "string"
+                        },
                         "slug": {
                           "type": "string"
                         },
@@ -1522,6 +1648,7 @@
                       },
                       "required": [
                         "id",
+                        "org_id",
                         "slug",
                         "name",
                         "domain",
@@ -1670,6 +1797,9 @@
                         "id": {
                           "type": "string"
                         },
+                        "org_id": {
+                          "type": "string"
+                        },
                         "slug": {
                           "type": "string"
                         },
@@ -1773,6 +1903,7 @@
                       },
                       "required": [
                         "id",
+                        "org_id",
                         "slug",
                         "name",
                         "domain",
@@ -3521,6 +3652,19 @@
                               },
                               "is_self": {
                                 "type": "boolean"
+                              },
+                              "access": {
+                                "type": "string",
+                                "enum": [
+                                  "org_wide",
+                                  "shop"
+                                ]
+                              },
+                              "shop_ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -3530,14 +3674,87 @@
                               "roles",
                               "active",
                               "can_reset_password",
-                              "is_self"
+                              "is_self",
+                              "access",
+                              "shop_ids"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "unassigned": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "user_id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "email": {
+                                "type": "string"
+                              },
+                              "roles": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "active": {
+                                "type": "boolean"
+                              },
+                              "can_reset_password": {
+                                "type": "boolean"
+                              },
+                              "is_self": {
+                                "type": "boolean"
+                              },
+                              "access": {
+                                "type": "string",
+                                "enum": [
+                                  "org_wide",
+                                  "shop"
+                                ]
+                              },
+                              "shop_ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "user_id",
+                              "name",
+                              "email",
+                              "roles",
+                              "active",
+                              "can_reset_password",
+                              "is_self",
+                              "access",
+                              "shop_ids"
                             ],
                             "additionalProperties": false
                           }
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "unassigned"
                       ],
                       "additionalProperties": false
                     }
@@ -3580,6 +3797,9 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     }
+                  },
+                  "org_wide": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -3658,6 +3878,19 @@
                             },
                             "is_self": {
                               "type": "boolean"
+                            },
+                            "access": {
+                              "type": "string",
+                              "enum": [
+                                "org_wide",
+                                "shop"
+                              ]
+                            },
+                            "shop_ids": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             }
                           },
                           "required": [
@@ -3667,7 +3900,9 @@
                             "roles",
                             "active",
                             "can_reset_password",
-                            "is_self"
+                            "is_self",
+                            "access",
+                            "shop_ids"
                           ],
                           "additionalProperties": false
                         },
@@ -3742,12 +3977,19 @@
                               },
                               "description": {
                                 "type": "string"
+                              },
+                              "permissions": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
                               "id",
                               "name",
-                              "description"
+                              "description",
+                              "permissions"
                             ],
                             "additionalProperties": false
                           }
@@ -3876,6 +4118,19 @@
                         },
                         "is_self": {
                           "type": "boolean"
+                        },
+                        "access": {
+                          "type": "string",
+                          "enum": [
+                            "org_wide",
+                            "shop"
+                          ]
+                        },
+                        "shop_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -3885,7 +4140,9 @@
                         "roles",
                         "active",
                         "can_reset_password",
-                        "is_self"
+                        "is_self",
+                        "access",
+                        "shop_ids"
                       ],
                       "additionalProperties": false
                     }
@@ -3982,6 +4239,19 @@
                         },
                         "is_self": {
                           "type": "boolean"
+                        },
+                        "access": {
+                          "type": "string",
+                          "enum": [
+                            "org_wide",
+                            "shop"
+                          ]
+                        },
+                        "shop_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -3991,7 +4261,9 @@
                         "roles",
                         "active",
                         "can_reset_password",
-                        "is_self"
+                        "is_self",
+                        "access",
+                        "shop_ids"
                       ],
                       "additionalProperties": false
                     }
@@ -4088,6 +4360,19 @@
                         },
                         "is_self": {
                           "type": "boolean"
+                        },
+                        "access": {
+                          "type": "string",
+                          "enum": [
+                            "org_wide",
+                            "shop"
+                          ]
+                        },
+                        "shop_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
@@ -4097,7 +4382,9 @@
                         "roles",
                         "active",
                         "can_reset_password",
-                        "is_self"
+                        "is_self",
+                        "access",
+                        "shop_ids"
                       ],
                       "additionalProperties": false
                     }
@@ -4160,10 +4447,342 @@
                       "properties": {
                         "user_id": {
                           "type": "string"
+                        },
+                        "removed_from_org": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
-                        "user_id"
+                        "user_id",
+                        "removed_from_org"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/staff/{userId}/access": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "userId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "user_id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "roles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "can_reset_password": {
+                          "type": "boolean"
+                        },
+                        "is_self": {
+                          "type": "boolean"
+                        },
+                        "access": {
+                          "type": "string",
+                          "enum": [
+                            "org_wide",
+                            "shop"
+                          ]
+                        },
+                        "shop_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "user_id",
+                        "name",
+                        "email",
+                        "roles",
+                        "active",
+                        "can_reset_password",
+                        "is_self",
+                        "access",
+                        "shop_ids"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "userId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "user_id": {
+                          "type": "string"
+                        },
+                        "removed_from_org": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "user_id",
+                        "removed_from_org"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/staff/{userId}/org-wide": {
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "org_wide": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "org_wide"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "userId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "user_id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "roles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "can_reset_password": {
+                          "type": "boolean"
+                        },
+                        "is_self": {
+                          "type": "boolean"
+                        },
+                        "access": {
+                          "type": "string",
+                          "enum": [
+                            "org_wide",
+                            "shop"
+                          ]
+                        },
+                        "shop_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "user_id",
+                        "name",
+                        "email",
+                        "roles",
+                        "active",
+                        "can_reset_password",
+                        "is_self",
+                        "access",
+                        "shop_ids"
                       ],
                       "additionalProperties": false
                     }

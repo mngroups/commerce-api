@@ -7,6 +7,7 @@ import { withShop, withSystem } from "../../db/with-shop.js";
 import type { AuthService } from "../../integrations/auth-service.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { addLocalMonths } from "../../lib/local-time.js";
+import { orgShops, shopRestrictedCount } from "../shop-access/repository.js";
 import { plansRepository as repo } from "./repository.js";
 import type {
   ChangeSubscriptionBody,
@@ -221,9 +222,18 @@ async function periodFrom(tx: Db, shopId: string, now: Date) {
   return { currentPeriodStart: now, currentPeriodEnd: addLocalMonths(now, 1, tz) };
 }
 
-/** monexa-auth enforces the staff limit; this queues telling it, with the change itself. */
-const queueStaffLimit = (tx: Db, shopId: string) =>
-  enqueue(tx, { shopId, topic: "staff_limit.changed", payload: {} });
+/**
+ * monexa-auth enforces the org's member limit; this queues telling it. The event is filed under
+ * the shop and names the org, whose limit is the one that changes.
+ */
+export async function queueStaffLimit(tx: Db, shopId: string) {
+  const orgId = await repo.orgOfShop(tx, shopId);
+  await enqueue(tx, {
+    shopId,
+    topic: "staff_limit.changed",
+    payload: orgId ? { org_id: orgId } : {},
+  });
+}
 
 /**
  * The storefront caches the feed and product SEO under `products`, and the shop view under
@@ -458,15 +468,24 @@ export function createPlansService(
     },
 
     /**
-     * The plan's staff limit and how many are in use. Counting is monexa-auth's: when it does
-     * not answer, the page still gets the maximum. Asked after the transaction has ended.
+     * The shop plan's staff limit and how many use it, counted as `assertStaffRoom` does. In an
+     * org with one shop every member counts: monexa-auth's count, asked after the transaction has
+     * ended (when it does not answer, the page still gets the maximum). With several shops only
+     * this shop's restricted members count, never the org's headcount.
      */
     async staffUsage(caller: ShopCaller): Promise<StaffUsage> {
       const current = await withShop(db, caller.shopId, (tx) => limitsFor(tx, caller.shopId, plan));
       const max = current?.limits.max_staff ?? null;
       if (!opts.auth) return { max, used: null };
+      // system: counts the org's shops and the grants on the caller's shop; both are named.
+      const restricted = await withSystem(db, async (tx) =>
+        (await orgShops(tx, caller.orgId)).length > 1
+          ? await shopRestrictedCount(tx, caller.shopId)
+          : null
+      );
+      if (restricted !== null) return { max, used: restricted };
       try {
-        return { max, used: (await opts.auth.getMemberLimit(caller.shopId)).used };
+        return { max, used: (await opts.auth.getMemberLimit(caller.orgId)).used };
       } catch (err) {
         opts.log?.warn({ err, shopId: caller.shopId }, "staff usage unavailable");
         return { max, used: null };

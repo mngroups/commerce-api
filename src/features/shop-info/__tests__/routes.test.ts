@@ -136,12 +136,12 @@ describe("on Tumbuh", () => {
     expect((await storeProduct(slug)).json().data.faq).toEqual(FAQ);
   });
 
-  it("answers 404 for an org without a shop", async () => {
+  it("answers 403 for an org without a shop", async () => {
     const res = await h().app.inject({
       url: "/v1/shop/info",
       headers: await h().as(MANAGE, { orgId: "00000000-0000-4000-8000-0000000000ff" }),
     });
-    expect(res.statusCode).toBe(404);
+    expect(res.statusCode).toBe(403);
   });
 
   it("treats stored info the schema no longer accepts as empty", async () => {

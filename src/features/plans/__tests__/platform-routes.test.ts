@@ -10,16 +10,20 @@ const OPERATOR = ["platform:all"];
 async function req(method: "GET" | "POST" | "PATCH", url: string, payload?: object) {
   return h().app.inject({ method, url, headers: await h().as(OPERATOR), payload });
 }
-const subUrl = `/v1/platform/shops/${SHOP_A}/subscription`;
+// Set by createShop: the shop id is generated.
+let shopId = "";
+let subUrl = "";
 
 async function createShop(extra: object = {}) {
   const res = await req("POST", "/v1/platform/shops", {
-    id: SHOP_A,
+    org_id: SHOP_A,
     slug: "toko-a",
     name: "Toko A",
     ...extra,
   });
   expect(res.statusCode).toBe(201);
+  shopId = res.json().data.id;
+  subUrl = `/v1/platform/shops/${shopId}/subscription`;
   return res.json().data;
 }
 
@@ -58,7 +62,7 @@ describe("operator subscriptions", () => {
     const rows = await h()
       .db.select()
       .from(shopSubscriptions)
-      .where(eq(shopSubscriptions.shopId, SHOP_A));
+      .where(eq(shopSubscriptions.shopId, shopId));
     expect(rows.map((r) => r.status).sort()).toEqual(["active", "cancelled"]);
   });
 

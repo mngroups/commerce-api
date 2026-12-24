@@ -104,7 +104,7 @@ export const planRoutes: FastifyPluginAsyncZod<{
       schema: { response: { 200: envelopeSchema(shopPlanSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.shopPlan(shopCallerOf(request.user)));
+      reply.ok(await service.shopPlan(await shopCallerOf(request)));
     }
   );
 
@@ -113,7 +113,7 @@ export const planRoutes: FastifyPluginAsyncZod<{
     "/v1/shop/brand",
     { schema: { response: { 200: envelopeSchema(shopBrandSchema) } } },
     async (request, reply) => {
-      reply.ok(await service.brand(shopCallerOf(request.user)));
+      reply.ok(await service.brand(await shopCallerOf(request)));
     }
   );
 
@@ -124,7 +124,7 @@ export const planRoutes: FastifyPluginAsyncZod<{
       schema: { response: { 200: envelopeSchema(staffUsageSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.staffUsage(shopCallerOf(request.user)));
+      reply.ok(await service.staffUsage(await shopCallerOf(request)));
     }
   );
 };

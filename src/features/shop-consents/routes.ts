@@ -17,7 +17,7 @@ export const consentRoutes: FastifyPluginAsyncZod<{ service: ConsentService }> =
     "/v1/shop/refund-consent",
     { ...manage, schema: { response: { 200: envelopeSchema(refundConsentViewSchema) } } },
     async (request, reply) => {
-      reply.ok(await service.get(shopCallerOf(request.user)));
+      reply.ok(await service.get(await shopCallerOf(request)));
     }
   );
 
@@ -31,7 +31,7 @@ export const consentRoutes: FastifyPluginAsyncZod<{ service: ConsentService }> =
       },
     },
     async (request, reply) => {
-      const view = await service.accept(shopCallerOf(request.user), request.body.version);
+      const view = await service.accept(await shopCallerOf(request), request.body.version);
       reply.ok(view, { code: 201, message: MESSAGES_CONSENT.accepted });
     }
   );
@@ -40,7 +40,7 @@ export const consentRoutes: FastifyPluginAsyncZod<{ service: ConsentService }> =
     "/v1/shop/refund-consent",
     { ...manage, schema: { response: { 204: z.null() } } },
     async (request, reply) => {
-      await service.withdraw(shopCallerOf(request.user));
+      await service.withdraw(await shopCallerOf(request));
       reply.code(204).send(null);
     }
   );

@@ -53,7 +53,7 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 
 ## 3. Vercel (jual putus only)
 
-- Create the shop first with `pnpm shop:create --id <org-uuid> --slug <slug> --name "<name>"`, then set `SINGLE_SHOP_ID` to that id.
+- Create the shop first with `pnpm shop:create --org <org-uuid> --slug <slug> --name "<name>"`, then set `SINGLE_SHOP_ID` to the shop id it prints (the id is generated; the org id is not the shop id).
 - `vercel.json` schedules `GET /internal/cron/sweep`, `GET /internal/cron/outbox`, `GET /internal/cron/billing` and `GET /internal/cron/shipments` once a day (00:00, 00:05, 00:10 and 00:15 WIB), the most a Hobby plan allows, with `CRON_SECRET` as the bearer. That is only a fallback: buyer login codes and other mail go through the outbox, so they need a per-minute drain.
   - **Hobby:** add an external per-minute cron (for example cron-job.org) that calls the sweep and outbox URLs, and one every 15 minutes for `/internal/cron/shipments` (couriers whose webhook got lost), with the header `Authorization: Bearer <CRON_SECRET>`.
   - **Pro:** change both schedules to `* * * * *` instead.
@@ -102,7 +102,17 @@ All template variables (auth, S3, rate limits) are documented in the README. The
 5. Ads report (Iklan, Tumbuh and up): no new env. The migration sets the `ads_report` plan limit (`true` for every plan except Mulai). For orders to carry an ad, the seller pastes this into the ad's URL parameters in Meta Ads Manager (the admin **Iklan** page shows it with a copy button): `utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}&ad_id={{ad.id}}&campaign_id={{campaign.id}}`. The storefront keeps the last ad click for 7 days in the `omza_ad` cookie and own-store checkouts save it on the order (not sandbox, demo or mall orders). Spend is not shown until stage 2 (Meta connect).
 6. Smoke test: `GET /health`, `GET /ready`, `GET /store/v1/products?shop=<slug>`.
 
-## 6. Business prerequisites (start early, outside engineering)
+## 6. Multi-shop orgs and per-shop access (rollout)
+
+One monexa-auth org can own many shops; a member is either org-wide (every shop, later ones too) or holds only the shops granted to them (`shop_access`). `SHOP_ACCESS_ENFORCED` (default off) switches the per-shop rule on.
+
+1. **Deploy order: monexa-auth → commerce-api → commerce-admin.** Roll back commerce-admin together with commerce-api, never one without the other: the new admin sends `X-Omza-Shop` and reads `/v1/shop/mine`.
+2. **Do not create shops between the migration and the API deploy.** The migration adds the access tables; an old deployment creating a shop then leaves it outside the new rules.
+3. **Backfill** with `pnpm shop-access:backfill` once the API is live. It marks every member of every org that owns a shop as org-wide, so switching enforcement on takes nobody's access away. A member already holding any `shop_access` row in that org (a client owner restricted on purpose) stays restricted, and an org monexa-auth does not know (seed or demo orgs) is logged as `org <id>: skipped (unknown to auth)`; any other auth error aborts. It is safe to repeat.
+4. **Re-run the backfill right before** setting `SHOP_ACCESS_ENFORCED=true`, to catch members who joined since the first run.
+5. Only **after** the flag is on, create a second shop in an org that has an owner, and give the client owner access to that shop alone.
+
+## 7. Business prerequisites (start early, outside engineering)
 
 These have lead time, so the business side should start them before the projects that need them:
 

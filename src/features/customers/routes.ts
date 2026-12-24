@@ -29,7 +29,7 @@ export const customerRoutes: FastifyPluginAsyncZod<{ service: CustomersService }
       },
     },
     async (request, reply) => {
-      reply.ok(await service.list(shopCallerOf(request.user), request.query));
+      reply.ok(await service.list(await shopCallerOf(request), request.query));
     }
   );
 
@@ -41,7 +41,7 @@ export const customerRoutes: FastifyPluginAsyncZod<{ service: CustomersService }
       schema: { response: { 200: z.string() } },
     },
     async (request, reply) => {
-      const caller = shopCallerOf(request.user);
+      const caller = await shopCallerOf(request);
       await service.assertCanExport(caller);
       // A stream from an async handler: `return reply` so Fastify waits for it to finish.
       return (
@@ -64,7 +64,7 @@ export const customerRoutes: FastifyPluginAsyncZod<{ service: CustomersService }
       },
     },
     async (request, reply) => {
-      reply.ok(await service.get(shopCallerOf(request.user), request.params.buyerId));
+      reply.ok(await service.get(await shopCallerOf(request), request.params.buyerId));
     }
   );
 
@@ -81,7 +81,7 @@ export const customerRoutes: FastifyPluginAsyncZod<{ service: CustomersService }
     async (request, reply) => {
       reply.ok(
         await service.setNote(
-          shopCallerOf(request.user),
+          await shopCallerOf(request),
           request.params.buyerId,
           request.body.note
         ),

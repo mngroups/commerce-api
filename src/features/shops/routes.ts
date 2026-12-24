@@ -5,10 +5,11 @@ import { PERMISSIONS } from "../../permissions.js";
 import { shopIdParamsSchema } from "../plans/schema.js";
 import {
   channelListSchema,
+  createdShopSchema,
   createShopBodySchema,
-  pageQuerySchema,
   sandboxBodySchema,
   settingsPatchSchema,
+  shopListQuerySchema,
   shopListSchema,
   shopSettingsSchema,
 } from "./schema.js";
@@ -22,10 +23,11 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
     "/v1/platform/shops",
     {
       preHandler: app.requirePermission(PERMISSIONS.platformShopManage),
-      schema: { body: createShopBodySchema, response: { 201: envelopeSchema(shopSettingsSchema) } },
+      schema: { body: createShopBodySchema, response: { 201: envelopeSchema(createdShopSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.create(request.body, actorNameOf(request.user as AuthUser)), {
+      const user = request.user as AuthUser;
+      reply.ok(await service.create(request.body, { id: user.id, name: actorNameOf(user) }), {
         code: 201,
         message: "Toko berhasil dibuat",
       });
@@ -36,7 +38,10 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
     "/v1/platform/shops",
     {
       preHandler: app.requirePermission(PERMISSIONS.platformShopManage),
-      schema: { querystring: pageQuerySchema, response: { 200: envelopeSchema(shopListSchema) } },
+      schema: {
+        querystring: shopListQuerySchema,
+        response: { 200: envelopeSchema(shopListSchema) },
+      },
     },
     async (request, reply) => {
       reply.ok(await service.list(request.query));
@@ -77,7 +82,7 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
       schema: { response: { 200: envelopeSchema(shopSettingsSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.getSettings(shopCallerOf(request.user)));
+      reply.ok(await service.getSettings(await shopCallerOf(request)));
     }
   );
 
@@ -88,7 +93,7 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
       schema: { body: settingsPatchSchema, response: { 200: envelopeSchema(shopSettingsSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.updateSettings(shopCallerOf(request.user), request.body), {
+      reply.ok(await service.updateSettings(await shopCallerOf(request), request.body), {
         message: "Pengaturan toko disimpan",
       });
     }
@@ -101,7 +106,7 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
       schema: { response: { 200: envelopeSchema(channelListSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.channels(shopCallerOf(request.user)));
+      reply.ok(await service.channels(await shopCallerOf(request)));
     }
   );
 };

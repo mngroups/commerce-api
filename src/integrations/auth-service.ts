@@ -3,7 +3,7 @@ import type { Env } from "../env.js";
 
 /**
  * Client for monexa-auth's service API: what this app asks about, or changes for, the people of
- * a shop (shop id = organization id). Machine-to-machine: every call takes a fresh token that
+ * an organization (which owns one or more shops). Machine-to-machine: every call takes a fresh token that
  * carries only the scope it needs (no module-level cache; the same code runs serverless).
  */
 export type StaffLimit = { max_members: number | null; upgrade_hint: string | null };
@@ -23,6 +23,8 @@ export const appRoleSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string(),
+  /** The permission strings the role grants in this app. */
+  permissions: z.array(z.string()),
 });
 export type AppRole = z.infer<typeof appRoleSchema>;
 

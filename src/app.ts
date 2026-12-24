@@ -64,6 +64,7 @@ import { orderCourierRoutes } from "./features/shipping/order-routes.js";
 import { createShippingQuotes } from "./features/shipping/quotes.js";
 import { shippingAccountRoutes } from "./features/shipping/seller-routes.js";
 import { createShippingAccountService } from "./features/shipping/seller-service.js";
+import { shopAccessRoutes } from "./features/shop-access/routes.js";
 import { consentRoutes } from "./features/shop-consents/routes.js";
 import { createConsentService } from "./features/shop-consents/service.js";
 import { shopInfoRoutes } from "./features/shop-info/routes.js";
@@ -207,6 +208,14 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(health, { checks: { db: () => opts.db.execute(sql`select 1`) } });
   // #endregion
 
+  // Before any seller route: `shopCallerOf` reads it through `request.server`.
+  app.decorate("shopAccess", {
+    db: opts.db,
+    enforced: env.SHOP_ACCESS_ENFORCED,
+    singleShopId: env.SINGLE_SHOP_ID,
+  });
+  await app.register(shopAccessRoutes, { mediaBaseUrl: env.MEDIA_BASE_URL });
+
   const presigner = opts.presigner ?? presignerFromEnv(env);
   await app.register(attachmentRoutes, {
     presigner,
@@ -231,6 +240,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       // Dev storefronts run on http://localhost; production may only call public https hosts.
       allowPrivateRevalidate: env.NODE_ENV !== "production",
       syncStaff,
+      auth: authService,
       revalidateNow,
       log: app.log,
     }),
@@ -248,7 +258,14 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     }),
     platform: createPlatformPlansService(opts.db, { syncStaff }),
   });
-  await app.register(staffRoutes, { service: createStaffService(authService, app.log) });
+  await app.register(staffRoutes, {
+    service: createStaffService(authService, {
+      db: opts.db,
+      enforced: env.SHOP_ACCESS_ENFORCED,
+      limitStaff: syncStaff,
+      log: app.log,
+    }),
+  });
 
   const gateways: GatewayRegistry = {
     ...gatewaysFromEnv(env, opts.fetch),

@@ -151,8 +151,10 @@ export function createHandlers(deps: {
     },
     "order.refund": createRefundHandler({ gateways: deps.gateways ?? {}, box: deps.box ?? null }),
     ...(auth && {
-      "staff_limit.changed": async (_p, { shopId }) => {
-        if (shopId) await deliverStaffLimit({ db, auth, log }, shopId);
+      "staff_limit.changed": async (p, { shopId }) => {
+        // New events name the org; one queued before orgs owned shops carries only its shop.
+        const id = typeof p.org_id === "string" ? p.org_id : shopId;
+        if (id) await deliverStaffLimit({ db, auth, log }, id);
       },
     }),
   };

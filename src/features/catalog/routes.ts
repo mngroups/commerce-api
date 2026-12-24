@@ -40,7 +40,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
       },
     },
     async (request, reply) => {
-      reply.ok(await service.listProducts(shopCallerOf(request.user), request.query));
+      reply.ok(await service.listProducts(await shopCallerOf(request), request.query));
     }
   );
 
@@ -48,7 +48,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
     "/v1/catalog/products",
     { preHandler: write, schema: { body: productCreateSchema, response: { 201: detail } } },
     async (request, reply) => {
-      reply.ok(await service.createProduct(shopCallerOf(request.user), request.body), {
+      reply.ok(await service.createProduct(await shopCallerOf(request), request.body), {
         code: 201,
         message: "Produk berhasil dibuat",
       });
@@ -59,7 +59,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
     "/v1/catalog/products/:id",
     { preHandler: read, schema: { params: idParamSchema, response: { 200: detail } } },
     async (request, reply) => {
-      reply.ok(await service.getProduct(shopCallerOf(request.user), request.params.id));
+      reply.ok(await service.getProduct(await shopCallerOf(request), request.params.id));
     }
   );
 
@@ -71,7 +71,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
     },
     async (request, reply) => {
       reply.ok(
-        await service.updateProduct(shopCallerOf(request.user), request.params.id, request.body),
+        await service.updateProduct(await shopCallerOf(request), request.params.id, request.body),
         {
           message: "Produk diperbarui",
         }
@@ -83,7 +83,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
     "/v1/catalog/products/:id",
     { preHandler: write, schema: { params: idParamSchema, response: { 200: empty } } },
     async (request, reply) => {
-      await service.archiveProduct(shopCallerOf(request.user), request.params.id);
+      await service.archiveProduct(await shopCallerOf(request), request.params.id);
       reply.ok(null, { message: "Produk diarsipkan" });
     }
   );
@@ -97,7 +97,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
     async (request, reply) => {
       reply.ok(
         await service.upsertVariants(
-          shopCallerOf(request.user),
+          await shopCallerOf(request),
           request.params.id,
           request.body.variants
         ),
@@ -116,7 +116,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
     },
     async (request, reply) => {
       reply.ok(
-        await service.addMedia(shopCallerOf(request.user), request.params.id, request.body),
+        await service.addMedia(await shopCallerOf(request), request.params.id, request.body),
         { code: 201 }
       );
     }
@@ -130,7 +130,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
     },
     async (request, reply) => {
       reply.ok(
-        await service.reorderMedia(shopCallerOf(request.user), request.params.id, request.body.ids)
+        await service.reorderMedia(await shopCallerOf(request), request.params.id, request.body.ids)
       );
     }
   );
@@ -141,7 +141,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
     async (request, reply) => {
       reply.ok(
         await service.removeMedia(
-          shopCallerOf(request.user),
+          await shopCallerOf(request),
           request.params.id,
           request.params.mediaId
         )
@@ -153,7 +153,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
     "/v1/catalog/categories",
     { preHandler: read, schema: { response: { 200: envelopeSchema(categoryListSchema) } } },
     async (request, reply) => {
-      reply.ok(await service.listCategories(shopCallerOf(request.user)));
+      reply.ok(await service.listCategories(await shopCallerOf(request)));
     }
   );
 
@@ -164,7 +164,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
       schema: { body: categoryInputSchema, response: { 201: envelopeSchema(categorySchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.createCategory(shopCallerOf(request.user), request.body), {
+      reply.ok(await service.createCategory(await shopCallerOf(request), request.body), {
         code: 201,
       });
     }
@@ -182,7 +182,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
     },
     async (request, reply) => {
       reply.ok(
-        await service.updateCategory(shopCallerOf(request.user), request.params.id, request.body)
+        await service.updateCategory(await shopCallerOf(request), request.params.id, request.body)
       );
     }
   );
@@ -191,7 +191,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ service: CatalogService }> =
     "/v1/catalog/categories/:id",
     { preHandler: write, schema: { params: idParamSchema, response: { 200: empty } } },
     async (request, reply) => {
-      await service.deleteCategory(shopCallerOf(request.user), request.params.id);
+      await service.deleteCategory(await shopCallerOf(request), request.params.id);
       reply.ok(null, { message: "Kategori dihapus" });
     }
   );

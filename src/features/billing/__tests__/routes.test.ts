@@ -149,7 +149,7 @@ describe("billing email", () => {
       method: "POST",
       url: "/v1/platform/shops",
       headers: await as(OPERATOR),
-      payload: { id, slug: "toko-c", name: "Toko C", billing_email: "pemilik@toko.id" },
+      payload: { org_id: id, slug: "toko-c", name: "Toko C", billing_email: "pemilik@toko.id" },
     });
     expect(created.json().data.billing_email).toBe("pemilik@toko.id");
     const headers = await as(["shop.settings:manage"], SHOP_A);

@@ -119,7 +119,14 @@ describe("final review #5: shared caches key on the shop host", () => {
 });
 
 describe("final review #6: the revalidate URL cannot reach internal hosts", () => {
-  const caller = { userId: "u", userName: "u", shopId: SHOP_A, permissions: new Set<string>() };
+  const caller = {
+    userId: "u",
+    userName: "u",
+    shopId: SHOP_A,
+    orgId: SHOP_A,
+    orgWide: true,
+    permissions: new Set<string>(),
+  };
   it.each([
     "http://toko.example/r",
     "https://localhost/r",

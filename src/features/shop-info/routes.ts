@@ -19,7 +19,7 @@ export const shopInfoRoutes: FastifyPluginAsyncZod<{ service: ShopInfoService }>
       schema: { response: { 200: envelopeSchema(viewSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.get(shopCallerOf(request.user)));
+      reply.ok(await service.get(await shopCallerOf(request)));
     }
   );
 
@@ -30,7 +30,7 @@ export const shopInfoRoutes: FastifyPluginAsyncZod<{ service: ShopInfoService }>
       schema: { body: shopInfoSchema, response: { 200: envelopeSchema(viewSchema) } },
     },
     async (request, reply) => {
-      reply.ok(await service.put(shopCallerOf(request.user), request.body), {
+      reply.ok(await service.put(await shopCallerOf(request), request.body), {
         message: "Info toko disimpan",
       });
     }
