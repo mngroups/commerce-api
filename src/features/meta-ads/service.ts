@@ -2,13 +2,14 @@ import { AppError } from "@mono/server-kit";
 import { eq } from "drizzle-orm";
 import {
   type MetaAdAccount,
+  MetaApiError,
   type MetaMarketing,
   MetaTokenError,
 } from "../../adapters/ads/meta-marketing.js";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import { type MetaAdConnectionRow, type ShopRow, shops } from "../../db/schema/index.js";
-import { withShop, withSystem } from "../../db/with-shop.js";
+import { withShop } from "../../db/with-shop.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { signMetaState, verifyMetaState } from "../../lib/meta-state.js";
 import type { SecretBox } from "../../lib/secret-box.js";
@@ -33,8 +34,6 @@ export type MetaAdsDeps = {
   log?: { warn(obj: object, msg: string): void };
   now?: () => Date;
 };
-
-export type CallbackOutcome = "connected" | "pick" | "cancelled" | "error";
 
 const BLOCK_STATUS: Record<MetaAdsBlock, number> = {
   notConfigured: 503,
@@ -106,6 +105,7 @@ export function createMetaAdsService(db: Db, deps: MetaAdsDeps) {
       );
       throw new AppError(409, MESSAGES_META_ADS.reconnect);
     }
+    if (err instanceof MetaApiError) throw new AppError(502, MESSAGES_META_ADS.metaDown);
     throw err;
   }
 
@@ -142,60 +142,71 @@ export function createMetaAdsService(db: Db, deps: MetaAdsDeps) {
     },
 
     /**
-     * Meta sends the browser back here, with no login and no shop header: the shop comes only from
-     * the signed state, and every check runs again. Always ends in a redirect to the admin.
+     * Meta sends the browser back here with no login: this only hands `code` and `state` to the
+     * admin, which finishes the link as the signed-in seller (`complete`). Stores nothing, calls
+     * no one.
      */
-    async callback(q: { code?: string; state?: string; error?: string }): Promise<string> {
+    callbackRedirect(q: { code?: string; state?: string; error?: string }): string {
       const base = (env.ADMIN_BASE_URL ?? "").replace(/\/+$/, "");
-      const to = (outcome: CallbackOutcome) => `${base}/iklan?meta=${outcome}`;
-      if (q.error) return to("cancelled");
-      if (!configured || !q.code || !q.state) return to("error");
-      const who = verifyMetaState(env.META_APP_SECRET as string, q.state, now());
-      if (!who || !box) return to("error");
+      if (q.error) return `${base}/iklan?meta=cancelled`;
+      if (!q.code || !q.state) return `${base}/iklan?meta=error`;
+      const params = new URLSearchParams({ meta: "complete", code: q.code, state: q.state });
+      return `${base}/iklan?${params}`;
+    },
+
+    /** Finishes the OAuth link, only for the staff member and shop that started it. */
+    async complete(
+      caller: ShopCaller,
+      body: { code: string; state: string }
+    ): Promise<{ result: "connected" | "pick"; status: MetaStatus }> {
+      const who = configured
+        ? verifyMetaState(env.META_APP_SECRET as string, body.state, now())
+        : null;
+      const before = await withShop(db, caller.shopId, async (tx) => {
+        await gate(tx, caller.shopId);
+        needBox();
+        return repo.get(tx, caller.shopId);
+      });
+      if (!who || who.shopId !== caller.shopId || who.userId !== caller.userId) {
+        throw new AppError(403, MESSAGES_META_ADS.wrongSession);
+      }
+      const meta = client as MetaMarketing;
+      let token: string;
+      let expiresAt: Date | null;
+      let accounts: MetaAdAccount[];
       try {
-        // system: no shop header on this public call; the shop is the verified state's.
-        const before = await withSystem(db, async (tx) => {
-          const shop = await shopOf(tx, who.shopId);
-          if (!shop || blockOf(shop)) return null;
-          if (!(await hasFeature(tx, who.shopId, "ads_report", limitOpts))) return null;
-          return { row: await repo.get(tx, who.shopId) };
-        });
-        if (!before) return to("error");
-        const meta = client as MetaMarketing;
-        const { token, expiresAt } = await meta.exchangeCode(q.code, redirectUri);
-        const accounts = await meta.adAccounts(token);
-        const known = before.row?.adAccountId
-          ? accounts.find((a) => a.id === before.row?.adAccountId)
-          : undefined;
-        const tokenSealed = box.seal(token);
-        // system: same shop as above; re-checked in case it changed during the Meta calls.
-        return await withSystem(db, async (tx) => {
-          const shop = await shopOf(tx, who.shopId);
-          if (!shop || blockOf(shop)) return to("error");
-          await repo.upsertConnection(tx, {
-            shopId: who.shopId,
-            status: known ? "active" : "pending_account",
-            tokenSealed,
-            tokenExpiresAt: expiresAt,
-            connectedBy: who.userId,
-          });
-          if (!known) return to("pick");
-          if (known.currency === "IDR") {
-            await enqueue(tx, {
-              shopId: who.shopId,
-              topic: "meta_ads.sync",
-              payload: { shopId: who.shopId },
-            });
-          }
-          return to("connected");
-        });
+        ({ token, expiresAt } = await meta.exchangeCode(body.code, redirectUri));
+        accounts = await meta.adAccounts(token);
       } catch (err) {
         deps.log?.warn(
-          { shopId: who.shopId, err: err instanceof Error ? err.message : "unknown" },
+          { shopId: caller.shopId, err: err instanceof Error ? err.message : "unknown" },
           "meta connect failed"
         );
-        return to("error");
+        throw new AppError(502, MESSAGES_META_ADS.metaDown);
       }
+      const known = before?.adAccountId
+        ? accounts.find((a) => a.id === before.adAccountId)
+        : undefined;
+      const tokenSealed = needBox().seal(token);
+      return withShop(db, caller.shopId, async (tx) => {
+        await repo.upsertConnection(tx, {
+          shopId: caller.shopId,
+          status: known ? "active" : "pending_account",
+          tokenSealed,
+          tokenExpiresAt: expiresAt,
+          connectedBy: caller.userId,
+        });
+        if (!known) await repo.clearAccount(tx, caller.shopId);
+        else if (known.currency === "IDR") {
+          await enqueue(tx, {
+            shopId: caller.shopId,
+            topic: "meta_ads.sync",
+            payload: { shopId: caller.shopId },
+          });
+        }
+        const status = toStatus(await repo.get(tx, caller.shopId), true);
+        return { result: known ? ("connected" as const) : ("pick" as const), status };
+      });
     },
 
     async accounts(caller: ShopCaller): Promise<MetaAdAccount[]> {
@@ -210,13 +221,15 @@ export function createMetaAdsService(db: Db, deps: MetaAdsDeps) {
         const current = await repo.get(tx, caller.shopId);
         if (!current) throw new AppError(409, MESSAGES_META_ADS.notConnected);
         const changed = current.adAccountId !== account.id;
-        if (changed || current.status !== "active") {
+        if (changed) {
           await repo.setAccount(tx, caller.shopId, {
             id: account.id,
             name: account.name,
             currency: account.currency,
             timezoneName: account.timezone_name,
           });
+        } else if (current.status !== "active") {
+          await repo.activate(tx, caller.shopId);
         }
         if (changed) await repo.deleteSpendExcept(tx, caller.shopId, account.id);
         if (account.currency === "IDR") {

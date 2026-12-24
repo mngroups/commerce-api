@@ -47,8 +47,14 @@ describe("not on the rollout list", () => {
     });
     expect(status.json().data.available).toBe(false);
     const state = signMetaState(SECRET, { shopId: SHOP_A, userId: "u" }, new Date());
-    const cb = await h().app.inject({ url: `/v1/ads/meta/callback?code=c&state=${state}` });
-    expect(cb.headers.location).toBe("https://admin.omza.test/iklan?meta=error");
+    const done = await h().app.inject({
+      method: "POST",
+      url: "/v1/ads/meta/complete",
+      payload: { code: "c", state },
+      headers: await h().as(MANAGE, { sub: "u" }),
+    });
+    expect(done.statusCode).toBe(403);
+    expect(done.json().message).toBe(MESSAGES_META_ADS.notAvailable);
     expect(await h().db.select().from(metaAdConnections)).toHaveLength(0);
   });
 });

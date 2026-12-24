@@ -29,3 +29,12 @@ export const metaCallbackQuerySchema = z.object({
   state: z.string().max(2000).optional(),
   error: z.string().max(200).optional(),
 });
+
+export const completeBodySchema = z.object({
+  code: z.string().min(1).max(2000),
+  state: z.string().min(1).max(2000),
+});
+export const completeResultSchema = z.object({
+  result: z.enum(["connected", "pick"]),
+  status: metaStatusSchema,
+});

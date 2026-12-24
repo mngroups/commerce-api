@@ -51,6 +51,29 @@ export const metaAdsRepository = {
       .onConflictDoUpdate({ target: metaAdConnections.shopId, set: login });
   },
 
+  /** The same account picked again: back to active, spend window untouched. */
+  async activate(tx: Db, shopId: string): Promise<void> {
+    await tx
+      .update(metaAdConnections)
+      .set({ status: "active", lastError: null })
+      .where(eq(metaAdConnections.shopId, shopId));
+  },
+
+  /** A reconnect that lost its account: nothing of the old account stays. */
+  async clearAccount(tx: Db, shopId: string): Promise<void> {
+    await tx
+      .update(metaAdConnections)
+      .set({
+        adAccountId: null,
+        adAccountName: null,
+        currency: null,
+        timezoneName: null,
+        lastSyncedAt: null,
+        spendSince: null,
+      })
+      .where(eq(metaAdConnections.shopId, shopId));
+  },
+
   /** Picks the ad account: the connection turns active and starts fresh (no sync yet). */
   async setAccount(tx: Db, shopId: string, account: AccountInput): Promise<void> {
     await tx

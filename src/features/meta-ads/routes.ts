@@ -4,6 +4,8 @@ import { z } from "zod";
 import { shopCallerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
 import {
+  completeBodySchema,
+  completeResultSchema,
   metaAdAccountSchema,
   metaCallbackQuerySchema,
   metaConnectSchema,
@@ -47,7 +49,18 @@ export const metaAdsRoutes: FastifyPluginAsyncZod<{ service: MetaAdsService }> =
       schema: { hide: true, querystring: metaCallbackQuerySchema, response: { 302: z.null() } },
     },
     async (request, reply) => {
-      return reply.redirect(await service.callback(request.query), 302);
+      return reply.redirect(service.callbackRedirect(request.query), 302);
+    }
+  );
+
+  app.post(
+    "/v1/ads/meta/complete",
+    {
+      ...manage,
+      schema: { body: completeBodySchema, response: { 200: envelopeSchema(completeResultSchema) } },
+    },
+    async (request, reply) => {
+      reply.ok(await service.complete(await shopCallerOf(request), request.body));
     }
   );
 

@@ -2,7 +2,11 @@ import { eq } from "drizzle-orm";
 import { markSandbox, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
-import { type MetaMarketing, MetaTokenError } from "../../../adapters/ads/meta-marketing.js";
+import {
+  MetaApiError,
+  type MetaMarketing,
+  MetaTokenError,
+} from "../../../adapters/ads/meta-marketing.js";
 import {
   adSpendDaily,
   metaAdConnections,
@@ -10,7 +14,7 @@ import {
   shopSubscriptions,
   shops,
 } from "../../../db/schema/index.js";
-import { signMetaState } from "../../../lib/meta-state.js";
+import { signMetaState, verifyMetaState } from "../../../lib/meta-state.js";
 import { createSecretBox } from "../../../lib/secret-box.js";
 import { MESSAGES_PLANS } from "../../plans/service.js";
 import { MESSAGES_META_ADS } from "../messages.js";
@@ -40,6 +44,7 @@ const USD = {
 const fake = {
   accounts: [IDR, USD] as (typeof IDR)[],
   tokenError: false,
+  apiError: false,
   exchangeFails: false,
 };
 const client: MetaMarketing = {
@@ -51,6 +56,7 @@ const client: MetaMarketing = {
   },
   adAccounts: async () => {
     if (fake.tokenError) throw new MetaTokenError("expired");
+    if (fake.apiError) throw new MetaApiError("down");
     return fake.accounts;
   },
   spend: async () => [],
@@ -69,6 +75,7 @@ const h = setupApp(ENV, { metaMarketing: client });
 beforeEach(async () => {
   fake.accounts = [IDR, USD];
   fake.tokenError = false;
+  fake.apiError = false;
   fake.exchangeFails = false;
   await seedShop(h().db, SHOP_A);
   await seedShop(h().db, SHOP_B);
@@ -113,9 +120,8 @@ describe("POST /v1/ads/meta/connect", () => {
     expect(res.statusCode).toBe(200);
     const url = new URL(res.json().data.url);
     expect(url.searchParams.get("redirect_uri")).toBe("https://api.omza.test/v1/ads/meta/callback");
-    const cb = await callback({ code: "c", state: url.searchParams.get("state") as string });
-    expect(cb.headers.location).toBe(`${ADMIN}/iklan?meta=pick`);
-    expect((await rows())[0]?.shopId).toBe(SHOP_A);
+    const signed = url.searchParams.get("state") as string;
+    expect(verifyMetaState(APP_SECRET, signed, new Date())).toMatchObject({ shopId: SHOP_A });
   });
 
   it("is refused for sandbox and demo shops", async () => {
@@ -143,46 +149,66 @@ describe("POST /v1/ads/meta/connect", () => {
 });
 
 describe("GET /v1/ads/meta/callback", () => {
-  it("sends a cancel at Meta back as cancelled, storing nothing", async () => {
+  it("sends a cancel at Meta back as cancelled", async () => {
     const res = await callback({ error: "access_denied", state: state() });
     expect(res.statusCode).toBe(302);
     expect(res.headers.location).toBe(`${ADMIN}/iklan?meta=cancelled`);
-    expect(await rows()).toHaveLength(0);
   });
 
-  it("stores nothing for a tampered, expired, foreign or missing state", async () => {
-    const old = new Date(Date.now() - 3600_000);
-    const [payload] = state().split(".") as [string];
-    for (const bad of [
-      `${payload}.AAAA`,
-      state(SHOP_A, "o".repeat(32)),
-      state(SHOP_A, APP_SECRET, old),
-      "junk",
-    ]) {
-      const res = await callback({ code: "c", state: bad });
-      expect(res.headers.location).toBe(`${ADMIN}/iklan?meta=error`);
-    }
+  it("hands code and state to the admin, storing nothing and calling no one", async () => {
+    const spy = vi.spyOn(client, "exchangeCode");
+    const s = state();
+    const res = await callback({ code: "c d&1", state: s });
+    expect(res.statusCode).toBe(302);
+    const loc = new URL(res.headers.location as string);
+    expect(`${loc.origin}${loc.pathname}`).toBe(`${ADMIN}/iklan`);
+    expect(loc.searchParams.get("meta")).toBe("complete");
+    expect(loc.searchParams.get("code")).toBe("c d&1");
+    expect(loc.searchParams.get("state")).toBe(s);
+    expect(spy).not.toHaveBeenCalled();
+    expect(await rows()).toHaveLength(0);
+    spy.mockRestore();
+  });
+
+  it("lands on error without a code or a state", async () => {
+    expect((await callback({ state: state() })).headers.location).toBe(`${ADMIN}/iklan?meta=error`);
     expect((await callback({ code: "c" })).headers.location).toBe(`${ADMIN}/iklan?meta=error`);
+  });
+});
+
+describe("POST /v1/ads/meta/complete", () => {
+  const complete = async (body: object, opts: { sub?: string; orgId?: string } = {}) =>
+    h().app.inject({
+      method: "POST",
+      url: "/v1/ads/meta/complete",
+      payload: body,
+      headers: await h().as(MANAGE, opts),
+    });
+
+  it("403 and nothing stored when the state was made for another user or shop", async () => {
+    const mine = signMetaState(APP_SECRET, { shopId: SHOP_A, userId: "attacker" }, new Date());
+    const res = await complete({ code: "c", state: mine }, { sub: "victim" });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().message).toBe(MESSAGES_META_ADS.wrongSession);
+    const otherShop = signMetaState(APP_SECRET, { shopId: SHOP_B, userId: "u-1" }, new Date());
+    expect((await complete({ code: "c", state: otherShop }, { sub: "u-1" })).statusCode).toBe(403);
     expect(await rows()).toHaveLength(0);
   });
 
-  it("lands on error when the code exchange fails", async () => {
-    fake.exchangeFails = true;
-    const res = await callback({ code: "c", state: state() });
-    expect(res.headers.location).toBe(`${ADMIN}/iklan?meta=error`);
-    expect(await rows()).toHaveLength(0);
-  });
-
-  it("lands on error when the shop became ineligible after connect", async () => {
-    await markSandbox(h().db, SHOP_A);
-    const res = await callback({ code: "c", state: state() });
-    expect(res.headers.location).toBe(`${ADMIN}/iklan?meta=error`);
+  it("403 for a tampered or expired state", async () => {
+    const old = new Date(Date.now() - 3600_000);
+    for (const bad of ["junk", state(SHOP_A, "o".repeat(32)), state(SHOP_A, APP_SECRET, old)]) {
+      expect((await complete({ code: "c", state: bad }, { sub: "u-1" })).statusCode).toBe(403);
+    }
     expect(await rows()).toHaveLength(0);
   });
 
   it("stores a pending connection with the token sealed", async () => {
-    const res = await callback({ code: "c", state: state() });
-    expect(res.headers.location).toBe(`${ADMIN}/iklan?meta=pick`);
+    const res = await complete({ code: "c", state: state() }, { sub: "u-1" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.result).toBe("pick");
+    expect(res.json().data.status.status).toBe("pending_account");
+    expect(res.body).not.toContain(TOKEN);
     const [row] = await rows();
     expect(row).toMatchObject({
       shopId: SHOP_A,
@@ -191,36 +217,76 @@ describe("GET /v1/ads/meta/callback", () => {
       connectedBy: "u-1",
     });
     expect(row?.tokenSealed.startsWith("v1:")).toBe(true);
-    expect(row?.tokenSealed).not.toBe(TOKEN);
     expect(createSecretBox(KEY).open(row?.tokenSealed as string)).toBe(TOKEN);
     expect(await events()).toHaveLength(0);
   });
 
-  it("a reconnect whose account is still readable goes straight to active and syncs", async () => {
+  it("a reconnect whose account is still readable goes active, keeps its window and syncs", async () => {
     await connected(IDR);
+    await metaAdsRepository.markSynced(h().db, SHOP_A, new Date(), "2026-12-01");
     await h().db.update(metaAdConnections).set({ status: "reconnect" });
-    const res = await callback({ code: "c", state: state() });
-    expect(res.headers.location).toBe(`${ADMIN}/iklan?meta=connected`);
+    const res = await complete({ code: "c", state: state() }, { sub: "u-1" });
+    expect(res.json().data.result).toBe("connected");
     const [row] = await rows();
-    expect(row).toMatchObject({ status: "active", adAccountId: "111", lastError: null });
+    expect(row).toMatchObject({
+      status: "active",
+      adAccountId: "111",
+      lastError: null,
+      spendSince: "2026-12-01",
+    });
     expect(await events()).toHaveLength(1);
   });
 
   it("a reconnect to a USD account is active without a sync", async () => {
     await connected(USD);
     await h().db.update(metaAdConnections).set({ status: "reconnect" });
-    const res = await callback({ code: "c", state: state() });
-    expect(res.headers.location).toBe(`${ADMIN}/iklan?meta=connected`);
-    expect((await rows())[0]?.status).toBe("active");
+    const res = await complete({ code: "c", state: state() }, { sub: "u-1" });
+    expect(res.json().data.result).toBe("connected");
     expect(await events()).toHaveLength(0);
   });
 
-  it("a reconnect that lost the old account asks to pick again", async () => {
+  it("a reconnect that lost the old account clears it and asks to pick again", async () => {
     await connected(IDR);
+    await metaAdsRepository.markSynced(h().db, SHOP_A, new Date(), "2026-12-01");
     fake.accounts = [USD];
-    const res = await callback({ code: "c", state: state() });
-    expect(res.headers.location).toBe(`${ADMIN}/iklan?meta=pick`);
-    expect((await rows())[0]?.status).toBe("pending_account");
+    const res = await complete({ code: "c", state: state() }, { sub: "u-1" });
+    expect(res.json().data.result).toBe("pick");
+    expect(res.json().data.status.ad_account).toBeNull();
+    expect(await rows()).toMatchObject([
+      {
+        status: "pending_account",
+        adAccountId: null,
+        adAccountName: null,
+        currency: null,
+        timezoneName: null,
+        spendSince: null,
+        lastSyncedAt: null,
+      },
+    ]);
+    expect(await events()).toHaveLength(0);
+  });
+
+  it("502 metaDown when the code exchange fails, storing nothing", async () => {
+    fake.exchangeFails = true;
+    const res = await complete({ code: "c", state: state() }, { sub: "u-1" });
+    expect(res.statusCode).toBe(502);
+    expect(res.json().message).toBe(MESSAGES_META_ADS.metaDown);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it("refuses a sandbox shop", async () => {
+    await markSandbox(h().db, SHOP_A);
+    const res = await complete({ code: "c", state: state() }, { sub: "u-1" });
+    expect(res.statusCode).toBe(403);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it("refuses the Mulai plan", async () => {
+    await h().db.delete(shopSubscriptions).where(eq(shopSubscriptions.shopId, SHOP_A));
+    await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
+    const res = await complete({ code: "c", state: state() }, { sub: "u-1" });
+    expect(res.json().message).toBe(MESSAGES_PLANS.adsReport);
+    expect(await rows()).toHaveLength(0);
   });
 });
 
@@ -237,7 +303,10 @@ describe("GET /v1/ads/meta", () => {
       spend_since: null,
       last_error: null,
     });
-    await callback({ code: "c", state: state() });
+    await connected();
+    await h()
+      .db.update(metaAdConnections)
+      .set({ tokenExpiresAt: new Date("2027-02-20T00:00:00Z") });
     const after = await call("GET", "/v1/ads/meta", undefined, VIEW);
     expect(after.json().data.status).toBe("pending_account");
     expect(after.body).not.toContain(TOKEN);
@@ -285,6 +354,15 @@ describe("GET /v1/ads/meta/accounts and PUT /v1/ads/meta/account", () => {
     const [row] = await rows();
     expect(row?.status).toBe("reconnect");
     expect(row?.lastError).toBe(MESSAGES_META_ADS.reconnect);
+  });
+
+  it("502 metaDown when Meta fails for another reason", async () => {
+    await connected();
+    fake.apiError = true;
+    const res = await call("GET", "/v1/ads/meta/accounts");
+    expect(res.statusCode).toBe(502);
+    expect(res.json().message).toBe(MESSAGES_META_ADS.metaDown);
+    expect((await rows())[0]?.status).toBe("pending_account");
   });
 
   it("rejects an account that is not in the list", async () => {
@@ -335,6 +413,15 @@ describe("GET /v1/ads/meta/accounts and PUT /v1/ads/meta/account", () => {
     const res = await call("PUT", "/v1/ads/meta/account", { ad_account_id: "222" });
     expect(res.json().data).toMatchObject({ spend_since: null, last_synced_at: null });
     expect(await h().db.select().from(adSpendDaily)).toHaveLength(0);
+  });
+
+  it("picking the same account after a reconnect keeps its window", async () => {
+    await connected(IDR);
+    await metaAdsRepository.markSynced(h().db, SHOP_A, new Date(), "2026-12-01");
+    await h().db.update(metaAdConnections).set({ status: "reconnect" });
+    const res = await call("PUT", "/v1/ads/meta/account", { ad_account_id: "111" });
+    expect(res.json().data).toMatchObject({ status: "active", spend_since: "2026-12-01" });
+    expect((await rows())[0]?.lastSyncedAt).not.toBeNull();
   });
 
   it("picking the same account again keeps its spend window", async () => {
