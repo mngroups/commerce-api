@@ -1,6 +1,7 @@
 import { and, count, desc, eq, gte, isNotNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
+  adSpendDaily,
   aiCrawlDaily as crawls,
   analyticsEvents as e,
   orders,
@@ -8,7 +9,7 @@ import {
   salesChannels,
 } from "../../db/schema/index.js";
 import type { ShopTimezone } from "../../lib/local-time.js";
-import type { AdOrderRow, AdSessionRow } from "./ads.js";
+import type { AdOrderRow, AdSessionRow, AdSpendRow } from "./ads.js";
 
 const n = (q: ReturnType<typeof sql>) => sql<number>`${q}`.mapWith(Number);
 const visitors = () => n(sql`count(distinct ${e.visitorId})`);
@@ -165,6 +166,27 @@ export const analyticsRepository = {
       .innerJoin(salesChannels, channelOf)
       .where(and(paidIn(from, to), isNotNull(orders.adClick)));
     return rows.map((r) => ({ adClick: r.adClick!, paidAt: r.paidAt!, total: r.total }));
+  },
+
+  /** Meta spend rows with `date` in `[fromDay, toDay]` (`YYYY-MM-DD`) for the connected account. */
+  async adSpend(tx: Db, accountId: string, fromDay: string, toDay: string): Promise<AdSpendRow[]> {
+    return tx
+      .select({
+        date: adSpendDaily.date,
+        adId: adSpendDaily.adId,
+        campaignId: adSpendDaily.campaignId,
+        adName: adSpendDaily.adName,
+        campaignName: adSpendDaily.campaignName,
+        spend: adSpendDaily.spend,
+      })
+      .from(adSpendDaily)
+      .where(
+        and(
+          eq(adSpendDaily.adAccountId, accountId),
+          gte(adSpendDaily.date, fromDay),
+          lte(adSpendDaily.date, toDay)
+        )
+      );
   },
 
   /** When the shop's earliest ad-click order was placed, or null before any. */

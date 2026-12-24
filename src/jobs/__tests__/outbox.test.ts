@@ -26,6 +26,22 @@ describe("outbox", () => {
     expect((await drainOutbox(t.db, { "product.changed": async () => {} })).done).toBe(0);
   });
 
+  it("runs work queued with `after` once the drain has committed, and survives its failure", async () => {
+    await enqueue(t.db, { shopId: null, topic: "stock.changed", payload: {} });
+    const order: string[] = [];
+    const res = await drainOutbox(t.db, {
+      "stock.changed": async (_p, { after }) => {
+        after?.(async () => {
+          order.push(`after (done=${(await row())?.doneAt ? "yes" : "no"})`);
+          throw new Error("late failure");
+        });
+        order.push("handler");
+      },
+    });
+    expect(res).toEqual({ done: 1, failed: 0 });
+    expect(order).toEqual(["handler", "after (done=yes)"]);
+  });
+
   it("retries a failed delivery with backoff and finishes on success", async () => {
     await enqueue(t.db, { shopId: null, topic: "stock.changed", payload: {} });
     let calls = 0;
@@ -44,6 +60,36 @@ describe("outbox", () => {
     await makeDue();
     expect(await drainOutbox(t.db, handlers)).toEqual({ done: 1, failed: 0 });
     expect((await row())?.doneAt).not.toBeNull();
+  });
+
+  it("drops work queued with `after` by a handler that then fails", async () => {
+    await enqueue(t.db, { shopId: null, topic: "stock.changed", payload: {} });
+    const ran: string[] = [];
+    const res = await drainOutbox(t.db, {
+      "stock.changed": async (_p, { after: queue }) => {
+        queue?.(async () => void ran.push("after"));
+        throw new Error("boom");
+      },
+    });
+    expect(res).toEqual({ done: 0, failed: 1 });
+    expect(ran).toEqual([]);
+  });
+
+  it("logs a failure of work queued with `after`", async () => {
+    await enqueue(t.db, { shopId: null, topic: "stock.changed", payload: {} });
+    const warned: string[] = [];
+    await drainOutbox(
+      t.db,
+      {
+        "stock.changed": async (_p, { after: queue }) =>
+          queue?.(async () => {
+            throw new Error("late");
+          }),
+      },
+      50,
+      { warn: (_o, msg) => void warned.push(msg) }
+    );
+    expect(warned).toHaveLength(1);
   });
 
   it("dead-letters an event after 10 failed attempts", async () => {

@@ -1,8 +1,10 @@
 // Docker worker: sweeps expired orders and drains the outbox every WORKER_INTERVAL_MS;
-// runs the billing job (drafts + overdue rules) at most once per BILLING_INTERVAL_MS, and asks
+// runs the billing job (drafts + overdue rules) at most once per BILLING_INTERVAL_MS, syncs Meta ad spend
+// once a day, and asks
 // about quiet couriers every 15 minutes.
 // Run next to the API (same image): `node dist/jobs/worker.js`.
 import { setTimeout as sleep } from "node:timers/promises";
+import { createMetaMarketing } from "../adapters/ads/meta-marketing.js";
 import { gatewaysFromEnv } from "../adapters/payment/registry.js";
 import { createBiteship } from "../adapters/shipping/biteship.js";
 import { createDb } from "../db/client.js";
@@ -39,13 +41,28 @@ const jobs = createJobs({
   indexnowKey: env.INDEXNOW_KEY,
   alertEmail: env.PLATFORM_ALERT_EMAIL,
   gateways: gatewaysFromEnv(env),
+  metaAds: {
+    meta:
+      env.META_APP_ID && env.META_APP_SECRET
+        ? createMetaMarketing({
+            appId: env.META_APP_ID,
+            appSecret: env.META_APP_SECRET,
+            baseUrl: env.META_GRAPH_BASE_URL,
+          })
+        : null,
+    env,
+    singleShopId: env.SINGLE_SHOP_ID,
+  },
 });
 const stop = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => stop.abort());
 /** The job itself picks only parcels that have been quiet for long enough. */
 const SHIPMENTS_INTERVAL_MS = 15 * 60_000;
 let lastBilling: number | null = null;
+/** Meta spend is read once a day. */
+const ADS_INTERVAL_MS = 24 * 60 * 60_000;
 let lastShipments: number | null = null;
+let lastAds: number | null = null;
 
 while (!stop.signal.aborted) {
   try {
@@ -61,9 +78,21 @@ while (!stop.signal.aborted) {
       lastShipments = Date.now();
       couriersChecked = await jobs.shipments();
     }
-    if (expired || delivered || billed || couriersChecked)
+    let adsSynced = 0;
+    if (shouldRun(lastAds, Date.now(), ADS_INTERVAL_MS)) {
+      lastAds = Date.now();
+      adsSynced = await jobs.adsSync();
+    }
+    if (expired || delivered || billed || couriersChecked || adsSynced)
       console.log(
-        JSON.stringify({ msg: "worker tick", expired, delivered, billed, couriersChecked })
+        JSON.stringify({
+          msg: "worker tick",
+          expired,
+          delivered,
+          billed,
+          couriersChecked,
+          adsSynced,
+        })
       );
   } catch (err) {
     console.error(JSON.stringify({ msg: "worker tick failed", error: String(err) }));

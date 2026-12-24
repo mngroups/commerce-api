@@ -30,6 +30,10 @@
     {
       "path": "/internal/cron/shop-access",
       "schedule": "20 17 * * *"
+    },
+    {
+      "path": "/internal/cron/ads",
+      "schedule": "20 17 * * *"
     }
   ]
 }

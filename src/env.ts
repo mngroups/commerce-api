@@ -151,6 +151,15 @@ export const envSchema = z
     PLATFORM_XENDIT_CALLBACK_TOKEN: z.string().min(1).optional(),
     // Xendit API origin; set to a local fake for e2e (`pnpm dev:fake-xendit`).
     XENDIT_BASE_URL: z.url().optional(),
+    // Meta app for reading ad spend (Omza ads report). Set both or neither.
+    META_APP_ID: z.string().min(1).optional(),
+    META_APP_SECRET: z.string().min(1).optional(),
+    // Graph API origin; set to a local fake for tests.
+    META_GRAPH_BASE_URL: z.url().optional(),
+    // Shops that may connect Meta: comma list of shop ids, `*` for every shop. Unset = nobody.
+    META_ADS_SHOP_IDS: list(),
+    // Admin origin; Meta's OAuth callback sends the seller back here.
+    ADMIN_BASE_URL: z.url().optional(),
     // Biteship API origin; set to a local fake for e2e (`pnpm dev:fake-biteship`).
     BITESHIP_BASE_URL: z.url().optional(),
     // Lets shops with a Biteship test key show couriers at checkout. Never in production: a
@@ -171,6 +180,27 @@ export const envSchema = z
         ],
         message:
           "PLATFORM_XENDIT_SECRET_KEY and PLATFORM_XENDIT_CALLBACK_TOKEN must be set together",
+      });
+    }
+    if (Boolean(env.META_APP_ID) !== Boolean(env.META_APP_SECRET)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [env.META_APP_ID ? "META_APP_SECRET" : "META_APP_ID"],
+        message: "META_APP_ID and META_APP_SECRET must be set together",
+      });
+    }
+    if (env.META_APP_ID && !env.ADMIN_BASE_URL) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ADMIN_BASE_URL"],
+        message: "ADMIN_BASE_URL is required when META_APP_ID is set",
+      });
+    }
+    if (env.META_APP_ID && !env.PUBLIC_API_URL) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PUBLIC_API_URL"],
+        message: "PUBLIC_API_URL is required when META_APP_ID is set",
       });
     }
     if (env.NODE_ENV === "production" && !env.SMTP_URL) {

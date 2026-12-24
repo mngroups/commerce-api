@@ -21,6 +21,7 @@ import {
   validatorCompiler,
 } from "fastify-type-provider-zod";
 import type { AdsClients } from "./adapters/ads/conversions.js";
+import { createMetaMarketing, type MetaMarketing } from "./adapters/ads/meta-marketing.js";
 import { gatewaysFromEnv } from "./adapters/payment/registry.js";
 import { createBiteship } from "./adapters/shipping/biteship.js";
 import { createFlatRateProvider } from "./adapters/shipping/flat-rate.js";
@@ -45,6 +46,8 @@ import { createDashboardService } from "./features/dashboard/service.js";
 import { marketingRoutes } from "./features/marketing/routes.js";
 import { createMarketingService } from "./features/marketing/service.js";
 import { mediaRoutes } from "./features/media/routes.js";
+import { metaAdsRoutes } from "./features/meta-ads/routes.js";
+import { createMetaAdsService } from "./features/meta-ads/service.js";
 import { createPaymentService } from "./features/payments/ensure.js";
 import { paymentAccountRoutes } from "./features/payments/seller-routes.js";
 import { createPaymentAccountService } from "./features/payments/seller-service.js";
@@ -118,6 +121,8 @@ export type BuildAppOptions = {
   authService?: AuthService;
   /** Meta and TikTok server-event clients; tests inject fakes. */
   ads?: AdsClients;
+  /** Meta Marketing API client; defaults to one built from `META_APP_ID`. Tests inject a fake. */
+  metaMarketing?: MetaMarketing;
 };
 
 export function presignerFromEnv(env: Env): Presigner {
@@ -284,6 +289,25 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       log: app.log,
     }),
   });
+  const metaMarketing =
+    opts.metaMarketing ??
+    (env.META_APP_ID && env.META_APP_SECRET
+      ? createMetaMarketing({
+          appId: env.META_APP_ID,
+          appSecret: env.META_APP_SECRET,
+          fetch: opts.fetch,
+          baseUrl: env.META_GRAPH_BASE_URL,
+        })
+      : null);
+  await app.register(metaAdsRoutes, {
+    service: createMetaAdsService(opts.db, {
+      client: metaMarketing,
+      box,
+      env,
+      singleShopId: env.SINGLE_SHOP_ID,
+      log: app.log,
+    }),
+  });
   await app.register(consentRoutes, { service: createConsentService(opts.db) });
   await app.register(shopInfoRoutes, {
     service: createShopInfoService(opts.db, {
@@ -361,7 +385,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
   await app.register(dashboardRoutes, { service: createDashboardService(opts.db) });
   await app.register(analyticsRoutes, {
-    service: createAnalyticsService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
+    service: createAnalyticsService(opts.db, {
+      singleShopId: env.SINGLE_SHOP_ID,
+      metaAdsShopIds: env.META_ADS_SHOP_IDS,
+    }),
   });
 
   const vouchers = createVouchersService(opts.db, { singleShopId: env.SINGLE_SHOP_ID });
@@ -405,6 +432,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       alertEmail: env.PLATFORM_ALERT_EMAIL,
       gateways,
       shopAccess: { enforced: env.SHOP_ACCESS_ENFORCED, auth: authService },
+      metaAds: { meta: metaMarketing, env, singleShopId: env.SINGLE_SHOP_ID },
     }),
   });
 

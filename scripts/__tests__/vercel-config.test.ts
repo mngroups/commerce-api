@@ -13,4 +13,8 @@ describe("vercel.json", () => {
     expect(config.installCommand).toContain("NPMRC_PATH=/tmp/.npmrc");
     expect(config.installCommand).toContain("NPM_CONFIG_USERCONFIG=/tmp/.npmrc");
   });
+
+  it("runs the daily Meta spend sync at 17:20 UTC", () => {
+    expect(config.crons).toContainEqual({ path: "/internal/cron/ads", schedule: "20 17 * * *" });
+  });
 });

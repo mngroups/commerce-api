@@ -6060,6 +6060,634 @@
         }
       }
     },
+    "/v1/ads/meta": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "pending_account",
+                            "active",
+                            "reconnect"
+                          ]
+                        },
+                        "ad_account": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "currency"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "currency_supported": {
+                          "type": "boolean"
+                        },
+                        "token_expires_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_synced_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "spend_since": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_error": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "available",
+                        "status",
+                        "ad_account",
+                        "currency_supported",
+                        "token_expires_at",
+                        "last_synced_at",
+                        "spend_since",
+                        "last_error"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "pending_account",
+                            "active",
+                            "reconnect"
+                          ]
+                        },
+                        "ad_account": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "currency"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "currency_supported": {
+                          "type": "boolean"
+                        },
+                        "token_expires_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_synced_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "spend_since": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_error": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "available",
+                        "status",
+                        "ad_account",
+                        "currency_supported",
+                        "token_expires_at",
+                        "last_synced_at",
+                        "spend_since",
+                        "last_error"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ads/meta/connect": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ads/meta/complete": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "state": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "code",
+                  "state"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "result": {
+                          "type": "string",
+                          "enum": [
+                            "connected",
+                            "pick"
+                          ]
+                        },
+                        "status": {
+                          "type": "object",
+                          "properties": {
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "pending_account",
+                                "active",
+                                "reconnect"
+                              ]
+                            },
+                            "ad_account": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "currency"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "currency_supported": {
+                              "type": "boolean"
+                            },
+                            "token_expires_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "last_synced_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "spend_since": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "last_error": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "available",
+                            "status",
+                            "ad_account",
+                            "currency_supported",
+                            "token_expires_at",
+                            "last_synced_at",
+                            "spend_since",
+                            "last_error"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "result",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ads/meta/accounts": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "currency": {
+                            "type": "string"
+                          },
+                          "timezone_name": {
+                            "type": "string"
+                          },
+                          "account_status": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "currency",
+                          "timezone_name",
+                          "account_status"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ads/meta/account": {
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ad_account_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "ad_account_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "pending_account",
+                            "active",
+                            "reconnect"
+                          ]
+                        },
+                        "ad_account": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "currency"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "currency_supported": {
+                          "type": "boolean"
+                        },
+                        "token_expires_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_synced_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "spend_since": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_error": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "available",
+                        "status",
+                        "ad_account",
+                        "currency_supported",
+                        "token_expires_at",
+                        "last_synced_at",
+                        "spend_since",
+                        "last_error"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/shop/refund-consent": {
       "get": {
         "responses": {
@@ -31643,6 +32271,32 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "cost": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "ad_account_id": {
+                              "type": "string"
+                            },
+                            "spend_since": {
+                              "type": "string"
+                            },
+                            "fetched_at": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "needs_reconnect": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "ad_account_id",
+                            "spend_since",
+                            "fetched_at",
+                            "needs_reconnect"
+                          ],
+                          "additionalProperties": false
+                        },
                         "campaigns": {
                           "type": "array",
                           "items": {
@@ -31673,6 +32327,14 @@
                                 "type": "number"
                               },
                               "revenue": {
+                                "type": "number"
+                              },
+                              "spend": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "roas": {
+                                "nullable": true,
                                 "type": "number"
                               },
                               "ads_manager_url": {
@@ -31707,6 +32369,14 @@
                                     "revenue": {
                                       "type": "number"
                                     },
+                                    "spend": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "roas": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
                                     "ads_manager_url": {
                                       "nullable": true,
                                       "type": "string"
@@ -31720,6 +32390,8 @@
                                     "add_to_cart",
                                     "paid_orders",
                                     "revenue",
+                                    "spend",
+                                    "roas",
                                     "ads_manager_url"
                                   ],
                                   "additionalProperties": false
@@ -31735,6 +32407,8 @@
                               "add_to_cart",
                               "paid_orders",
                               "revenue",
+                              "spend",
+                              "roas",
                               "ads_manager_url",
                               "ads"
                             ],
@@ -31746,6 +32420,7 @@
                         "range",
                         "timezone",
                         "tracking_since",
+                        "cost",
                         "campaigns"
                       ],
                       "additionalProperties": false
