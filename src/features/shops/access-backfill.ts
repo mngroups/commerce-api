@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
-import type { Db } from "../src/db/client.js";
-import { orgWideMembers, shopAccess, shops } from "../src/db/schema/index.js";
-import { withSystem } from "../src/db/with-shop.js";
-import { type AuthService, AuthServiceError } from "../src/integrations/auth-service.js";
+import type { Db } from "../../db/client.js";
+import { orgWideMembers, shopAccess, shops } from "../../db/schema/index.js";
+import { withSystem } from "../../db/with-shop.js";
+import { type AuthService, AuthServiceError } from "../../integrations/auth-service.js";
 
 export const BACKFILL_ACTOR = "backfill";
 

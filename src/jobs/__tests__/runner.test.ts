@@ -2,7 +2,12 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "../../__tests__/db.js";
 import { seedShop, seedSubscription } from "../../__tests__/fixtures.js";
 import { SHOP_A } from "../../__tests__/helpers.js";
-import { platformInvoices, shopSubscriptions, shops } from "../../db/schema/index.js";
+import {
+  orgWideMembers,
+  platformInvoices,
+  shopSubscriptions,
+  shops,
+} from "../../db/schema/index.js";
 import { billingRepository } from "../../features/billing/repository.js";
 import { createConsoleSender } from "../../ports/notifications.js";
 import { createJobs, shouldRun } from "../runner.js";
@@ -73,5 +78,55 @@ describe("the billing job", () => {
     await jobs.billing();
     expect(log.error).toHaveBeenCalledWith(expect.anything(), "billing drafts failed");
     expect(await subStatus()).toBe("past_due");
+  });
+});
+
+describe("the shop access backfill job", () => {
+  const couriers = { sync: async () => undefined, cancelComing: async () => "none" as const };
+  const member = (user_id: string) => ({
+    user_id,
+    name: user_id,
+    email: `${user_id}@x.com`,
+    roles: [],
+    active: true,
+    can_reset_password: true,
+  });
+
+  it("marks members org-wide while enforcement is off, and logs the lines", async () => {
+    const t = await createTestDb();
+    await seedShop(t.db, SHOP_A);
+    const info = vi.fn();
+    const log = { info, warn: vi.fn(), error: vi.fn() };
+    const jobs = createJobs({
+      db: t.db,
+      notifier: createConsoleSender(),
+      log,
+      couriers,
+      shopAccess: { enforced: false, auth: { listMembers: async () => [member("u1")] } },
+    });
+    expect(await jobs.shopAccessBackfill()).toBe(1);
+    expect(await t.db.select().from(orgWideMembers)).toHaveLength(1);
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({ added: 1, already: 0 }),
+      "shop access backfill"
+    );
+    expect(await jobs.shopAccessBackfill()).toBe(0);
+  });
+
+  it("does nothing once enforcement is on, or when not configured", async () => {
+    const t = await createTestDb();
+    await seedShop(t.db, SHOP_A);
+    const listMembers = vi.fn(async () => [member("u1")]);
+    const on = createJobs({
+      db: t.db,
+      notifier: createConsoleSender(),
+      couriers,
+      shopAccess: { enforced: true, auth: { listMembers } },
+    });
+    expect(await on.shopAccessBackfill()).toBe(0);
+    const unset = createJobs({ db: t.db, notifier: createConsoleSender(), couriers });
+    expect(await unset.shopAccessBackfill()).toBe(0);
+    expect(listMembers).not.toHaveBeenCalled();
+    expect(await t.db.select().from(orgWideMembers)).toHaveLength(0);
   });
 });
