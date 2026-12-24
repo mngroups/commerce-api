@@ -404,6 +404,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       indexnowKey: env.INDEXNOW_KEY,
       alertEmail: env.PLATFORM_ALERT_EMAIL,
       gateways,
+      shopAccess: { enforced: env.SHOP_ACCESS_ENFORCED, auth: authService },
     }),
   });
 

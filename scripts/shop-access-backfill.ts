@@ -2,8 +2,8 @@
 // Usage: pnpm shop-access:backfill   (safe to repeat)
 import { createDb } from "../src/db/client.js";
 import { loadEnv } from "../src/env.js";
+import { backfillOrgWide } from "../src/features/shops/access-backfill.js";
 import { authServiceFromEnv } from "../src/integrations/auth-service.js";
-import { backfillOrgWide } from "./shop-access-backfill-lib.js";
 
 const env = loadEnv();
 const { db, close } = createDb(env.DATABASE_URL, 1);

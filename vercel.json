@@ -26,6 +26,10 @@
     {
       "path": "/internal/cron/shipments",
       "schedule": "15 17 * * *"
+    },
+    {
+      "path": "/internal/cron/shop-access",
+      "schedule": "20 17 * * *"
     }
   ]
 }

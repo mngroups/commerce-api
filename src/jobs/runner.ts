@@ -11,6 +11,7 @@ import { settleStaleRefunds } from "../features/refunds/service.js";
 import { purgeDisconnectedShippingKeys } from "../features/shipping/accounts.js";
 import type { BookingService } from "../features/shipping/booking.js";
 import { deleteExpiredQuotes } from "../features/shipping/quotes.js";
+import { backfillOrgWide } from "../features/shops/access-backfill.js";
 import type { AuthService } from "../integrations/auth-service.js";
 import type { SecretBox } from "../lib/secret-box.js";
 import {
@@ -41,6 +42,11 @@ export type Jobs = {
   billing(): Promise<number>;
   /** Asks about couriers whose webhook never came. */
   shipments(): Promise<number>;
+  /**
+   * Marks current org members org-wide while `SHOP_ACCESS_ENFORCED` is off, so switching it on
+   * takes nobody's access away; a no-op (0) once it is on. Returns the members added.
+   */
+  shopAccessBackfill(): Promise<number>;
 };
 
 /** The worker runs its slow jobs at most once per interval (the first tick always runs them). */
@@ -53,7 +59,11 @@ export function createJobs(deps: {
   db: Db;
   notifier: NotificationSender;
   fetch?: typeof fetch;
-  log?: { warn(obj: object, msg: string): void; error(obj: object, msg: string): void };
+  log?: {
+    info?(obj: object, msg: string): void;
+    warn(obj: object, msg: string): void;
+    error(obj: object, msg: string): void;
+  };
   storefront?: { url?: string; secret?: string };
   couriers: Pick<BookingService, "sync" | "cancelComing">;
   /** Public base of media keys, for shop logos in mails. */
@@ -71,6 +81,8 @@ export function createJobs(deps: {
   alertEmail?: string;
   /** Seller gateways, for the `order.refund` job. */
   gateways?: GatewayRegistry;
+  /** The org-wide backfill: runs only while `enforced` is false. Unset = never runs. */
+  shopAccess?: { enforced: boolean; auth: Pick<AuthService, "listMembers"> };
 }): Jobs {
   const handlers = createHandlers({
     db: deps.db,
@@ -132,5 +144,11 @@ export function createJobs(deps: {
       return drafts.created + drafts.updated + expired + overdue.pastDue + overdue.suspended;
     },
     shipments: () => recoverShipments(deps.db, deps.couriers.sync, new Date(), deps.log),
+    shopAccessBackfill: async () => {
+      if (!deps.shopAccess || deps.shopAccess.enforced) return 0;
+      const { lines, added, already } = await backfillOrgWide(deps.db, deps.shopAccess.auth);
+      deps.log?.info?.({ lines, added, already }, "shop access backfill");
+      return added;
+    },
   };
 }

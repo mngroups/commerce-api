@@ -54,7 +54,7 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 ## 3. Vercel (jual putus only)
 
 - Create the shop first with `pnpm shop:create --org <org-uuid> --slug <slug> --name "<name>"`, then set `SINGLE_SHOP_ID` to the shop id it prints (the id is generated; the org id is not the shop id).
-- `vercel.json` schedules `GET /internal/cron/sweep`, `GET /internal/cron/outbox`, `GET /internal/cron/billing` and `GET /internal/cron/shipments` once a day (00:00, 00:05, 00:10 and 00:15 WIB), the most a Hobby plan allows, with `CRON_SECRET` as the bearer. That is only a fallback: buyer login codes and other mail go through the outbox, so they need a per-minute drain.
+- `vercel.json` schedules `GET /internal/cron/sweep`, `GET /internal/cron/outbox`, `GET /internal/cron/billing`, `GET /internal/cron/shipments` and `GET /internal/cron/shop-access` once a day (00:00, 00:05, 00:10, 00:15 and 00:20 WIB), the most a Hobby plan allows, with `CRON_SECRET` as the bearer. That is only a fallback: buyer login codes and other mail go through the outbox, so they need a per-minute drain.
   - **Hobby:** add an external per-minute cron (for example cron-job.org) that calls the sweep and outbox URLs, and one every 15 minutes for `/internal/cron/shipments` (couriers whose webhook got lost), with the header `Authorization: Bearer <CRON_SECRET>`.
   - **Pro:** change both schedules to `* * * * *` instead.
   - Stock stays correct either way, because expired reservations stop counting at checkout.
@@ -108,8 +108,10 @@ One monexa-auth org can own many shops; a member is either org-wide (every shop,
 
 1. **Deploy order: monexa-auth → commerce-api → commerce-admin.** Roll back commerce-admin together with commerce-api, never one without the other: the new admin sends `X-Omza-Shop` and reads `/v1/shop/mine`.
 2. **Do not create shops between the migration and the API deploy.** The migration adds the access tables; an old deployment creating a shop then leaves it outside the new rules.
-3. **Backfill** with `pnpm shop-access:backfill` once the API is live. It marks every member of every org that owns a shop as org-wide, so switching enforcement on takes nobody's access away. A member already holding any `shop_access` row in that org (a client owner restricted on purpose) stays restricted, and an org monexa-auth does not know (seed or demo orgs) is logged as `org <id>: skipped (unknown to auth)`; any other auth error aborts. It is safe to repeat.
-4. **Re-run the backfill right before** setting `SHOP_ACCESS_ENFORCED=true`, to catch members who joined since the first run.
+3. **Backfill** once the API is live. It marks every member of every org that owns a shop as org-wide, so switching enforcement on takes nobody's access away. A member already holding any `shop_access` row in that org (a client owner restricted on purpose) stays restricted, and an org monexa-auth does not know (seed or demo orgs) is skipped (`org <id>: skipped (unknown to auth)`); any other auth error aborts. It is safe to repeat.
+   - **Vercel:** the `GET /internal/cron/shop-access` cron runs it every day while `SHOP_ACCESS_ENFORCED` is off and does nothing once it is on. To run it now, open the project's **Settings → Cron Jobs** and press **Run** on that path. The result (`lines`, `added`, `already`) is in the function log under the message `shop access backfill`.
+   - **Docker, or by hand:** `pnpm shop-access:backfill` with the production env (it needs `DATABASE_URL` and the auth client).
+4. **Run the backfill again right before** setting `SHOP_ACCESS_ENFORCED=true`, to catch members who joined since the last run (on Vercel, press **Run** once more).
 5. Only **after** the flag is on, create a second shop in an org that has an owner, and give the client owner access to that shop alone.
 
 ## 7. Business prerequisites (start early, outside engineering)

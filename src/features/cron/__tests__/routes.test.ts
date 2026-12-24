@@ -18,6 +18,7 @@ async function app() {
       outbox: async () => 3,
       billing: async () => 4,
       shipments: async () => 5,
+      shopAccessBackfill: async () => 6,
     },
   });
   return a;
@@ -29,6 +30,7 @@ describe("cron routes", () => {
     ["/internal/cron/outbox", 3],
     ["/internal/cron/billing", 4],
     ["/internal/cron/shipments", 5],
+    ["/internal/cron/shop-access", 6],
   ])("%s needs the cron bearer", async (url, processed) => {
     const a = await app();
     expect((await a.inject({ url })).statusCode).toBe(401);

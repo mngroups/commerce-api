@@ -3,8 +3,8 @@ import { createTestDb } from "../../src/__tests__/db.js";
 import { seedShop } from "../../src/__tests__/fixtures.js";
 import { SHOP_A, SHOP_B } from "../../src/__tests__/helpers.js";
 import { orgWideMembers, shopAccess, shops } from "../../src/db/schema/index.js";
+import { backfillOrgWide } from "../../src/features/shops/access-backfill.js";
 import { AuthServiceError } from "../../src/integrations/auth-service.js";
-import { backfillOrgWide } from "../shop-access-backfill-lib.js";
 
 const member = (user_id: string) => ({
   user_id,
