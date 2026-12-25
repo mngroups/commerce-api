@@ -146,6 +146,14 @@ describe("seller pays an MN invoice", () => {
     expect(res.json().message).toBe("Link pembayaran belum bisa dibuat, coba lagi");
   });
 
+  it("pay answers 502 when an expired link cannot be renewed", async () => {
+    state.lose = true;
+    const inv = await invoice(SHOP_A, { paymentExpiresAt: new Date(Date.now() - DAY) });
+    const res = await pay(inv.id);
+    expect(res.statusCode).toBe(502);
+    expect(res.json().message).toBe("Link pembayaran belum bisa dibuat, coba lagi");
+  });
+
   it("is closed without the billing permission", async () => {
     const inv = await invoice(SHOP_A);
     const res = await h().app.inject({

@@ -154,10 +154,13 @@ export function createBillingService(db: Db, deps: Partial<IssueDeps> = {}) {
         throw new AppError(404, MESSAGES_BILLING.notFound);
       }
       if (current.status !== "issued") throw new AppError(422, MESSAGES_BILLING.notIssued);
-      await issueInvoice(db, id, new Date(), issueDeps);
-      const view = await withShop(db, caller.shopId, (tx) => invoiceView(tx, id, sellerKey));
-      if (!view.payment_url) throw new AppError(502, MESSAGES_BILLING.linkFailed);
-      return view;
+      const now = new Date();
+      await issueInvoice(db, id, now, issueDeps);
+      // A gateway failure keeps the old row: an expired link must not pass as a payable one.
+      const after = await withShop(db, caller.shopId, (tx) => repo.byId(tx, id));
+      const live = after?.paymentUrl && !(after.paymentExpiresAt && after.paymentExpiresAt <= now);
+      if (!live) throw new AppError(502, MESSAGES_BILLING.linkFailed);
+      return withShop(db, caller.shopId, (tx) => invoiceView(tx, id, sellerKey));
     },
 
     platformList(q: PlatformInvoiceQuery) {
