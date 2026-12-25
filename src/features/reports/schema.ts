@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { INVOICE_KINDS } from "../../db/schema/billing.js";
 import { CURRENT_SUBSCRIPTION_STATUSES } from "../../db/schema/plans.js";
 import { SHOP_STATUSES } from "../../db/schema/shops.js";
 
@@ -35,6 +36,8 @@ export const platformReportSchema = z.object({
       shop_id: z.string(),
       number: z.string(),
       period: z.string(),
+      /** `monthly` bill or a paid-up-front `addon` purchase. */
+      kind: z.enum(INVOICE_KINDS),
       status: z.enum(["issued", "paid"]),
       total: z.number(),
       issued_at: z.string().nullable(),

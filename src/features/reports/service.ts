@@ -38,6 +38,7 @@ export function createReportsService(db: Db, now: () => Date = () => new Date())
           shop_id: i.shopId,
           number: i.number,
           period: i.period,
+          kind: i.kind,
           status: i.status as "issued" | "paid",
           total: i.total,
           issued_at: iso(i.issuedAt),
