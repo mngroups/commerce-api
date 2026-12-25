@@ -1,9 +1,16 @@
 import { eq } from "drizzle-orm";
-import { seedShop } from "../../../__tests__/fixtures.js";
+import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
-import { outbox, salesChannels, shopAccess, shops } from "../../../db/schema/index.js";
+import {
+  orgWideMembers,
+  outbox,
+  salesChannels,
+  shopAccess,
+  shops,
+} from "../../../db/schema/index.js";
 import { type AuthService, AuthServiceError } from "../../../integrations/auth-service.js";
+import { MESSAGES_MULTI_SHOP } from "../../shop-access/multi-shop.js";
 
 const auth = {
   listMembers: vi.fn<AuthService["listMembers"]>(),
@@ -34,6 +41,7 @@ const person = (user_id: string, email = "budi@x.com") => ({
 beforeEach(() => {
   for (const fn of Object.values(auth)) fn.mockReset();
   auth.listRoles.mockResolvedValue([OWNER_ROLE]);
+  auth.listMembers.mockResolvedValue([]);
   auth.setMemberLimit.mockResolvedValue({ used: 0 });
 });
 
@@ -353,6 +361,53 @@ describe("creating a shop with its owner", () => {
     auth.listMembers.mockResolvedValue([]);
     const res = await createShop(ORG, "toko-baru", OWNER);
     expect(res.statusCode).toBe(502);
+  });
+
+  describe("when the owner already exists in the org", () => {
+    const holdExisting = async (plan: "mulai" | "multichannel", status: "active" | "past_due") => {
+      await seedShop(h().db, SHOP_B);
+      await h().db.update(shops).set({ orgId: ORG }).where(eq(shops.id, SHOP_B));
+      await seedSubscription(h().db, SHOP_B, { plan, status });
+      await h().db.insert(shopAccess).values({ orgId: ORG, userId: "user-7", shopId: SHOP_B });
+      auth.listMembers.mockResolvedValue([person("user-7", "budi@x.com")]);
+    };
+
+    it("refuses 409 before inserting when the owner's other shop is not multichannel", async () => {
+      await holdExisting("mulai", "active");
+      const res = await createShop(ORG, "toko-baru", { ...OWNER, plan_code: "multichannel" });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().message).toBe(MESSAGES_MULTI_SHOP.needsMultichannel("Budi"));
+      expect(await h().db.select().from(shops)).toHaveLength(1);
+    });
+
+    it("allows a second multichannel shop while the first is past_due", async () => {
+      await holdExisting("multichannel", "past_due");
+      auth.addMember.mockRejectedValue(
+        new AuthServiceError("conflict", { status: 409, reason: "member_exists" })
+      );
+      const res = await createShop(ORG, "toko-baru", { ...OWNER, plan_code: "multichannel" });
+      expect(res.statusCode).toBe(201);
+      const held = (await accessOf()).filter((a) => a.userId === "user-7").map((a) => a.shopId);
+      expect(held.sort()).toEqual([SHOP_B, res.json().data.id].sort());
+    });
+
+    it("refuses an org-wide staff member with the exact copy and inserts nothing", async () => {
+      await h().db.insert(orgWideMembers).values({ orgId: ORG, userId: "user-7" });
+      auth.listMembers.mockResolvedValue([person("user-7", "budi@x.com")]);
+      const res = await createShop(ORG, "toko-baru", OWNER);
+      expect(res.statusCode).toBe(409);
+      expect(res.json().message).toBe(
+        "Orang ini staf dengan akses semua toko. Jadikan pemilik lewat detail toko."
+      );
+      expect(await h().db.select().from(shops)).toHaveLength(0);
+    });
+
+    it("answers 503 and inserts nothing when the member list cannot be read", async () => {
+      auth.listMembers.mockRejectedValue(new AuthServiceError("auth service unreachable"));
+      const res = await createShop(ORG, "toko-baru", OWNER);
+      expect(res.statusCode).toBe(503);
+      expect(await h().db.select().from(shops)).toHaveLength(0);
+    });
   });
 
   it("needs the owner's name with the email", async () => {

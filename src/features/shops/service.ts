@@ -10,7 +10,8 @@ import { type RevalidateNow, revalidateAfterCommit } from "../../jobs/revalidate
 import { isPublicHttpsUrl } from "../../lib/public-url.js";
 import { assertCanUseDomain, startSubscription } from "../plans/service.js";
 import { inTrial } from "../protection/trial.js";
-import { grantShop } from "../shop-access/grants.js";
+import { grantShop, memberAccessIn } from "../shop-access/grants.js";
+import { assertMayHoldShop } from "../shop-access/multi-shop.js";
 import type { ShopsRepository } from "./repository.js";
 import type {
   Channel,
@@ -27,6 +28,7 @@ export const MESSAGES_SHOPS = {
   singleShop: "Tidak tersedia pada mode satu toko",
   noOwnerRole: "Role Pemilik Toko belum ada di layanan akun",
   authUnavailable: "Layanan akun sedang tidak bisa dihubungi. Coba lagi sebentar.",
+  ownerOrgWide: "Orang ini staf dengan akses semua toko. Jadikan pemilik lewat detail toko.",
   ownerFailed: (reason: string) => `Toko dibuat, tetapi pemilik belum bisa ditambahkan: ${reason}`,
 } as const;
 
@@ -100,6 +102,38 @@ export function createShopsService(
     return role.id;
   }
 
+  /**
+   * Before the shop exists: an owner already in the org must not be org-wide, and a restricted
+   * one may only gain this shop when every shop they hold is Multi-channel. A new person passes.
+   */
+  async function checkOwner(p: {
+    orgId: string;
+    email: string;
+    name: string;
+    shopId: string;
+    plan: CreateShopBody["plan_code"];
+  }): Promise<void> {
+    const auth = opts.auth as AuthService;
+    let members: Awaited<ReturnType<AuthService["listMembers"]>>;
+    try {
+      members = await auth.listMembers(p.orgId);
+    } catch (err) {
+      throw new AppError(503, MESSAGES_SHOPS.authUnavailable, { cause: err });
+    }
+    const email = p.email.trim().toLowerCase();
+    const found = members.find((m) => m.email.toLowerCase() === email);
+    if (!found) return;
+    const access = (await memberAccessIn(db, p.orgId)).get(found.user_id);
+    if (access?.orgWide) throw new AppError(409, MESSAGES_SHOPS.ownerOrgWide);
+    await assertMayHoldShop(db, {
+      orgId: p.orgId,
+      userId: found.user_id,
+      name: p.name,
+      shopId: p.shopId,
+      newPlan: p.plan,
+    });
+  }
+
   /** Adds the owner to the org (or finds them there) and grants this shop. */
   async function addOwner(
     shop: ShopRow,
@@ -157,13 +191,23 @@ export function createShopsService(
     ): Promise<CreatedShop> {
       if (opts.singleShopId) throw new AppError(403, MESSAGES_SHOPS.singleShop);
       const ownerRoleId = body.owner_email ? await ownerRole(body.org_id) : undefined;
+      const shopId = seed.shopId ?? randomUUID();
+      if (body.owner_email && body.owner_name) {
+        await checkOwner({
+          orgId: body.org_id,
+          email: body.owner_email,
+          name: body.owner_name,
+          shopId,
+          plan: body.plan_code,
+        });
+      }
       // system: platform operator creates a tenant and its default channels.
       const row = await withSystem(db, async (tx) => {
         if (await repo.findClash(tx, body.slug)) {
           throw new AppError(409, MESSAGES_SHOPS.duplicate);
         }
         const shop = await repo.insertShop(tx, {
-          id: seed.shopId ?? randomUUID(),
+          id: shopId,
           orgId: body.org_id,
           slug: body.slug,
           name: body.name,
