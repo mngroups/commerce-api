@@ -238,3 +238,32 @@ describe("loadEnv (meta ads)", () => {
     expect(loadEnv(minimal).META_ADS_SHOP_IDS).toEqual([]);
   });
 });
+
+describe("loadEnv (MN Midtrans client key)", () => {
+  it("takes a client key in the server key's mode", () => {
+    const env = loadEnv({
+      ...minimal,
+      PLATFORM_MIDTRANS_SERVER_KEY: "SB-Mid-server-a",
+      PLATFORM_MIDTRANS_CLIENT_KEY: "SB-Mid-client-a",
+    });
+    expect(env.PLATFORM_MIDTRANS_CLIENT_KEY).toBe("SB-Mid-client-a");
+  });
+
+  it("refuses a client key whose mode differs from the server key", () => {
+    expect(() =>
+      loadEnv({
+        ...minimal,
+        PLATFORM_MIDTRANS_SERVER_KEY: "Mid-server-live",
+        PLATFORM_MIDTRANS_CLIENT_KEY: "SB-Mid-client-a",
+      })
+    ).toThrow(
+      /PLATFORM_MIDTRANS_CLIENT_KEY and PLATFORM_MIDTRANS_SERVER_KEY must both be sandbox or both production/
+    );
+  });
+
+  it("refuses a client key without a server key", () => {
+    expect(() => loadEnv({ ...minimal, PLATFORM_MIDTRANS_CLIENT_KEY: "SB-Mid-client-a" })).toThrow(
+      /PLATFORM_MIDTRANS_CLIENT_KEY needs PLATFORM_MIDTRANS_SERVER_KEY/
+    );
+  });
+});

@@ -144,6 +144,8 @@ export const envSchema = z
     PLATFORM_MIDTRANS_SERVER_KEY: z.string().min(1).optional(),
     // Its Signature Secret Key (Settings → Access Keys): Midtrans signs notifications with it.
     PLATFORM_MIDTRANS_SIGNATURE_KEY: z.string().min(1).optional(),
+    // Its Client Key (public, `SB-` = sandbox): the admin opens Snap in a popup with it.
+    PLATFORM_MIDTRANS_CLIENT_KEY: z.string().min(1).optional(),
     // Midtrans API origin (Snap and Core API both); set to a local fake for e2e.
     MIDTRANS_BASE_URL: z.url().optional(),
     // MN's own Xendit account, for invoices to shops (Omza billing). Set both or neither.
@@ -170,6 +172,25 @@ export const envSchema = z
       .transform((v) => v === "true"),
   })
   .superRefine((env, ctx) => {
+    if (env.PLATFORM_MIDTRANS_CLIENT_KEY && !env.PLATFORM_MIDTRANS_SERVER_KEY) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PLATFORM_MIDTRANS_CLIENT_KEY"],
+        message: "PLATFORM_MIDTRANS_CLIENT_KEY needs PLATFORM_MIDTRANS_SERVER_KEY",
+      });
+    } else if (
+      env.PLATFORM_MIDTRANS_CLIENT_KEY &&
+      env.PLATFORM_MIDTRANS_SERVER_KEY &&
+      env.PLATFORM_MIDTRANS_CLIENT_KEY.startsWith("SB-") !==
+        env.PLATFORM_MIDTRANS_SERVER_KEY.startsWith("SB-")
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PLATFORM_MIDTRANS_CLIENT_KEY"],
+        message:
+          "PLATFORM_MIDTRANS_CLIENT_KEY and PLATFORM_MIDTRANS_SERVER_KEY must both be sandbox or both production",
+      });
+    }
     if (Boolean(env.PLATFORM_XENDIT_SECRET_KEY) !== Boolean(env.PLATFORM_XENDIT_CALLBACK_TOKEN)) {
       ctx.addIssue({
         code: "custom",

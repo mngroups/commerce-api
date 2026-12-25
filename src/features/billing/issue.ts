@@ -24,7 +24,7 @@ const FALLBACK_PAYER = "billing@monexa.id";
 
 /**
  * MN's own gateway for invoices to shops (`PLATFORM_PAYMENT_PROVIDER`) and its keys (env);
- * credentials are null when that provider's keys are not set.
+ * credentials are null when that provider's keys are not set; `clientKey` only on Midtrans.
  */
 export function platformPayment(
   env: Pick<
@@ -34,13 +34,19 @@ export function platformPayment(
     | "PLATFORM_XENDIT_CALLBACK_TOKEN"
     | "PLATFORM_MIDTRANS_SERVER_KEY"
     | "PLATFORM_MIDTRANS_SIGNATURE_KEY"
+    | "PLATFORM_MIDTRANS_CLIENT_KEY"
   >,
   gateways: GatewayRegistry
-): { gateway?: PaymentGateway; credentials: GatewayCredentials | null } {
+): {
+  gateway?: PaymentGateway;
+  credentials: GatewayCredentials | null;
+  clientKey: string | null;
+} {
   const gateway = gateways[env.PLATFORM_PAYMENT_PROVIDER];
   if (env.PLATFORM_PAYMENT_PROVIDER === "midtrans") {
     return {
       gateway,
+      clientKey: env.PLATFORM_MIDTRANS_CLIENT_KEY ?? null,
       credentials: env.PLATFORM_MIDTRANS_SERVER_KEY
         ? {
             secretKey: env.PLATFORM_MIDTRANS_SERVER_KEY,
@@ -51,6 +57,7 @@ export function platformPayment(
   }
   return {
     gateway,
+    clientKey: null,
     credentials:
       env.PLATFORM_XENDIT_SECRET_KEY && env.PLATFORM_XENDIT_CALLBACK_TOKEN
         ? {
@@ -92,6 +99,8 @@ export function platformWebhooks(env: PlatformKeys, gateways: GatewayRegistry): 
 export type IssueDeps = {
   gateway?: PaymentGateway;
   credentials: GatewayCredentials | null;
+  /** MN's Midtrans Client Key: seller views of open invoices carry a Snap popup with it. */
+  clientKey?: string | null;
   log?: { warn(obj: object, msg: string): void };
 };
 
