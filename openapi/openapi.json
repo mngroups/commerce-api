@@ -16920,6 +16920,34 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "popup": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "midtrans"
+                                    ]
+                                  },
+                                  "token": {
+                                    "type": "string"
+                                  },
+                                  "client_key": {
+                                    "type": "string"
+                                  },
+                                  "sandbox": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "provider",
+                                  "token",
+                                  "client_key",
+                                  "sandbox"
+                                ],
+                                "additionalProperties": false
+                              },
                               "lines": {
                                 "type": "array",
                                 "items": {
@@ -16977,6 +17005,7 @@
                               "issued_at",
                               "paid_at",
                               "payment_url",
+                              "popup",
                               "lines"
                             ],
                             "additionalProperties": false
@@ -17103,6 +17132,34 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "popup": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "midtrans"
+                              ]
+                            },
+                            "token": {
+                              "type": "string"
+                            },
+                            "client_key": {
+                              "type": "string"
+                            },
+                            "sandbox": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "token",
+                            "client_key",
+                            "sandbox"
+                          ],
+                          "additionalProperties": false
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -17160,6 +17217,208 @@
                         "issued_at",
                         "paid_at",
                         "payment_url",
+                        "popup",
+                        "lines"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/billing/invoices/{id}/pay": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "shop_id": {
+                          "type": "string"
+                        },
+                        "shop_name": {
+                          "type": "string"
+                        },
+                        "period": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "monthly",
+                            "addon"
+                          ]
+                        },
+                        "addon_purchase_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "number": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "issued",
+                            "paid",
+                            "void"
+                          ]
+                        },
+                        "total": {
+                          "type": "number"
+                        },
+                        "due_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "issued_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "paid_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "payment_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "popup": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "midtrans"
+                              ]
+                            },
+                            "token": {
+                              "type": "string"
+                            },
+                            "client_key": {
+                              "type": "string"
+                            },
+                            "sandbox": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "token",
+                            "client_key",
+                            "sandbox"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "subscription",
+                                  "setup",
+                                  "mall_fee",
+                                  "adjustment",
+                                  "addon"
+                                ]
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "quantity": {
+                                "type": "number"
+                              },
+                              "amount": {
+                                "type": "number"
+                              },
+                              "created_by": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "description",
+                              "quantity",
+                              "amount",
+                              "created_by"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "shop_id",
+                        "shop_name",
+                        "period",
+                        "kind",
+                        "addon_purchase_id",
+                        "number",
+                        "status",
+                        "total",
+                        "due_at",
+                        "issued_at",
+                        "paid_at",
+                        "payment_url",
+                        "popup",
                         "lines"
                       ],
                       "additionalProperties": false
@@ -17327,6 +17586,34 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "popup": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "midtrans"
+                                    ]
+                                  },
+                                  "token": {
+                                    "type": "string"
+                                  },
+                                  "client_key": {
+                                    "type": "string"
+                                  },
+                                  "sandbox": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "provider",
+                                  "token",
+                                  "client_key",
+                                  "sandbox"
+                                ],
+                                "additionalProperties": false
+                              },
                               "lines": {
                                 "type": "array",
                                 "items": {
@@ -17384,6 +17671,7 @@
                               "issued_at",
                               "paid_at",
                               "payment_url",
+                              "popup",
                               "lines"
                             ],
                             "additionalProperties": false
@@ -17510,6 +17798,34 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "popup": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "midtrans"
+                              ]
+                            },
+                            "token": {
+                              "type": "string"
+                            },
+                            "client_key": {
+                              "type": "string"
+                            },
+                            "sandbox": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "token",
+                            "client_key",
+                            "sandbox"
+                          ],
+                          "additionalProperties": false
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -17567,6 +17883,7 @@
                         "issued_at",
                         "paid_at",
                         "payment_url",
+                        "popup",
                         "lines"
                       ],
                       "additionalProperties": false
@@ -17708,6 +18025,34 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "popup": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "midtrans"
+                              ]
+                            },
+                            "token": {
+                              "type": "string"
+                            },
+                            "client_key": {
+                              "type": "string"
+                            },
+                            "sandbox": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "token",
+                            "client_key",
+                            "sandbox"
+                          ],
+                          "additionalProperties": false
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -17765,6 +18110,7 @@
                         "issued_at",
                         "paid_at",
                         "payment_url",
+                        "popup",
                         "lines"
                       ],
                       "additionalProperties": false
@@ -17890,6 +18236,34 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "popup": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "midtrans"
+                              ]
+                            },
+                            "token": {
+                              "type": "string"
+                            },
+                            "client_key": {
+                              "type": "string"
+                            },
+                            "sandbox": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "token",
+                            "client_key",
+                            "sandbox"
+                          ],
+                          "additionalProperties": false
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -17947,6 +18321,7 @@
                         "issued_at",
                         "paid_at",
                         "payment_url",
+                        "popup",
                         "lines"
                       ],
                       "additionalProperties": false
@@ -18062,6 +18437,34 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "popup": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "midtrans"
+                              ]
+                            },
+                            "token": {
+                              "type": "string"
+                            },
+                            "client_key": {
+                              "type": "string"
+                            },
+                            "sandbox": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "token",
+                            "client_key",
+                            "sandbox"
+                          ],
+                          "additionalProperties": false
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -18119,6 +18522,7 @@
                         "issued_at",
                         "paid_at",
                         "payment_url",
+                        "popup",
                         "lines"
                       ],
                       "additionalProperties": false
@@ -18234,6 +18638,34 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "popup": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "midtrans"
+                              ]
+                            },
+                            "token": {
+                              "type": "string"
+                            },
+                            "client_key": {
+                              "type": "string"
+                            },
+                            "sandbox": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "token",
+                            "client_key",
+                            "sandbox"
+                          ],
+                          "additionalProperties": false
+                        },
                         "lines": {
                           "type": "array",
                           "items": {
@@ -18291,6 +18723,7 @@
                         "issued_at",
                         "paid_at",
                         "payment_url",
+                        "popup",
                         "lines"
                       ],
                       "additionalProperties": false
@@ -18866,6 +19299,34 @@
                             "payment_url": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "popup": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -18874,7 +19335,8 @@
                             "status",
                             "total",
                             "due_at",
-                            "payment_url"
+                            "payment_url",
+                            "popup"
                           ],
                           "additionalProperties": false
                         },
@@ -19057,6 +19519,34 @@
                                   "payment_url": {
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "popup": {
+                                    "nullable": true,
+                                    "type": "object",
+                                    "properties": {
+                                      "provider": {
+                                        "type": "string",
+                                        "enum": [
+                                          "midtrans"
+                                        ]
+                                      },
+                                      "token": {
+                                        "type": "string"
+                                      },
+                                      "client_key": {
+                                        "type": "string"
+                                      },
+                                      "sandbox": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "provider",
+                                      "token",
+                                      "client_key",
+                                      "sandbox"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -19065,7 +19555,8 @@
                                   "status",
                                   "total",
                                   "due_at",
-                                  "payment_url"
+                                  "payment_url",
+                                  "popup"
                                 ],
                                 "additionalProperties": false
                               },
@@ -19242,6 +19733,34 @@
                             "payment_url": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "popup": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -19250,7 +19769,8 @@
                             "status",
                             "total",
                             "due_at",
-                            "payment_url"
+                            "payment_url",
+                            "popup"
                           ],
                           "additionalProperties": false
                         },
@@ -19416,6 +19936,34 @@
                             "payment_url": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "popup": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -19424,7 +19972,8 @@
                             "status",
                             "total",
                             "due_at",
-                            "payment_url"
+                            "payment_url",
+                            "popup"
                           ],
                           "additionalProperties": false
                         },
@@ -19590,6 +20139,34 @@
                             "payment_url": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "popup": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -19598,7 +20175,8 @@
                             "status",
                             "total",
                             "due_at",
-                            "payment_url"
+                            "payment_url",
+                            "popup"
                           ],
                           "additionalProperties": false
                         },
@@ -20235,6 +20813,34 @@
                                   "payment_url": {
                                     "nullable": true,
                                     "type": "string"
+                                  },
+                                  "popup": {
+                                    "nullable": true,
+                                    "type": "object",
+                                    "properties": {
+                                      "provider": {
+                                        "type": "string",
+                                        "enum": [
+                                          "midtrans"
+                                        ]
+                                      },
+                                      "token": {
+                                        "type": "string"
+                                      },
+                                      "client_key": {
+                                        "type": "string"
+                                      },
+                                      "sandbox": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "provider",
+                                      "token",
+                                      "client_key",
+                                      "sandbox"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -20243,7 +20849,8 @@
                                   "status",
                                   "total",
                                   "due_at",
-                                  "payment_url"
+                                  "payment_url",
+                                  "popup"
                                 ],
                                 "additionalProperties": false
                               },
@@ -20428,6 +21035,34 @@
                             "payment_url": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "popup": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -20436,7 +21071,8 @@
                             "status",
                             "total",
                             "due_at",
-                            "payment_url"
+                            "payment_url",
+                            "popup"
                           ],
                           "additionalProperties": false
                         },
@@ -20635,6 +21271,34 @@
                             "payment_url": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "popup": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -20643,7 +21307,8 @@
                             "status",
                             "total",
                             "due_at",
-                            "payment_url"
+                            "payment_url",
+                            "popup"
                           ],
                           "additionalProperties": false
                         },
@@ -20842,6 +21507,34 @@
                             "payment_url": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "popup": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -20850,7 +21543,8 @@
                             "status",
                             "total",
                             "due_at",
-                            "payment_url"
+                            "payment_url",
+                            "popup"
                           ],
                           "additionalProperties": false
                         },
@@ -21069,6 +21763,34 @@
                             "payment_url": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "popup": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -21077,7 +21799,8 @@
                             "status",
                             "total",
                             "due_at",
-                            "payment_url"
+                            "payment_url",
+                            "popup"
                           ],
                           "additionalProperties": false
                         },
@@ -21296,6 +22019,34 @@
                             "payment_url": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "popup": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "midtrans"
+                                  ]
+                                },
+                                "token": {
+                                  "type": "string"
+                                },
+                                "client_key": {
+                                  "type": "string"
+                                },
+                                "sandbox": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "token",
+                                "client_key",
+                                "sandbox"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -21304,7 +22055,8 @@
                             "status",
                             "total",
                             "due_at",
-                            "payment_url"
+                            "payment_url",
+                            "popup"
                           ],
                           "additionalProperties": false
                         },

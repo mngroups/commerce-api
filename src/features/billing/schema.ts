@@ -10,6 +10,17 @@ export const invoiceLineViewSchema = z.object({
   created_by: z.string(),
 });
 
+/** Opens Midtrans Snap in a popup instead of `payment_url`; null keeps the hosted page. */
+export const snapPopupSchema = z
+  .object({
+    provider: z.literal("midtrans"),
+    token: z.string(),
+    client_key: z.string(),
+    /** Load the sandbox Snap.js, not the production one. */
+    sandbox: z.boolean(),
+  })
+  .nullable();
+
 export const invoiceViewSchema = z.object({
   id: z.string(),
   shop_id: z.string(),
@@ -25,6 +36,7 @@ export const invoiceViewSchema = z.object({
   issued_at: z.string().nullable(),
   paid_at: z.string().nullable(),
   payment_url: z.string().nullable(),
+  popup: snapPopupSchema,
   lines: z.array(invoiceLineViewSchema),
 });
 export const invoiceListSchema = z.object({
