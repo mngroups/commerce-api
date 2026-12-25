@@ -76,6 +76,7 @@ import { shopInfoRoutes } from "./features/shop-info/routes.js";
 import { createShopInfoService } from "./features/shop-info/service.js";
 import { createShopLocationService } from "./features/shops/location.js";
 import { shopLocationRoutes } from "./features/shops/location-routes.js";
+import { shopOwnerRoutes } from "./features/shops/owner-routes.js";
 import { createShopsRepository } from "./features/shops/repository.js";
 import { shopRoutes } from "./features/shops/routes.js";
 import { createShopsService } from "./features/shops/service.js";
@@ -241,17 +242,18 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
   // Short: the seller is waiting on the save.
   const revalidateNow = (shopId: string) => revalidate(shopId, ["config"], { timeoutMs: 2000 });
-  await app.register(shopRoutes, {
-    service: createShopsService(opts.db, createShopsRepository(), {
-      singleShopId: env.SINGLE_SHOP_ID,
-      // Dev storefronts run on http://localhost; production may only call public https hosts.
-      allowPrivateRevalidate: env.NODE_ENV !== "production",
-      syncStaff,
-      auth: authService,
-      revalidateNow,
-      log: app.log,
-    }),
+  const shopsService = createShopsService(opts.db, createShopsRepository(), {
+    singleShopId: env.SINGLE_SHOP_ID,
+    // Dev storefronts run on http://localhost; production may only call public https hosts.
+    allowPrivateRevalidate: env.NODE_ENV !== "production",
+    syncStaff,
+    enforced: env.SHOP_ACCESS_ENFORCED,
+    auth: authService,
+    revalidateNow,
+    log: app.log,
   });
+  await app.register(shopRoutes, { service: shopsService });
+  await app.register(shopOwnerRoutes, { service: shopsService });
 
   await app.register(shopLocationRoutes, {
     service: createShopLocationService(opts.db, createShopsRepository()),

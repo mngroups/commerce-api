@@ -12,6 +12,7 @@ import { assertCanUseDomain, startSubscription } from "../plans/service.js";
 import { inTrial } from "../protection/trial.js";
 import { grantShop, memberAccessIn } from "../shop-access/grants.js";
 import { assertMayHoldShop } from "../shop-access/multi-shop.js";
+import { createOwnersService } from "./owners.js";
 import type { ShopsRepository } from "./repository.js";
 import type {
   Channel,
@@ -73,6 +74,8 @@ export function createShopsService(
     singleShopId?: string;
     allowPrivateRevalidate?: boolean;
     syncStaff?: boolean;
+    /** `SHOP_ACCESS_ENFORCED`: how the staff-room check counts members of several shops. */
+    enforced?: boolean;
     /** Needed only to add an owner with a new shop. */
     auth?: AuthService;
     revalidateNow?: RevalidateNow;
@@ -176,7 +179,22 @@ export function createShopsService(
     }
   }
 
+  const owners = createOwnersService({
+    db,
+    auth: opts.auth,
+    enforced: Boolean(opts.enforced),
+    limitStaff: Boolean(opts.syncStaff),
+    ownerRole,
+    shop: async (id) => {
+      // system: an operator reads any shop; the query names it.
+      const row = await withSystem(db, (tx) => repo.findShop(tx, id));
+      if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
+      return row;
+    },
+  });
+
   return {
+    ...owners,
     /**
      * Creates a shop in an existing org. With `owner_email` the owner joins the org (auth) and is
      * granted this shop only. The role is checked before anything is written; the owner is added
