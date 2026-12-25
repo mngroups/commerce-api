@@ -26,6 +26,25 @@ export const ADDON_FORM_FIELDS = [
 ] as const;
 export type AddonFormField = (typeof ADDON_FORM_FIELDS)[number];
 
+/** Badge icons an add-on card can show; the admin maps each key to a lucide icon. */
+export const ADDON_ICONS = [
+  "sparkles",
+  "megaphone",
+  "music",
+  "search",
+  "camera",
+  "palette",
+  "store",
+  "mail",
+  "message-circle",
+  "chart-line",
+] as const;
+export type AddonIcon = (typeof ADDON_ICONS)[number];
+
+/** Badge colours; the admin maps each key to a gradient. */
+export const ADDON_COLORS = ["teal", "blue", "rose", "violet", "amber", "slate"] as const;
+export type AddonColor = (typeof ADDON_COLORS)[number];
+
 /**
  * MN's catalog of one-off services sellers buy from the admin (first: ads setup). Not
  * shop-scoped: every shop sees the same catalog; operators edit it.
@@ -42,12 +61,21 @@ export const addons = pgTable(
     formFields: text("form_fields").array().notNull().default(sql`'{}'::text[]`),
     active: boolean("active").notNull().default(false),
     position: integer("position").notNull().default(0),
+    /** Subtitle under the name on the card, e.g. "Facebook & Instagram". */
+    tagline: varchar("tagline", { length: 80 }).notNull().default(""),
+    /** "Yang Anda dapat": up to 5 short points; the card shows the first 4. */
+    highlights: text("highlights").array().notNull().default(sql`'{}'::text[]`),
+    icon: text("icon", { enum: ADDON_ICONS }).notNull().default("sparkles"),
+    color: text("color", { enum: ADDON_COLORS }).notNull().default("teal"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     check("addons_price_check", sql`${t.price} > 0`),
     check("addons_code_check", sql`${t.code} ~ '^[a-z0-9-]+$'`),
+    check("addons_highlights_check", sql`cardinality(${t.highlights}) <= 5`),
+    check("addons_icon_check", sql.raw(`"icon" in (${inList(ADDON_ICONS)})`)),
+    check("addons_color_check", sql.raw(`"color" in (${inList(ADDON_COLORS)})`)),
   ]
 );
 

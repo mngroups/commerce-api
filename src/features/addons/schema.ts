@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
+  ADDON_COLORS,
   ADDON_FORM_FIELDS,
+  ADDON_ICONS,
   ADDON_PURCHASE_STATUSES,
   type AddonFormField,
   INVOICE_STATUSES,
@@ -83,6 +85,10 @@ export const addonViewSchema = z.object({
   form_fields: z.array(z.enum(ADDON_FORM_FIELDS)),
   active: z.boolean(),
   position: z.number(),
+  tagline: z.string(),
+  highlights: z.array(z.string()),
+  icon: z.enum(ADDON_ICONS),
+  color: z.enum(ADDON_COLORS),
 });
 export type AddonView = z.infer<typeof addonViewSchema>;
 
@@ -133,7 +139,8 @@ export const codeParamsSchema = z.object({ code: z.string().min(1).max(60) });
 export const idParamsSchema = z.object({ id: z.uuid() });
 export const buyBodySchema = z.object({ answers: z.record(z.string(), z.unknown()) });
 
-export const addonBodySchema = z.object({
+/** Every editable field, without defaults: a PATCH must never reset what it omits. */
+const addonFieldsSchema = z.object({
   code: z
     .string()
     .trim()
@@ -149,8 +156,18 @@ export const addonBodySchema = z.object({
     .refine((a) => new Set(a).size === a.length, "Kolom tidak boleh ganda"),
   active: z.boolean(),
   position: z.number().int().min(0).max(1000),
+  tagline: z.string().trim().max(80),
+  highlights: z.array(z.string().trim().min(1).max(80)).max(5),
+  icon: z.enum(ADDON_ICONS),
+  color: z.enum(ADDON_COLORS),
 });
-export const addonPatchSchema = addonBodySchema.partial();
+export const addonBodySchema = addonFieldsSchema.extend({
+  tagline: addonFieldsSchema.shape.tagline.default(""),
+  highlights: addonFieldsSchema.shape.highlights.default([]),
+  icon: addonFieldsSchema.shape.icon.default("sparkles"),
+  color: addonFieldsSchema.shape.color.default("teal"),
+});
+export const addonPatchSchema = addonFieldsSchema.partial();
 export type AddonBody = z.infer<typeof addonBodySchema>;
 export type AddonPatch = z.infer<typeof addonPatchSchema>;
 export const addonListSchema = z.object({ items: z.array(addonViewSchema) });

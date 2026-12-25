@@ -68,6 +68,56 @@ describe("the add-on catalog", () => {
       (await send("POST", "/v1/platform/addons", { ...body, form_fields: ["notes", "notes"] }))
         .statusCode
     ).toBe(422);
+    for (const bad of [
+      { highlights: ["1", "2", "3", "4", "5", "6"] },
+      { highlights: ["  "] },
+      { highlights: ["x".repeat(81)] },
+      { tagline: "x".repeat(81) },
+      { icon: "rocket" },
+      { color: "green" },
+    ]) {
+      expect((await send("POST", "/v1/platform/addons", { ...body, ...bad })).statusCode).toBe(422);
+    }
+  });
+
+  it("views carry tagline, highlights, icon and colour", async () => {
+    await send("POST", "/v1/platform/addons", {
+      ...body,
+      tagline: " Studio ",
+      highlights: [" 10 foto ", "Latar putih"],
+      icon: "camera",
+      color: "violet",
+    });
+    expect((await get("/v1/shop/addons/foto-produk", SELLER)).json().data).toMatchObject({
+      tagline: "Studio",
+      highlights: ["10 foto", "Latar putih"],
+      icon: "camera",
+      color: "violet",
+    });
+  });
+
+  it("a create without them gets the defaults; a patch of one keeps the rest", async () => {
+    const created = await send("POST", "/v1/platform/addons", {
+      ...body,
+      highlights: ["Satu"],
+      color: "amber",
+    });
+    expect(created.json().data).toMatchObject({ tagline: "", icon: "sparkles" });
+    const plain = await send("POST", "/v1/platform/addons", { ...body, code: "polos" });
+    expect(plain.json().data).toMatchObject({
+      tagline: "",
+      highlights: [],
+      icon: "sparkles",
+      color: "teal",
+    });
+    const id = created.json().data.id;
+    const patched = await send("PATCH", `/v1/platform/addons/${id}`, { icon: "store" });
+    expect(patched.json().data).toMatchObject({
+      icon: "store",
+      highlights: ["Satu"],
+      color: "amber",
+      tagline: "",
+    });
   });
 
   it("needs shop.addon:manage for sellers and platform.addon:manage for the catalog", async () => {

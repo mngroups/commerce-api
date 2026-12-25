@@ -31,6 +31,10 @@ export function toAddonView(a: AddonRow): AddonView {
     form_fields: a.formFields as AddonFormField[],
     active: a.active,
     position: a.position,
+    tagline: a.tagline,
+    highlights: a.highlights,
+    icon: a.icon,
+    color: a.color,
   };
 }
 
@@ -76,6 +80,10 @@ const toAddonValues = (b: AddonPatch) => ({
   ...(b.form_fields !== undefined && { formFields: b.form_fields }),
   ...(b.active !== undefined && { active: b.active }),
   ...(b.position !== undefined && { position: b.position }),
+  ...(b.tagline !== undefined && { tagline: b.tagline }),
+  ...(b.highlights !== undefined && { highlights: b.highlights }),
+  ...(b.icon !== undefined && { icon: b.icon }),
+  ...(b.color !== undefined && { color: b.color }),
 });
 
 export function createAddonsService(db: Db, deps: Partial<IssueDeps> = {}) {
@@ -273,6 +281,10 @@ export function createAddonsService(db: Db, deps: Partial<IssueDeps> = {}) {
           formFields: body.form_fields,
           active: body.active,
           position: body.position,
+          tagline: body.tagline,
+          highlights: body.highlights,
+          icon: body.icon,
+          color: body.color,
         })
       );
     },
