@@ -2,11 +2,8 @@ import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
 import type { ShopRow } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
-import {
-  type AppMember,
-  type AuthService,
-  AuthServiceError,
-} from "../../integrations/auth-service.js";
+import { askAuth, MESSAGES_AUTH } from "../../integrations/auth-errors.js";
+import type { AppMember, AuthService } from "../../integrations/auth-service.js";
 import { queueStaffLimit } from "../plans/service.js";
 import {
   assertStaffRoom,
@@ -19,31 +16,8 @@ import { assertMayHoldShop } from "../shop-access/multi-shop.js";
 import type { AddedOwner, AddOwnerBody, ShopOwner } from "./schema.js";
 
 export const MESSAGES_OWNERS = {
-  unavailable: "Layanan akun sedang tidak bisa dihubungi. Coba lagi sebentar.",
-  refused: "Perubahan ditolak oleh layanan akun",
   notOwner: "Pemilik tidak ditemukan",
 } as const;
-
-/** Refusals about the request itself; anything else is monexa-auth's trouble. */
-const PASSED_ON = new Set([403, 404, 409, 422]);
-
-function toAppError(err: unknown): unknown {
-  if (!(err instanceof AuthServiceError)) return err;
-  if (err.status && PASSED_ON.has(err.status)) {
-    return new AppError(err.status, err.publicMessage ?? MESSAGES_OWNERS.refused, {
-      data: err.reason ? { reason: err.reason } : undefined,
-    });
-  }
-  return new AppError(503, MESSAGES_OWNERS.unavailable, { cause: err });
-}
-
-async function ask<T>(request: Promise<T>): Promise<T> {
-  try {
-    return await request;
-  } catch (err) {
-    throw toAppError(err);
-  }
-}
 
 export type OwnersDeps = {
   db: Db;
@@ -62,7 +36,7 @@ export type OwnersDeps = {
 export function createOwnersService(deps: OwnersDeps) {
   const { db } = deps;
   const authOf = (): AuthService => {
-    if (!deps.auth) throw new AppError(503, MESSAGES_OWNERS.unavailable);
+    if (!deps.auth) throw new AppError(503, MESSAGES_AUTH.unavailable);
     return deps.auth;
   };
 
@@ -77,7 +51,7 @@ export function createOwnersService(deps: OwnersDeps) {
   async function listOwners(shopId: string): Promise<{ items: ShopOwner[] }> {
     const shop = await deps.shop(shopId);
     const roleId = await deps.ownerRole(shop.orgId);
-    const members = await ask(authOf().listMembers(shop.orgId));
+    const members = await askAuth(authOf().listMembers(shop.orgId));
     const access = await memberAccessIn(db, shop.orgId);
     const items: ShopOwner[] = [];
     for (const member of members) {
@@ -101,7 +75,7 @@ export function createOwnersService(deps: OwnersDeps) {
       const shop = await deps.shop(shopId);
       const orgId = shop.orgId;
       const roleId = await deps.ownerRole(orgId);
-      const members = await ask(auth.listMembers(orgId));
+      const members = await askAuth(auth.listMembers(orgId));
       const email = body.email.trim().toLowerCase();
       const found = members.find((m) => m.email.toLowerCase() === email);
       const access = found ? (await memberAccessIn(db, orgId)).get(found.user_id) : undefined;
@@ -133,7 +107,7 @@ export function createOwnersService(deps: OwnersDeps) {
       }
 
       if (!found) {
-        const added = await ask(
+        const added = await askAuth(
           auth.addMember(orgId, actor.id, { email, name: body.name, role_ids: [roleId] })
         );
         await grantShop(db, { shopId: shop.id, userId: added.member.user_id, by: actor.id });
@@ -146,7 +120,7 @@ export function createOwnersService(deps: OwnersDeps) {
       let member = found;
       if (!hasRole) {
         const roleIds = [...found.roles.map((r) => r.id), roleId];
-        member = await ask(auth.setMemberRoles(orgId, actor.id, found.user_id, roleIds));
+        member = await askAuth(auth.setMemberRoles(orgId, actor.id, found.user_id, roleIds));
       }
       if (access?.orgWide) {
         await setOrgWide(db, {

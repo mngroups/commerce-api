@@ -2,12 +2,8 @@ import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import { withSystem } from "../../db/with-shop.js";
-import {
-  type AppMember,
-  type AppRole,
-  type AuthService,
-  AuthServiceError,
-} from "../../integrations/auth-service.js";
+import { askAuth, MESSAGES_AUTH } from "../../integrations/auth-errors.js";
+import type { AppMember, AppRole, AuthService } from "../../integrations/auth-service.js";
 import { queueStaffLimit } from "../plans/service.js";
 import { deliverStaffLimit } from "../plans/staff-limit.js";
 import {
@@ -25,26 +21,12 @@ import { MESSAGES_SHOP_ACCESS } from "../shop-access/resolve.js";
 import type { AddStaffBody, StaffMember } from "./schema.js";
 
 export const MESSAGES_STAFF = {
-  unavailable: "Layanan akun sedang tidak bisa dihubungi. Coba lagi sebentar.",
-  refused: "Perubahan ditolak oleh layanan akun",
+  ...MESSAGES_AUTH,
   noAccess: MESSAGES_SHOP_ACCESS.noAccess,
   roleNotAllowed: "Anda tidak bisa memberikan peran ini",
   notMember: "Staf tidak ditemukan",
   self: "Anda tidak bisa mengubah akses toko Anda sendiri",
 } as const;
-
-/** Refusals about the request itself; anything else is our or monexa-auth's trouble. */
-const PASSED_ON = new Set([403, 404, 409, 422]);
-
-function toAppError(err: unknown): unknown {
-  if (!(err instanceof AuthServiceError)) return err;
-  if (err.status && PASSED_ON.has(err.status)) {
-    return new AppError(err.status, err.publicMessage ?? MESSAGES_STAFF.refused, {
-      data: err.reason ? { reason: err.reason } : undefined,
-    });
-  }
-  return new AppError(503, MESSAGES_STAFF.unavailable);
-}
 
 /** A role a restricted manager (a client owner) may give: shop permissions only. */
 const isShopRole = (role: AppRole) => role.permissions.every((p) => p.startsWith("shop."));
@@ -73,15 +55,8 @@ export type StaffDeps = {
 export function createStaffService(auth: AuthService, deps: StaffDeps) {
   const { db, enforced, log, limitStaff = false } = deps;
 
-  async function ask<T>(request: Promise<T>): Promise<T> {
-    try {
-      return await request;
-    } catch (err) {
-      const mapped = toAppError(err);
-      if (mapped instanceof AppError && mapped.code === 503) log?.warn({ err }, "staff: no auth");
-      throw mapped;
-    }
-  }
+  const ask = <T>(request: Promise<T>) =>
+    askAuth(request, (err) => log?.warn({ err }, "staff: no auth"));
 
   async function accessMap(orgId: string): Promise<(userId: string) => MemberAccess> {
     const map = await memberAccessIn(db, orgId);

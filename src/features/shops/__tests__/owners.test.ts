@@ -196,6 +196,30 @@ describe("POST /v1/platform/shops/:id/owners", () => {
     expect(auth.addMember).not.toHaveBeenCalled();
   });
 
+  it("refuses 409 for an org-wide member when the shop is full, narrowing nothing", async () => {
+    await h().db.execute(
+      sql`update shop_subscriptions set plan_code = 'mulai' where shop_id = ${SHOP_A}`
+    );
+    auth.listMembers.mockResolvedValue([{ ...person("wide"), email: "budi@x.com" }]);
+    await h().db.insert(orgWideMembers).values({ orgId: ORG, userId: "wide" });
+    await h()
+      .db.insert(shopAccess)
+      .values([
+        { orgId: ORG, userId: "penuh", shopId: SHOP_A },
+        { orgId: ORG, userId: "wide", shopId: SHOP_B },
+      ]);
+    const wideRows = () =>
+      h().db.select().from(orgWideMembers).where(eq(orgWideMembers.userId, "wide"));
+    const before = await wideRows();
+    const res = await call("POST", "", BODY);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toContain("Batas 1 staf");
+    expect(await wideRows()).toEqual(before);
+    expect(before).toHaveLength(1);
+    expect(await held("wide")).toEqual([SHOP_B]);
+    expect(auth.setMemberRoles).not.toHaveBeenCalled();
+  });
+
   it("refuses 409 needsMultichannel for an owner of a mulai shop, writing nothing", async () => {
     await h().db.execute(
       sql`update shop_subscriptions set plan_code = 'mulai' where shop_id = ${SHOP_B}`
