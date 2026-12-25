@@ -1,4 +1,6 @@
-import { eq } from "drizzle-orm";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { eq, sql } from "drizzle-orm";
 import {
   addonPurchases,
   addons,
@@ -120,5 +122,82 @@ describe("add-ons schema", () => {
       "material_link",
       "notes",
     ]);
+  });
+});
+
+const MIGRATIONS = join(import.meta.dirname, "../db/migrations");
+const backfillSql = () => {
+  const file = readdirSync(MIGRATIONS).find((f) => f.endsWith("_addons_showcase_backfill.sql"));
+  if (!file) throw new Error("no addons_showcase_backfill migration");
+  return readFileSync(join(MIGRATIONS, file), "utf8")
+    .split("--> statement-breakpoint")
+    .map((s) => s.trim())
+    .filter(Boolean);
+};
+const row = async (code: string) =>
+  (await t.db.select().from(addons).where(eq(addons.code, code)))[0]!;
+
+describe("add-on showcase fields", () => {
+  it("fills the seeded ads-setup rows with tagline, icon, colour and highlights", async () => {
+    const meta = await row("ads-setup-meta");
+    expect(meta).toMatchObject({
+      icon: "megaphone",
+      color: "blue",
+      tagline: "Facebook & Instagram",
+    });
+    expect(meta.highlights).toHaveLength(5);
+    expect(meta.highlights[0]).toBe(
+      "Business Manager dan akun iklan, serta verifikasi domain toko"
+    );
+    expect(meta.description).toBe(
+      "Sekali setup, lalu selesai. Budget iklan dibayar langsung ke Meta, tidak termasuk harga ini."
+    );
+    const tiktok = await row("ads-setup-tiktok");
+    expect(tiktok).toMatchObject({ icon: "music", color: "rose", tagline: "TikTok Ads Manager" });
+    expect(tiktok.highlights).toHaveLength(5);
+    expect(tiktok.highlights[0]).toBe("Akun TikTok Ads Manager dan verifikasi domain toko");
+    expect(tiktok.description).toBe(
+      "Sekali setup, lalu selesai. Budget iklan dibayar langsung ke TikTok, tidak termasuk harga ini."
+    );
+  });
+
+  it("the backfill leaves an operator-edited row alone", async () => {
+    await t.db
+      .update(addons)
+      .set({ description: "Diubah operator.", highlights: [], icon: "sparkles" })
+      .where(eq(addons.code, "ads-setup-meta"));
+    for (const statement of backfillSql()) await t.db.execute(sql.raw(statement));
+    expect(await row("ads-setup-meta")).toMatchObject({
+      description: "Diubah operator.",
+      highlights: [],
+      icon: "sparkles",
+    });
+  });
+
+  it("refuses an unknown icon or colour and a sixth highlight", async () => {
+    const base = { name: "X", summary: "x", description: "x", price: 1 };
+    await expect(
+      t.db.insert(addons).values({ ...base, code: "a1", icon: "rocket" as never })
+    ).rejects.toThrow();
+    await expect(
+      t.db.insert(addons).values({ ...base, code: "a2", color: "green" as never })
+    ).rejects.toThrow();
+    await expect(
+      t.db
+        .insert(addons)
+        .values({ ...base, code: "a3", highlights: ["1", "2", "3", "4", "5", "6"] })
+    ).rejects.toThrow();
+  });
+
+  it("a new row gets empty tagline and highlights, sparkles and teal", async () => {
+    await t.db
+      .insert(addons)
+      .values({ code: "baru", name: "Baru", summary: "s", description: "d", price: 1 });
+    expect(await row("baru")).toMatchObject({
+      tagline: "",
+      highlights: [],
+      icon: "sparkles",
+      color: "teal",
+    });
   });
 });
