@@ -1,0 +1,37 @@
+name: Hourly jobs
+
+# Vercel Hobby runs each cron in vercel.json once a day, so a protected order's 72-hour ship
+# deadline could wait up to a day for its cancel and refund. This calls the same endpoints
+# every hour: sweep (deadlines, reminders, expiries), then outbox (refund calls, emails).
+# Both are idempotent and lock their rows, so the daily Vercel run and this one never double up.
+# CRON_SECRET is a repository secret holding the API's production CRON_SECRET.
+on:
+  schedule:
+    - cron: "30 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: hourly-jobs
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      API_URL: https://commerce-api.mngroup.id
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Sweep
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            --retry 3 --retry-all-errors --retry-delay 10 \
+            -H "Authorization: Bearer $CRON_SECRET" "$API_URL/internal/cron/sweep"
+      - name: Outbox
+        if: ${{ !cancelled() }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            --retry 3 --retry-all-errors --retry-delay 10 \
+            -H "Authorization: Bearer $CRON_SECRET" "$API_URL/internal/cron/outbox"
