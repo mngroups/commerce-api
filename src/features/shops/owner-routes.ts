@@ -59,7 +59,9 @@ export const shopOwnerRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> =
       },
     },
     async (request, reply) => {
-      reply.ok(await service.removeOwner(request.params.id, request.params.userId), {
+      const user = request.user as AuthUser;
+      const { id, userId } = request.params;
+      reply.ok(await service.removeOwner(id, { id: user.id }, userId), {
         message: "Akses pemilik dicabut",
       });
     }

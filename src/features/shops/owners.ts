@@ -7,6 +7,7 @@ import type { AppMember, AuthService } from "../../integrations/auth-service.js"
 import { queueStaffLimit } from "../plans/service.js";
 import {
   assertStaffRoom,
+  forgetMember,
   grantShop,
   memberAccessIn,
   revokeShop,
@@ -48,8 +49,7 @@ export function createOwnersService(deps: OwnersDeps) {
     shop_count: shopCount,
   });
 
-  async function listOwners(shopId: string): Promise<{ items: ShopOwner[] }> {
-    const shop = await deps.shop(shopId);
+  async function ownersOf(shop: ShopRow): Promise<ShopOwner[]> {
     const roleId = await deps.ownerRole(shop.orgId);
     const members = await askAuth(authOf().listMembers(shop.orgId));
     const access = await memberAccessIn(db, shop.orgId);
@@ -60,7 +60,11 @@ export function createOwnersService(deps: OwnersDeps) {
       if (!member.roles.some((r) => r.id === roleId)) continue;
       items.push(toOwner(member, a.shopIds.length));
     }
-    return { items };
+    return items;
+  }
+
+  async function listOwners(shopId: string): Promise<{ items: ShopOwner[] }> {
+    return { items: await ownersOf(await deps.shop(shopId)) };
   }
 
   return {
@@ -141,14 +145,25 @@ export function createOwnersService(deps: OwnersDeps) {
       return { owner: toOwner(member, shopCount) };
     },
 
-    /** Takes this shop (only) from an owner of it. */
-    async removeOwner(shopId: string, userId: string): Promise<{ user_id: string }> {
+    /**
+     * Takes this shop (only) from an owner of it. With their last shop they leave the org too, as
+     * in the staff screen's revoke (auth first, so a refusal there changes nothing): a member with
+     * no access row would be made org-wide by the access backfill.
+     */
+    async removeOwner(
+      shopId: string,
+      actor: { id: string },
+      userId: string
+    ): Promise<{ user_id: string }> {
       const shop = await deps.shop(shopId);
-      const { items } = await listOwners(shop.id);
-      if (!items.some((o) => o.user_id === userId)) {
-        throw new AppError(404, MESSAGES_OWNERS.notOwner);
+      const owner = (await ownersOf(shop)).find((o) => o.user_id === userId);
+      if (!owner) throw new AppError(404, MESSAGES_OWNERS.notOwner);
+      if (owner.shop_count === 1) {
+        await askAuth(authOf().removeMember(shop.orgId, actor.id, userId));
+        await forgetMember(db, shop.orgId, userId);
+      } else {
+        await revokeShop(db, { shopId: shop.id, userId });
       }
-      await revokeShop(db, { shopId: shop.id, userId });
       return { user_id: userId };
     },
   };
