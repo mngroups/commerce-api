@@ -111,24 +111,25 @@ All template variables (auth, S3, rate limits) are documented in the README. The
    - The seller clicks **Hubungkan Meta** on Iklan, approves at Meta, lands back on `/iklan` (the signed-in admin finishes the link), and picks one ad account. Only IDR accounts get spend. The first sync (90 days) runs through the outbox, so it needs the per-minute outbox drain; afterwards `/internal/cron/ads` refetches the last 28 days daily. Meta tokens last about 60 days; the page then asks for **Hubungkan ulang** and keeps the last cost.
 7. Smoke test: `GET /health`, `GET /ready`, `GET /store/v1/products?shop=<slug>`.
 
-## 6. Multi-shop orgs and per-shop access (rollout)
+## 6. Multi-shop orgs and per-shop access
 
-One monexa-auth org can own many shops; a member is either org-wide (every shop, later ones too) or holds only the shops granted to them (`shop_access`). `SHOP_ACCESS_ENFORCED` (default off) switches the per-shop rule on.
+One monexa-auth org can own many shops. The rule is always on (there is no flag):
 
-1. **Deploy order: monexa-auth → commerce-api → commerce-admin.** Roll back commerce-admin together with commerce-api, never one without the other: the new admin sends `X-Omza-Shop` and reads `/v1/shop/mine`.
-2. **Do not create shops between the migration and the API deploy.** The migration adds the access tables; an old deployment creating a shop then leaves it outside the new rules.
-3. **Backfill** once the API is live. It marks every member of every org that owns a shop as org-wide, so switching enforcement on takes nobody's access away. A member already holding any `shop_access` row in that org (a client owner restricted on purpose) stays restricted, and an org monexa-auth does not know (seed or demo orgs) is skipped (`org <id>: skipped (unknown to auth)`); any other auth error aborts. It is safe to repeat.
-   - **Vercel:** the `GET /internal/cron/shop-access` cron runs it every day while `SHOP_ACCESS_ENFORCED` is off and does nothing once it is on. To run it now, open the project's **Settings → Cron Jobs** and press **Run** on that path. The result (`lines`, `added`, `already`) is in the function log under the message `shop access backfill`.
-   - **Docker, or by hand:** `pnpm shop-access:backfill` with the production env (it needs `DATABASE_URL` and the auth client).
-4. **Run the backfill again right before** setting `SHOP_ACCESS_ENFORCED=true`, to catch members who joined since the last run (on Vercel, press **Run** once more).
-5. Only **after** the flag is on, create a second shop in an org that has an owner, and give the client owner access to that shop alone.
+- A member holds only the shops granted to them (`shop_access`). Any other shop, also one of the same org, answers 403.
+- A member marked org-wide (`org_wide_members`, partner staff) may use every shop of the org.
+- **Pemilik Toko is never org-wide.** The staff screen refuses the combination. The role can also be given in auth admin, so the daily cron `GET /internal/cron/shop-access` takes org-wide access from any owner. They keep their granted shops; with none, they get the org's shop if it has just one, and otherwise no shop.
+- A member with no access has no shop ("Belum ada toko untuk akun ini") until an org-wide manager grants one on the staff screen, or an operator adds them on the shop's **Pemilik** card.
+- A `SINGLE_SHOP_ID` deployment has one shop, so every org member works in it and none of this applies.
 
-**Shop owners and the Dashboard Platform** follow the steps above with these:
+**Going live with this version** (replaces `SHOP_ACCESS_ENFORCED`; remove that variable from the environment):
 
-1. **Merge in this order: monexa-auth → commerce-api → commerce-admin.**
-2. **No scope step.** monexa-auth grants every `client_credentials` app all service scopes, so `orgs:read` (the organization list on the create-shop form) arrives with its deploy.
-3. **Tidy the backfill before the flag.** The backfill made every existing member org-wide. On each client shop's detail, press **Tambah pemilik** with the owner's email, which narrows that person to this shop. Do it per shop; an owner of several shops needs Multi-channel on every one of them.
-4. **Then** set `SHOP_ACCESS_ENFORCED=true` and redeploy (steps 4 and 5 above).
+1. Before the deploy, on each client shop's detail press **Tambah pemilik** with the owner's email. This narrows them to that shop. An owner of several shops needs Multi-channel on every one of them.
+2. Deploy, then run the cron once: Vercel → **Settings → Cron Jobs** → **Run** on `/internal/cron/shop-access`. Until it has run, an owner still marked org-wide keeps every shop.
+3. Read the function log `shop access tidy`: `narrowed` lists the owners changed; each one in `withoutShop` still needs **Tambah pemilik** on their shop.
+
+**First partner staff of a new org:** only an org-wide member can make another one, so add the first by SQL: `insert into org_wide_members (org_id, user_id, created_by) values ('<org>', '<user>', 'ops');`.
+
+Deploy order for changes across apps: monexa-auth → commerce-api → commerce-admin. Roll back commerce-admin together with commerce-api.
 
 ## 7. Business prerequisites (start early, outside engineering)
 

@@ -50,13 +50,16 @@ function resetAuth(members: ReturnType<typeof member>[]) {
 
 const NEW = { email: " Budi@X.com ", name: " Budi ", role_ids: [ROLE] };
 
-describe("shop staff (SHOP_ACCESS_ENFORCED off: every org member is org-wide)", () => {
+describe("shop staff (org-wide members)", () => {
   const h = setupApp({}, { authService: auth as unknown as AuthService });
 
   beforeEach(async () => {
     // The caller acts in its org's shop, so the org needs one.
     await seedShop(h().db, SHOP_A);
     await seedShop(h().db, SHOP_B);
+    await h()
+      .db.insert(orgWideMembers)
+      .values([SHOP_A, SHOP_B].map((orgId) => ({ orgId, userId: ID })));
     resetAuth([member(ID), member(ME)]);
   });
 
@@ -141,7 +144,7 @@ describe("shop staff (SHOP_ACCESS_ENFORCED off: every org member is org-wide)", 
     expect(reset.headers["cache-control"]).toBe("no-store");
   });
 
-  it("never removes from the org on revoke while everyone counts as org-wide", async () => {
+  it("never removes from the org on revoke of an org-wide member", async () => {
     await h().db.insert(shopAccess).values({ orgId: SHOP_A, userId: ID, shopId: SHOP_A });
     const res = await call("DELETE", `/${ID}/access`);
     expect(res.json().data).toEqual({ user_id: ID, removed_from_org: false });
@@ -196,11 +199,8 @@ describe("shop staff (SHOP_ACCESS_ENFORCED off: every org member is org-wide)", 
   );
 });
 
-describe("shop staff per shop (SHOP_ACCESS_ENFORCED on)", () => {
-  const h = setupApp(
-    { SHOP_ACCESS_ENFORCED: "true" },
-    { authService: auth as unknown as AuthService }
-  );
+describe("shop staff per shop (restricted members)", () => {
+  const h = setupApp({}, { authService: auth as unknown as AuthService });
 
   const ORG = "00000000-0000-4000-8000-0000000000f1";
   const OWNER = "00000000-0000-4000-8000-0000000000a1"; // org-wide manager (the partner)
@@ -527,10 +527,7 @@ describe("shop staff plan limit (AUTH_STAFF_LIMITS on)", () => {
 });
 
 describe("shop staff plan limit in an org of two shops", () => {
-  const h = setupApp(
-    { AUTH_STAFF_LIMITS: "on", SHOP_ACCESS_ENFORCED: "true" },
-    { authService: auth as unknown as AuthService }
-  );
+  const h = setupApp({ AUTH_STAFF_LIMITS: "on" }, { authService: auth as unknown as AuthService });
   const ORG = "00000000-0000-4000-8000-0000000000f1";
   const OWNER = "owner-1";
   const ONLY_B = "only-b";
@@ -586,5 +583,59 @@ describe("shop staff plan limit in an org of two shops", () => {
     expect(res.statusCode).toBe(409);
     expect(res.json().message).toContain("Naik ke paket");
     expect(await h().db.select().from(shopAccess).where(eq(shopAccess.userId, LOOSE))).toEqual([]);
+  });
+});
+
+describe("the owner role never goes with org-wide access", () => {
+  const h = setupApp({}, { authService: auth as unknown as AuthService });
+  const OWNER_ROLE = { id: ROLE, name: "Pemilik Toko", description: "", permissions: [] };
+  const owner = { ...member(ID), roles: [{ id: ROLE, name: "Pemilik Toko" }] };
+  const call = async (method: "POST" | "PUT", path: string, payload: object) =>
+    h().app.inject({
+      method,
+      url: `/v1/shop/staff${path}`,
+      payload,
+      headers: await h().as(MANAGE),
+    });
+  const refused = (res: { statusCode: number; json(): { message: string } }) => {
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe(MESSAGES_STAFF.ownerOrgWide);
+  };
+
+  beforeEach(async () => {
+    await seedShop(h().db, SHOP_A);
+    resetAuth([owner, member(ME)]);
+    auth.listRoles.mockResolvedValue([OWNER_ROLE]);
+  });
+
+  it("refuses adding an org-wide owner, but adds one for this shop", async () => {
+    refused(await call("POST", "", { ...NEW, org_wide: true }));
+    expect(auth.addMember).not.toHaveBeenCalled();
+    expect((await call("POST", "", NEW)).statusCode).toBe(201);
+  });
+
+  it("refuses making an owner org-wide", async () => {
+    refused(await call("PUT", `/${ID}/org-wide`, { org_wide: true }));
+    const wide = await h().db.select().from(orgWideMembers).where(eq(orgWideMembers.userId, ID));
+    expect(wide).toEqual([]);
+  });
+
+  it("refuses giving the owner role to an org-wide member", async () => {
+    await h().db.insert(orgWideMembers).values({ orgId: SHOP_A, userId: ID });
+    refused(await call("PUT", `/${ID}/roles`, { role_ids: [ROLE] }));
+    expect(auth.setMemberRoles).not.toHaveBeenCalled();
+  });
+});
+
+describe("shop staff in a single-shop deployment", () => {
+  const h = setupApp({ SINGLE_SHOP_ID: SHOP_A }, { authService: auth as unknown as AuthService });
+
+  it("lists every org member as org-wide, access rows or not", async () => {
+    await seedShop(h().db, SHOP_A);
+    resetAuth([member(ID), member(ME)]);
+    const res = await h().app.inject({ url: "/v1/shop/staff", headers: await h().as(MANAGE) });
+    const { items, unassigned } = res.json().data;
+    expect(items.map((m: { access: string }) => m.access)).toEqual(["org_wide", "org_wide"]);
+    expect(unassigned).toEqual([]);
   });
 });

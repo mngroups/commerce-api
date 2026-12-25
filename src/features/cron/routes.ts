@@ -52,12 +52,12 @@ export const cronRoutes: FastifyPluginAsyncZod<{ secret: string; jobs: Jobs }> =
       reply.ok({ processed: await jobs.shipments() });
     }
   );
-  // Org-wide backfill for the per-shop access rollout; does nothing once SHOP_ACCESS_ENFORCED is on.
+  // Keeps shop owners to their own shops: narrows any "Pemilik Toko" who is org-wide.
   app.get(
     "/internal/cron/shop-access",
     { ...opts, schema: { hide: true, response: { 200: result } } },
     async (_request, reply) => {
-      reply.ok({ processed: await jobs.shopAccessBackfill() });
+      reply.ok({ processed: await jobs.shopAccessTidy() });
     }
   );
 

@@ -17,6 +17,7 @@ import {
   shopIdsOf,
 } from "../shop-access/grants.js";
 import { assertMayHoldShop } from "../shop-access/multi-shop.js";
+import { isOwner, OWNER_ROLE_NAME } from "../shop-access/owner-role.js";
 import { MESSAGES_SHOP_ACCESS } from "../shop-access/resolve.js";
 import type { AddStaffBody, StaffMember } from "./schema.js";
 
@@ -25,6 +26,7 @@ export const MESSAGES_STAFF = {
   noAccess: MESSAGES_SHOP_ACCESS.noAccess,
   roleNotAllowed: "Anda tidak bisa memberikan peran ini",
   notMember: "Staf tidak ditemukan",
+  ownerOrgWide: `Peran ${OWNER_ROLE_NAME} hanya untuk toko miliknya, jadi tidak bisa digabung dengan akses semua toko`,
   self: "Anda tidak bisa mengubah akses toko Anda sendiri",
 } as const;
 
@@ -36,8 +38,8 @@ const noAccess = () => new AppError(403, MESSAGES_STAFF.noAccess);
 
 export type StaffDeps = {
   db: Db;
-  /** `SHOP_ACCESS_ENFORCED`. Off: every org member is org-wide (the rule before per-shop access). */
-  enforced: boolean;
+  /** `SINGLE_SHOP_ID`: the deployment has one shop, so every org member is org-wide. */
+  singleShopId?: string;
   /**
    * The plan's staff limit is checked per shop here and sent to monexa-auth as the org's limit
    * (`syncsStaffLimits`). Off: a deployment without plan limits.
@@ -53,7 +55,7 @@ export type StaffDeps = {
  * restricted members whose every shop they also hold.
  */
 export function createStaffService(auth: AuthService, deps: StaffDeps) {
-  const { db, enforced, log, limitStaff = false } = deps;
+  const { db, singleShopId, log, limitStaff = false } = deps;
 
   const ask = <T>(request: Promise<T>) =>
     askAuth(request, (err) => log?.warn({ err }, "staff: no auth"));
@@ -62,7 +64,7 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
     const map = await memberAccessIn(db, orgId);
     return (userId) => {
       const access = map.get(userId) ?? NO_ACCESS;
-      return enforced ? access : { ...access, orgWide: true };
+      return singleShopId ? { ...access, orgWide: true } : access;
     };
   }
 
@@ -73,7 +75,6 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       ...p,
       shopId: caller.shopId,
       orgId: caller.orgId,
-      enforced,
       memberCount: async () => (await ask(auth.listMembers(caller.orgId))).length,
     });
   }
@@ -151,6 +152,15 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
     }
   }
 
+  /** An owner uses only their own shops, so the owner role never goes with org-wide access. */
+  async function refuseOwnerRole(caller: ShopCaller, roleIds: string[]) {
+    if (singleShopId) return;
+    const roles = await ask(auth.listRoles(caller.orgId));
+    if (isOwner(roles.filter((role) => roleIds.includes(role.id)))) {
+      throw new AppError(409, MESSAGES_STAFF.ownerOrgWide);
+    }
+  }
+
   async function memberOf(caller: ShopCaller, userId: string): Promise<AppMember> {
     const member = (await ask(auth.listMembers(caller.orgId))).find((m) => m.user_id === userId);
     if (!member) throw new AppError(404, MESSAGES_STAFF.notMember);
@@ -211,6 +221,7 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       const { org_wide: orgWide = false, ...input } = body;
       if (orgWide && !caller.orgWide) throw noAccess();
       await checkRoles(caller, input.role_ids);
+      if (orgWide) await refuseOwnerRole(caller, input.role_ids);
       await checkRoom(caller, { adding: "new", exempt: orgWide });
       // Auth's org limit is the sum of the shops' plans plus the org-wide members: send it with
       // this member already counted, or auth refuses an org-wide add the plans exempt.
@@ -234,6 +245,7 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
     async setRoles(caller: ShopCaller, userId: string, roleIds: string[]) {
       const { access, callerShops } = await guard(caller, userId, true);
       await checkRoles(caller, roleIds);
+      if (access.orgWide) await refuseOwnerRole(caller, roleIds);
       const member = await ask(auth.setMemberRoles(caller.orgId, caller.userId, userId, roleIds));
       return view(caller, member, access, callerShops);
     },
@@ -276,6 +288,9 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       if (!caller.orgWide) throw noAccess();
       notSelf(caller, userId);
       const member = await memberOf(caller, userId);
+      if (orgWide && !singleShopId && isOwner(member.roles)) {
+        throw new AppError(409, MESSAGES_STAFF.ownerOrgWide);
+      }
       if (!orgWide) await checkRoom(caller, { adding: "existing", exempt: false });
       await setOrgWide(db, { ...scope(caller), userId, orgWide });
       await resendLimit(caller);

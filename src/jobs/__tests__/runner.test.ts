@@ -81,52 +81,51 @@ describe("the billing job", () => {
   });
 });
 
-describe("the shop access backfill job", () => {
+describe("the shop access tidy job", () => {
   const couriers = { sync: async () => undefined, cancelComing: async () => "none" as const };
-  const member = (user_id: string) => ({
-    user_id,
-    name: user_id,
-    email: `${user_id}@x.com`,
-    roles: [],
+  const owner = {
+    user_id: "user-1",
+    name: "Budi",
+    email: "budi@x.com",
+    roles: [{ id: "r1", name: "Pemilik Toko" }],
     active: true,
     can_reset_password: true,
-  });
+  };
 
-  it("marks members org-wide while enforcement is off, and logs the lines", async () => {
+  it("narrows an org-wide owner, logs who, and does nothing the next time", async () => {
     const t = await createTestDb();
     await seedShop(t.db, SHOP_A);
     const info = vi.fn();
-    const log = { info, warn: vi.fn(), error: vi.fn() };
     const jobs = createJobs({
       db: t.db,
       notifier: createConsoleSender(),
-      log,
+      log: { info, warn: vi.fn(), error: vi.fn() },
       couriers,
-      shopAccess: { enforced: false, auth: { listMembers: async () => [member("u1")] } },
+      shopAccess: { auth: { listMembers: async () => [owner] } },
     });
-    expect(await jobs.shopAccessBackfill()).toBe(1);
-    expect(await t.db.select().from(orgWideMembers)).toHaveLength(1);
+    expect(await jobs.shopAccessTidy()).toBe(1);
     expect(info).toHaveBeenCalledWith(
-      expect.objectContaining({ added: 1, already: 0 }),
-      "shop access backfill"
+      { narrowed: [{ orgId: SHOP_A, userId: "user-1" }], withoutShop: [] },
+      "shop access tidy"
     );
-    expect(await jobs.shopAccessBackfill()).toBe(0);
+    expect(await t.db.select().from(orgWideMembers)).toEqual([]);
+    expect(await jobs.shopAccessTidy()).toBe(0);
+    await t.close();
   });
 
-  it("does nothing once enforcement is on, or when not configured", async () => {
+  it("does nothing in a single-shop deployment, or when not configured", async () => {
     const t = await createTestDb();
     await seedShop(t.db, SHOP_A);
-    const listMembers = vi.fn(async () => [member("u1")]);
-    const on = createJobs({
-      db: t.db,
-      notifier: createConsoleSender(),
-      couriers,
-      shopAccess: { enforced: true, auth: { listMembers } },
+    const listMembers = vi.fn(async () => [owner]);
+    const base = { db: t.db, notifier: createConsoleSender(), couriers };
+    const single = createJobs({
+      ...base,
+      shopAccess: { auth: { listMembers }, singleShopId: SHOP_A },
     });
-    expect(await on.shopAccessBackfill()).toBe(0);
-    const unset = createJobs({ db: t.db, notifier: createConsoleSender(), couriers });
-    expect(await unset.shopAccessBackfill()).toBe(0);
+    expect(await single.shopAccessTidy()).toBe(0);
+    expect(await createJobs(base).shopAccessTidy()).toBe(0);
     expect(listMembers).not.toHaveBeenCalled();
-    expect(await t.db.select().from(orgWideMembers)).toHaveLength(0);
+    expect(await t.db.select().from(orgWideMembers)).toHaveLength(1);
+    await t.close();
   });
 });

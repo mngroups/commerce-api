@@ -23,8 +23,6 @@ export const MESSAGES_OWNERS = {
 export type OwnersDeps = {
   db: Db;
   auth?: AuthService;
-  /** `SHOP_ACCESS_ENFORCED`, passed on to the staff-room check. */
-  enforced: boolean;
   /** Per-shop staff limits are on (`AUTH_STAFF_LIMITS`). */
   limitStaff: boolean;
   /** The id of the "Pemilik Toko" role in the org's auth (422 when it is missing). */
@@ -96,7 +94,6 @@ export function createOwnersService(deps: OwnersDeps) {
           orgId,
           adding: found ? "existing" : "new",
           exempt: false,
-          enforced: deps.enforced,
           memberCount: async () => members.length,
         });
       }
@@ -147,8 +144,7 @@ export function createOwnersService(deps: OwnersDeps) {
 
     /**
      * Takes this shop (only) from an owner of it. With their last shop they leave the org too, as
-     * in the staff screen's revoke (auth first, so a refusal there changes nothing): a member with
-     * no access row would be made org-wide by the access backfill.
+     * in the staff screen's revoke (auth first, so a refusal there changes nothing).
      */
     async removeOwner(
       shopId: string,

@@ -4,7 +4,7 @@ import { type AuthService, AuthServiceError } from "../../integrations/auth-serv
 import { localMonthStart } from "../../lib/local-time.js";
 import { billingRepository } from "../billing/repository.js";
 import { memberAccessIn } from "../shop-access/grants.js";
-import { OWNER_ROLE_NAME } from "../shops/service.js";
+import { OWNER_ROLE_NAME } from "../shop-access/owner-role.js";
 import { platformOverviewRepository as repo } from "./repository.js";
 import type { PlatformOverview } from "./schema.js";
 

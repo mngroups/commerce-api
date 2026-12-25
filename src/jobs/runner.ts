@@ -12,7 +12,7 @@ import { settleStaleRefunds } from "../features/refunds/service.js";
 import { purgeDisconnectedShippingKeys } from "../features/shipping/accounts.js";
 import type { BookingService } from "../features/shipping/booking.js";
 import { deleteExpiredQuotes } from "../features/shipping/quotes.js";
-import { backfillOrgWide } from "../features/shops/access-backfill.js";
+import { narrowOwners } from "../features/shop-access/owner-tidy.js";
 import type { AuthService } from "../integrations/auth-service.js";
 import type { SecretBox } from "../lib/secret-box.js";
 import {
@@ -45,10 +45,10 @@ export type Jobs = {
   /** Asks about couriers whose webhook never came. */
   shipments(): Promise<number>;
   /**
-   * Marks current org members org-wide while `SHOP_ACCESS_ENFORCED` is off, so switching it on
-   * takes nobody's access away; a no-op (0) once it is on. Returns the members added.
+   * Takes org-wide access from everyone with the "Pemilik Toko" role (an owner uses only their
+   * own shops), wherever the role was given. Returns the owners narrowed.
    */
-  shopAccessBackfill(): Promise<number>;
+  shopAccessTidy(): Promise<number>;
   /** Daily Meta ad spend for every connected shop; answers how many shops synced. */
   adsSync(): Promise<number>;
 };
@@ -85,8 +85,12 @@ export function createJobs(deps: {
   alertEmail?: string;
   /** Seller gateways, for the `order.refund` job. */
   gateways?: GatewayRegistry;
-  /** The org-wide backfill: runs only while `enforced` is false. Unset = never runs. */
-  shopAccess?: { enforced: boolean; auth: Pick<AuthService, "listMembers"> };
+  /** For `shopAccessTidy`. Unset, or a single-shop deployment = never runs. */
+  shopAccess?: {
+    auth: Pick<AuthService, "listMembers">;
+    singleShopId?: string;
+    limitStaff?: boolean;
+  };
   /** Meta Marketing client (`null` = not set up) and the rollout list. */
   metaAds?: {
     meta: MetaMarketing | null;
@@ -155,11 +159,11 @@ export function createJobs(deps: {
       return drafts.created + drafts.updated + expired + overdue.pastDue + overdue.suspended;
     },
     shipments: () => recoverShipments(deps.db, deps.couriers.sync, new Date(), deps.log),
-    shopAccessBackfill: async () => {
-      if (!deps.shopAccess || deps.shopAccess.enforced) return 0;
-      const { lines, added, already } = await backfillOrgWide(deps.db, deps.shopAccess.auth);
-      deps.log?.info?.({ lines, added, already }, "shop access backfill");
-      return added;
+    shopAccessTidy: async () => {
+      if (!deps.shopAccess || deps.shopAccess.singleShopId) return 0;
+      const { narrowed, withoutShop } = await narrowOwners(deps.db, deps.shopAccess);
+      deps.log?.info?.({ narrowed, withoutShop }, "shop access tidy");
+      return narrowed.length;
     },
     adsSync: () =>
       deps.metaAds

@@ -10,7 +10,7 @@ const OTHER_ORG = "00000000-0000-4000-8000-0000000000f2";
 const SHOP_C = "00000000-0000-4000-8000-00000000000c";
 const SELLER = ["shop.settings:manage"];
 
-const h = setupApp({ SHOP_ACCESS_ENFORCED: "true", MEDIA_BASE_URL: "https://cdn.test/" });
+const h = setupApp({ MEDIA_BASE_URL: "https://cdn.test/" });
 
 async function shopIn(id: string, slug: string, orgId: string) {
   await seedShop(h().db, id, slug);

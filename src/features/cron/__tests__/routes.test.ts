@@ -18,7 +18,7 @@ async function app() {
       outbox: async () => 3,
       billing: async () => 4,
       shipments: async () => 5,
-      shopAccessBackfill: async () => 6,
+      shopAccessTidy: async () => 6,
       adsSync: async () => 6,
     },
   });

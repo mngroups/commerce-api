@@ -5,7 +5,6 @@ import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { orgWideMembers, outbox, shopAccess, shops } from "../../../db/schema/index.js";
 import { type AuthService, AuthServiceError } from "../../../integrations/auth-service.js";
 import { MESSAGES_MULTI_SHOP } from "../../shop-access/multi-shop.js";
-import { backfillOrgWide } from "../access-backfill.js";
 
 const auth = {
   listMembers: vi.fn<AuthService["listMembers"]>(),
@@ -15,10 +14,7 @@ const auth = {
   setMemberLimit: vi.fn<AuthService["setMemberLimit"]>(),
   removeMember: vi.fn<AuthService["removeMember"]>(),
 };
-const h = setupApp(
-  { AUTH_STAFF_LIMITS: "on", SHOP_ACCESS_ENFORCED: "true" },
-  { authService: auth as unknown as AuthService }
-);
+const h = setupApp({ AUTH_STAFF_LIMITS: "on" }, { authService: auth as unknown as AuthService });
 const OPERATOR = ["platform:all"];
 const ORG = "00000000-0000-4000-8000-0000000000a0";
 const ROLE = "00000000-0000-4000-8000-0000000000c1";
@@ -282,7 +278,7 @@ describe("DELETE /v1/platform/shops/:id/owners/:userId", () => {
     expect(auth.removeMember).not.toHaveBeenCalled();
   });
 
-  it("removes an owner from the org with their last shop, so the backfill cannot widen them", async () => {
+  it("removes an owner from the org with their last shop", async () => {
     let members = [person("o1", "Satu", OWNER_OF)];
     auth.listMembers.mockImplementation(async () => members);
     auth.removeMember.mockImplementation(async (_o, _a, userId) => {
@@ -294,8 +290,6 @@ describe("DELETE /v1/platform/shops/:id/owners/:userId", () => {
     expect(res.json().data).toEqual({ user_id: "o1" });
     expect(auth.removeMember).toHaveBeenCalledWith(ORG, "user-1", "o1");
     expect(await held("o1")).toEqual([]);
-    await backfillOrgWide(h().db, auth);
-    expect(await h().db.select().from(orgWideMembers)).toEqual([]);
   });
 
   it("keeps the grant when auth cannot remove the owner from the org", async () => {

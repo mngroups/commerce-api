@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import { seedOrgWide, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import {
@@ -171,6 +171,7 @@ describe("platform shops", () => {
     expect(on.json()).toMatchObject({ message: "Mode uji dinyalakan", data: { is_sandbox: true } });
     const events = await h().db.select().from(outbox).where(eq(outbox.topic, "storefront.changed"));
     expect(events.map((e) => e.shopId)).toEqual([SHOP]);
+    await seedOrgWide(h().db, "user-1");
     const settings = await h().app.inject({
       url: "/v1/shop/settings",
       headers: await h().as(["shop.settings:manage"]),

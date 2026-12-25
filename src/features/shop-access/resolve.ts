@@ -15,13 +15,13 @@ export const MESSAGES_SHOP_ACCESS = {
 const isUuid = (value: string) => z.uuid().safeParse(value).success;
 
 /**
- * The shop a member of `orgId` acts in. `requested` is the `X-Omza-Shop` header. With
- * `enforced` off every org member is org-wide (the rule before per-shop access). A
- * `singleShopId` deployment always acts in that shop.
+ * The shop a member of `orgId` acts in: one granted to them, or any shop of the org when they are
+ * org-wide. `requested` is the `X-Omza-Shop` header. A `singleShopId` deployment always acts in
+ * that shop.
  */
 export async function resolveShop(
   tx: Db,
-  p: { orgId: string; userId: string; requested?: string; enforced: boolean; singleShopId?: string }
+  p: { orgId: string; userId: string; requested?: string; singleShopId?: string }
 ): Promise<{ shopId: string; orgWide: boolean }> {
   const noAccess = () => new AppError(403, MESSAGES_SHOP_ACCESS.noAccess);
   if (p.requested !== undefined && !isUuid(p.requested)) throw noAccess();
@@ -33,9 +33,7 @@ export async function resolveShop(
     return { shopId: p.singleShopId, orgWide: true };
   }
 
-  const { orgWide, shops } = p.enforced
-    ? await accessibleShops(tx, p.orgId, p.userId)
-    : { orgWide: true, shops: await orgShops(tx, p.orgId) };
+  const { orgWide, shops } = await accessibleShops(tx, p.orgId, p.userId);
   if (p.requested !== undefined) {
     if (!shops.some((shop) => shop.id === p.requested)) throw noAccess();
     return { shopId: p.requested, orgWide };
@@ -54,14 +52,17 @@ export type MyShops = {
 /** The shops the caller may pick in their org, for the shop switcher. */
 export function myShops(
   db: Db,
-  p: { orgId: string; userId: string; enforced: boolean; mediaBaseUrl?: string }
+  p: { orgId: string; userId: string; singleShopId?: string; mediaBaseUrl?: string }
 ): Promise<MyShops> {
   const mediaUrl = mediaUrlOf(p.mediaBaseUrl);
   // system: shop access spans the org's shops; every query names the org.
   return withSystem(db, async (tx) => {
-    const { orgWide, shops } = p.enforced
-      ? await accessibleShops(tx, p.orgId, p.userId)
-      : { orgWide: true, shops: await orgShops(tx, p.orgId) };
+    const { orgWide, shops } = p.singleShopId
+      ? {
+          orgWide: true,
+          shops: (await orgShops(tx, p.orgId)).filter((shop) => shop.id === p.singleShopId),
+        }
+      : await accessibleShops(tx, p.orgId, p.userId);
     const logos = await logoKeys(
       tx,
       shops.map((shop) => shop.id)

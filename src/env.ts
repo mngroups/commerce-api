@@ -41,12 +41,6 @@ export const envSchema = z
     // `on`: send each shop's staff limit to monexa-auth, which enforces it. The client needs
     // the `members:limit` scope there first.
     AUTH_STAFF_LIMITS: z.enum(["on", "off"]).default("off"),
-    // true: a member acts only in shops granted to them (shop_access) or, if org-wide, in every
-    // shop of their org. false (until the backfill has run): every org member is org-wide.
-    SHOP_ACCESS_ENFORCED: z
-      .enum(["true", "false"])
-      .default("false")
-      .transform((value) => value === "true"),
 
     CORS_ORIGINS: list(),
     // Behind a proxy that sets X-Forwarded-For (load balancer, Vercel), so `request.ip`

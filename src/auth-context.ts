@@ -22,7 +22,7 @@ export type ShopCaller = {
 };
 
 /** What `shopCallerOf` needs, decorated on the app as `shopAccess`. */
-export type ShopAccessDeps = { db: Db; enforced: boolean; singleShopId?: string };
+export type ShopAccessDeps = { db: Db; singleShopId?: string };
 
 declare module "fastify" {
   interface FastifyInstance {
@@ -63,13 +63,13 @@ export function shopCallerOf(request: FastifyRequest): Promise<ShopCaller> {
 
 async function resolveCaller(request: FastifyRequest): Promise<ShopCaller> {
   const user = orgOf(request.user);
-  const { db, enforced, singleShopId } = request.server.shopAccess;
+  const { db, singleShopId } = request.server.shopAccess;
   const header = request.headers[SHOP_HEADER];
   // A repeated header is never a valid id; an empty one counts as absent.
   const requested = (Array.isArray(header) ? header.join(",") : header)?.trim() || undefined;
   // system: shop access spans the org's shops; resolveShop names the org in every query.
   const { shopId, orgWide } = await withSystem(db, (tx) =>
-    resolveShop(tx, { orgId: user.orgId, userId: user.id, requested, enforced, singleShopId })
+    resolveShop(tx, { orgId: user.orgId, userId: user.id, requested, singleShopId })
   );
   return {
     userId: user.id,

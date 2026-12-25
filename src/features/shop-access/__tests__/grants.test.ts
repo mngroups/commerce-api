@@ -106,7 +106,6 @@ describe("staff room per shop", () => {
     orgId?: string;
     adding?: "new" | "existing";
     exempt?: boolean;
-    enforced?: boolean;
     members?: number;
   }) =>
     assertStaffRoom(db, {
@@ -114,7 +113,6 @@ describe("staff room per shop", () => {
       orgId: p.orgId ?? ORG,
       adding: p.adding ?? "new",
       exempt: p.exempt ?? false,
-      enforced: p.enforced ?? true,
       memberCount: async () => p.members ?? 0,
     });
   const restricted = (shopId: string, n: number, orgId = ORG) =>
@@ -150,11 +148,6 @@ describe("staff room per shop", () => {
   it("lets an org-wide or already-granted person through a full shop", async () => {
     await restricted(SHOP_B, 1);
     await expect(check({ shopId: SHOP_B, exempt: true })).resolves.toBeUndefined();
-  });
-
-  it("checks nothing per shop while access is not enforced", async () => {
-    await restricted(SHOP_B, 3);
-    await expect(check({ shopId: SHOP_B, enforced: false })).resolves.toBeUndefined();
   });
 
   it("counts every member of a single-shop org, org-wide ones included", async () => {
