@@ -6,6 +6,7 @@ import {
   INVOICE_STATUSES,
 } from "../../db/schema/index.js";
 import { normalizePhone } from "../../lib/phone.js";
+import { snapPopupSchema } from "../billing/schema.js";
 
 export const MESSAGES_ADDONS = {
   notFound: "Add-on tidak ditemukan",
@@ -109,6 +110,7 @@ export const purchaseViewSchema = z.object({
     total: z.number(),
     due_at: z.string().nullable(),
     payment_url: z.string().nullable(),
+    popup: snapPopupSchema,
   }),
   created_at: z.string(),
   paid_at: z.string().nullable(),

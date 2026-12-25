@@ -3,6 +3,7 @@ import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import type { PlatformInvoiceLineRow, PlatformInvoiceRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
+import { type SnapPopup, snapPopupOf } from "../payments/snap-popup.js";
 import { type BuildResult, buildDrafts, MESSAGES_BILLING } from "./build.js";
 import { type IssueDeps, issueInvoice, voidInvoice } from "./issue.js";
 import { attentionOf } from "./overdue.js";
@@ -12,11 +13,28 @@ import type { AdjustmentBody, Attention, InvoiceView, PlatformInvoiceQuery } fro
 /** What a seller sees: a draft is not a bill yet. */
 const SELLER_STATUSES = ["issued", "paid", "void"] as const;
 
+/**
+ * The Snap popup for an open invoice whose link is still alive, on MN's Client Key; null
+ * otherwise (a dead token would open a failing popup).
+ */
+export function invoicePopup(
+  inv: Pick<PlatformInvoiceRow, "status" | "paymentUrl" | "paymentExpiresAt">,
+  clientKey: string | null,
+  now: Date
+): SnapPopup | null {
+  if (inv.status !== "issued") return null;
+  if (inv.paymentExpiresAt && inv.paymentExpiresAt <= now) return null;
+  return snapPopupOf(inv.paymentUrl, clientKey);
+}
+
+/** `clientKey` only for seller views: operators do not pay. */
 export function toInvoiceView(
   inv: PlatformInvoiceRow,
   shopName: string,
   lines: PlatformInvoiceLineRow[],
-  purchaseIds: Map<string, string> = new Map()
+  purchaseIds: Map<string, string> = new Map(),
+  clientKey: string | null = null,
+  now: Date = new Date()
 ): InvoiceView {
   return {
     id: inv.id,
@@ -32,6 +50,7 @@ export function toInvoiceView(
     issued_at: inv.issuedAt?.toISOString() ?? null,
     paid_at: inv.paidAt?.toISOString() ?? null,
     payment_url: inv.paymentUrl,
+    popup: invoicePopup(inv, clientKey, now),
     lines: lines
       .filter((l) => l.invoiceId === inv.id)
       .map((l) => ({
@@ -45,24 +64,33 @@ export function toInvoiceView(
   };
 }
 
-async function viewsOf(tx: Db, rows: { invoice: PlatformInvoiceRow; shopName: string }[]) {
+async function viewsOf(
+  tx: Db,
+  rows: { invoice: PlatformInvoiceRow; shopName: string }[],
+  clientKey: string | null = null
+) {
   const ids = rows.map((r) => r.invoice.id);
   const [lines, purchaseIds] = await Promise.all([
     repo.lines(tx, ids),
     repo.addonPurchaseIds(tx, ids),
   ]);
-  return rows.map((r) => toInvoiceView(r.invoice, r.shopName, lines, purchaseIds));
+  return rows.map((r) => toInvoiceView(r.invoice, r.shopName, lines, purchaseIds, clientKey));
 }
 
 /** One invoice as a view (any status); throws 404 when missing. */
-export async function invoiceView(tx: Db, id: string): Promise<InvoiceView> {
+export async function invoiceView(
+  tx: Db,
+  id: string,
+  clientKey: string | null = null
+): Promise<InvoiceView> {
   const inv = await repo.byId(tx, id);
   if (!inv) throw new AppError(404, MESSAGES_BILLING.notFound);
   return toInvoiceView(
     inv,
     await repo.shopName(tx, inv.shopId),
     await repo.lines(tx, [inv.id]),
-    await repo.addonPurchaseIds(tx, [inv.id])
+    await repo.addonPurchaseIds(tx, [inv.id]),
+    clientKey
   );
 }
 
@@ -75,6 +103,7 @@ async function draftOrFail(tx: Db, id: string): Promise<PlatformInvoiceRow> {
 
 export function createBillingService(db: Db, deps: Partial<IssueDeps> = {}) {
   const issueDeps: IssueDeps = { credentials: null, ...deps };
+  const sellerKey = issueDeps.clientKey ?? null;
   const viewById = (id: string) =>
     // system: operators read any shop's invoice after acting on it.
     withSystem(db, (tx) => invoiceView(tx, id));
@@ -103,16 +132,35 @@ export function createBillingService(db: Db, deps: Partial<IssueDeps> = {}) {
           offset: (q.page - 1) * q.page_size,
           limit: q.page_size,
         });
-        return { items: await viewsOf(tx, rows), total };
+        return { items: await viewsOf(tx, rows, sellerKey), total };
       });
     },
 
     sellerGet(caller: ShopCaller, id: string): Promise<InvoiceView> {
       return withShop(db, caller.shopId, async (tx) => {
-        const view = await invoiceView(tx, id).catch(() => null);
+        const view = await invoiceView(tx, id, sellerKey).catch(() => null);
         if (!view || view.status === "draft") throw new AppError(404, MESSAGES_BILLING.notFound);
         return view;
       });
+    },
+
+    /**
+     * Seller: a live payment link for their own open invoice, renewing an expired one
+     * (Midtrans caps a link at 7 days, a monthly invoice runs longer).
+     */
+    async sellerPay(caller: ShopCaller, id: string): Promise<InvoiceView> {
+      const current = await withShop(db, caller.shopId, (tx) => repo.byId(tx, id));
+      if (!current || current.shopId !== caller.shopId || current.status === "draft") {
+        throw new AppError(404, MESSAGES_BILLING.notFound);
+      }
+      if (current.status !== "issued") throw new AppError(422, MESSAGES_BILLING.notIssued);
+      const now = new Date();
+      await issueInvoice(db, id, now, issueDeps);
+      // A gateway failure keeps the old row: an expired link must not pass as a payable one.
+      const after = await withShop(db, caller.shopId, (tx) => repo.byId(tx, id));
+      const live = after?.paymentUrl && !(after.paymentExpiresAt && after.paymentExpiresAt <= now);
+      if (!live) throw new AppError(502, MESSAGES_BILLING.linkFailed);
+      return withShop(db, caller.shopId, (tx) => invoiceView(tx, id, sellerKey));
     },
 
     platformList(q: PlatformInvoiceQuery) {

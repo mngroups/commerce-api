@@ -15,7 +15,7 @@ import { enqueue } from "../../jobs/outbox.js";
 import { newToken } from "../../lib/tokens.js";
 import { variantLabel } from "../cart/service.js";
 import { type MailContent, mailPayload } from "../mail/content.js";
-import { clientKeyMode } from "../payments/key-mode.js";
+import { snapPopupOf } from "../payments/snap-popup.js";
 import { graduateIfEarned } from "../protection/trial.js";
 import { refundViaApi } from "../refunds/refundable.js";
 import { MESSAGES_STOCK, recordMovement } from "../stock/service.js";
@@ -305,23 +305,15 @@ export function maskAddress(address: Record<string, string>): string {
 }
 
 /**
- * Midtrans Snap in a popup: the Snap token ends the hosted page's URL
- * (`…/snap/v4/redirection/<token>`), so the stored link is enough. Only for an open payment
- * of an account with a Client Key; anything else keeps the hosted page.
+ * Midtrans Snap in a popup, read off the stored link. Only for an open payment of an account
+ * with a Client Key; anything else keeps the hosted page.
  */
 export function snapPopup(
   order: OrderRow,
   clientKey: string | null
 ): StoreOrder["payment"]["popup"] {
   if (order.paymentMethod !== "midtrans" || order.status !== "pending_payment") return null;
-  const token = order.paymentUrl?.match(/\/snap\/v\d+\/redirection\/([^/?#]+)/)?.[1];
-  if (!token || !clientKey) return null;
-  return {
-    provider: "midtrans",
-    token,
-    client_key: clientKey,
-    sandbox: clientKeyMode(clientKey) === "sandbox",
-  };
+  return snapPopupOf(order.paymentUrl, clientKey);
 }
 
 /**

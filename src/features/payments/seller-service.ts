@@ -22,7 +22,7 @@ export type PaymentAccountView = {
 
 export type ConnectBody =
   | { provider: "xendit"; secret_key: string; callback_token: string }
-  | { provider: "midtrans"; server_key: string; signature_key: string; client_key?: string };
+  | { provider: "midtrans"; server_key: string; signature_key: string; client_key: string };
 
 /** Midtrans: the server key calls the API, the Signature Secret Key verifies notifications. */
 const credentialsOfBody = (body: ConnectBody) =>
@@ -66,7 +66,7 @@ export function createPaymentAccountService(
       const gateway = deps.gateways[body.provider];
       if (!gateway) throw new AppError(503, MESSAGES_PAYMENTS.unavailable);
       const credentials = credentialsOfBody(body);
-      const clientKey = (body.provider === "midtrans" && body.client_key) || null;
+      const clientKey = body.provider === "midtrans" ? body.client_key : null;
       if (clientKey && clientKeyMode(clientKey) !== paymentKeyMode(body.provider, credentials)) {
         throw new AppError(422, MESSAGES_KEY_MODE.clientKeyMismatch);
       }

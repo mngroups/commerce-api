@@ -77,7 +77,27 @@ describe("Omza billing on MN's Midtrans account", () => {
         { PLATFORM_PAYMENT_PROVIDER: "midtrans", PLATFORM_MIDTRANS_SERVER_KEY: "k" },
         gateways
       )
-    ).toEqual({ gateway: gateways.midtrans, credentials: { secretKey: "k", callbackToken: "" } });
+    ).toEqual({
+      gateway: gateways.midtrans,
+      credentials: { secretKey: "k", callbackToken: "" },
+      clientKey: null,
+    });
+    expect(
+      platformPayment(
+        {
+          PLATFORM_PAYMENT_PROVIDER: "midtrans",
+          PLATFORM_MIDTRANS_SERVER_KEY: "SB-Mid-server-a",
+          PLATFORM_MIDTRANS_CLIENT_KEY: "SB-Mid-client-a",
+        },
+        gateways
+      ).clientKey
+    ).toBe("SB-Mid-client-a");
+    expect(
+      platformPayment(
+        { PLATFORM_PAYMENT_PROVIDER: "xendit", PLATFORM_MIDTRANS_CLIENT_KEY: "SB-Mid-client-a" },
+        gateways
+      ).clientKey
+    ).toBeNull();
     expect(
       platformPayment(
         {

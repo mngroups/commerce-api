@@ -29,8 +29,12 @@ export const connectBodySchema = z.discriminatedUnion("provider", [
     server_key: z.string().trim().min(1).max(200),
     // Signs notifications since 2026-10-28 (Settings → Access Keys → Signature Secret Key).
     signature_key: z.string().trim().min(1).max(200),
-    /** Optional: opens Snap in a popup on the storefront instead of Midtrans' own page. */
-    client_key: z.string().trim().max(200).optional(),
+    /** Required: buyers pay in the Snap popup on the storefront, not on Midtrans' own page. */
+    client_key: z
+      .string({ error: "Client Key wajib diisi" })
+      .trim()
+      .min(1, "Client Key wajib diisi")
+      .max(200),
   }),
 ]);
 

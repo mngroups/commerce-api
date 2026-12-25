@@ -13,6 +13,8 @@ export const MESSAGES_BILLING = {
   cannotVoid: "Tagihan ini tidak bisa dibatalkan",
   addonVoid: "Tagihan add-on dibatalkan dari halaman Add-ons toko",
   addonPayWindow: "Batas pembayaran add-on ini sudah lewat",
+  notIssued: "Tagihan ini sudah lunas atau dibatalkan",
+  linkFailed: "Link pembayaran belum bisa dibuat, coba lagi",
 } as const;
 
 export type BuildResult = { created: number; updated: number; skipped: number };

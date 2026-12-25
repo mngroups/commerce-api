@@ -5,6 +5,7 @@ import type { AddonFormField, AddonPurchaseStatus, AddonRow } from "../../db/sch
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { isUniqueViolation } from "../../lib/db-errors.js";
 import type { IssueDeps } from "../billing/issue.js";
+import { invoicePopup } from "../billing/service.js";
 import { blockedReason, buyAddon, cancelAwaiting, payAgain, sellerCancel } from "./purchase.js";
 import { type PurchaseWithInvoice, addonsRepository as repo } from "./repository.js";
 import {
@@ -33,7 +34,12 @@ export function toAddonView(a: AddonRow): AddonView {
   };
 }
 
-export function toPurchaseView({ purchase: p, invoice: inv, addonCode }: PurchaseWithInvoice) {
+/** `clientKey` (MN's Midtrans Client Key) only for seller views: operators do not pay. */
+export function toPurchaseView(
+  { purchase: p, invoice: inv, addonCode }: PurchaseWithInvoice,
+  clientKey: string | null = null,
+  now: Date = new Date()
+) {
   return {
     id: p.id,
     addon_code: addonCode,
@@ -51,6 +57,7 @@ export function toPurchaseView({ purchase: p, invoice: inv, addonCode }: Purchas
       total: inv.total,
       due_at: iso(inv.dueAt),
       payment_url: inv.status === "issued" ? inv.paymentUrl : null,
+      popup: invoicePopup(inv, clientKey, now),
     },
     created_at: p.createdAt.toISOString(),
     paid_at: iso(p.paidAt),
@@ -73,12 +80,13 @@ const toAddonValues = (b: AddonPatch) => ({
 
 export function createAddonsService(db: Db, deps: Partial<IssueDeps> = {}) {
   const issueDeps: IssueDeps = { credentials: null, ...deps };
+  const sellerKey = issueDeps.clientKey ?? null;
 
   const sellerView = async (caller: ShopCaller, id: string): Promise<PurchaseView> =>
     withShop(db, caller.shopId, async (tx) => {
       const row = await repo.purchase(tx, id, { shopId: caller.shopId });
       if (!row) throw new AppError(404, MESSAGES_ADDONS.purchaseNotFound);
-      return toPurchaseView(row);
+      return toPurchaseView(row, sellerKey);
     });
 
   async function saveAddon(write: (tx: Db) => Promise<AddonRow | null>): Promise<AddonView> {
@@ -159,7 +167,7 @@ export function createAddonsService(db: Db, deps: Partial<IssueDeps> = {}) {
           offset: (q.page - 1) * q.page_size,
           limit: q.page_size,
         });
-        return { items: rows.map(toPurchaseView), total };
+        return { items: rows.map((r) => toPurchaseView(r, sellerKey)), total };
       });
     },
 

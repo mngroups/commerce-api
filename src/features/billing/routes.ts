@@ -51,6 +51,20 @@ export const billingRoutes: FastifyPluginAsyncZod<{ service: BillingService }> =
     }
   );
 
+  app.post(
+    "/v1/shop/billing/invoices/:id/pay",
+    {
+      ...seller,
+      schema: {
+        params: invoiceIdParamsSchema,
+        response: { 200: envelopeSchema(invoiceViewSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await service.sellerPay(await shopCallerOf(request), request.params.id));
+    }
+  );
+
   app.get(
     "/v1/platform/billing/invoices",
     {

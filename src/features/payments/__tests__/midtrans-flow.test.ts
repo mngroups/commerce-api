@@ -56,6 +56,7 @@ const connect = async (serverKey = SERVER_KEY, extra: Record<string, string> = {
       provider: "midtrans",
       server_key: serverKey,
       signature_key: SIGNATURE_KEY,
+      client_key: serverKey.startsWith("SB-") ? "SB-Mid-client-SHOP" : "Mid-client-SHOP",
       ...extra,
     },
   });
@@ -246,8 +247,9 @@ describe("Midtrans as a shop's gateway", () => {
     expect(paid.json().data.payment.url).toBe((await pay(id))?.paymentUrl);
   });
 
-  it("keeps the hosted page without a Client Key", async () => {
+  it("keeps the hosted page for an account connected before the Client Key was required", async () => {
     await connect();
+    await h().db.update(shopPaymentAccounts).set({ clientKey: null });
     const { variant } = await seedProduct(h().db, SHOP_A, { onHand: 5, price: 50000 });
     const cart = await store.newCart();
     await store.add(cart, variant.id, 1);
@@ -259,6 +261,26 @@ describe("Midtrans as a shop's gateway", () => {
     });
     expect(paid.json().data.payment.popup).toBeNull();
     expect(paid.json().data.payment.url).toContain("/snap/v4/redirection/");
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["empty", "  "],
+  ])("refuses a Midtrans connect with the Client Key %s", async (_why, clientKey) => {
+    const res = await h().app.inject({
+      method: "PUT",
+      url: "/v1/shop/payment-account",
+      headers: await h().as(SETTINGS),
+      payload: {
+        provider: "midtrans",
+        server_key: SERVER_KEY,
+        signature_key: SIGNATURE_KEY,
+        ...(clientKey !== undefined && { client_key: clientKey }),
+      },
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toContain("Client Key wajib diisi");
+    expect(await h().db.select().from(shopPaymentAccounts)).toHaveLength(0);
   });
 
   it("refuses a Client Key from the other environment", async () => {
