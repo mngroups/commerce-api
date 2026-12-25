@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import {
   orders,
+  orgWideMembers,
   type PlanCode,
   platformCategories,
   products,
@@ -17,12 +18,16 @@ import {
 } from "../db/schema/index.js";
 import { SHOP_A, SHOP_B } from "./helpers.js";
 
-/** Inserts a shop row (bypassing RLS; tests run as the table owner). */
+/**
+ * Inserts a shop row (bypassing RLS; tests run as the table owner) in an org of the same id,
+ * where the harness's default user (`user-1`) works in every shop.
+ */
 export async function seedShop(db: Db, id = SHOP_A, slug = id === SHOP_B ? "toko-b" : "toko-a") {
   const [shop] = await db
     .insert(shops)
     .values({ id, orgId: id, slug, name: `Toko ${slug}`, trialGraduatedAt: new Date() })
     .returning();
+  await db.insert(orgWideMembers).values({ orgId: id, userId: "user-1" });
   const [ownStore] = await db
     .insert(salesChannels)
     .values({ shopId: id, type: "own_store", name: "Toko Online" })
@@ -162,4 +167,9 @@ export async function seedConsent(
     })
     .returning();
   return row!;
+}
+
+/** Lets `userId` work in every shop of `orgId` (the seeded org of the same id as the shop). */
+export async function seedOrgWide(db: Db, userId: string, orgId = SHOP_A): Promise<void> {
+  await db.insert(orgWideMembers).values({ orgId, userId }).onConflictDoNothing();
 }

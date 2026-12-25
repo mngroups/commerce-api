@@ -1,5 +1,10 @@
 import { eq } from "drizzle-orm";
-import { markSandbox, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import {
+  markSandbox,
+  seedOrgWide,
+  seedShop,
+  seedSubscription,
+} from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import {
@@ -79,6 +84,8 @@ beforeEach(async () => {
   fake.exchangeFails = false;
   await seedShop(h().db, SHOP_A);
   await seedShop(h().db, SHOP_B);
+  await seedOrgWide(h().db, "u-1");
+  await seedOrgWide(h().db, "victim");
   await seedSubscription(h().db, SHOP_A);
   await seedSubscription(h().db, SHOP_B);
 });

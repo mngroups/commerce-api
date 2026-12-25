@@ -12,6 +12,7 @@ import { assertCanUseDomain, startSubscription } from "../plans/service.js";
 import { inTrial } from "../protection/trial.js";
 import { grantShop, memberAccessIn } from "../shop-access/grants.js";
 import { assertMayHoldShop } from "../shop-access/multi-shop.js";
+import { OWNER_ROLE_NAME } from "../shop-access/owner-role.js";
 import { createOwnersService } from "./owners.js";
 import type { ShopsRepository } from "./repository.js";
 import type {
@@ -34,7 +35,6 @@ export const MESSAGES_SHOPS = {
 } as const;
 
 /** The role in monexa-auth that a client's owner gets: shop permissions only. */
-export const OWNER_ROLE_NAME = "Pemilik Toko";
 
 export const toSettings = (row: ShopRow): ShopSettings => ({
   id: row.id,
@@ -74,8 +74,6 @@ export function createShopsService(
     singleShopId?: string;
     allowPrivateRevalidate?: boolean;
     syncStaff?: boolean;
-    /** `SHOP_ACCESS_ENFORCED`: how the staff-room check counts members of several shops. */
-    enforced?: boolean;
     /** Needed only to add an owner with a new shop. */
     auth?: AuthService;
     revalidateNow?: RevalidateNow;
@@ -182,7 +180,6 @@ export function createShopsService(
   const owners = createOwnersService({
     db,
     auth: opts.auth,
-    enforced: Boolean(opts.enforced),
     limitStaff: Boolean(opts.syncStaff),
     ownerRole,
     shop: async (id) => {

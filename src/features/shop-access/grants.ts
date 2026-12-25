@@ -110,8 +110,6 @@ export async function assertStaffRoom(
     adding: "new" | "existing";
     /** The person is org-wide, or already holds this shop. */
     exempt: boolean;
-    /** Several shops: whether per-shop access is on; off, nobody is restricted. */
-    enforced: boolean;
     memberCount: () => Promise<number>;
   }
 ): Promise<void> {
@@ -120,14 +118,14 @@ export async function assertStaffRoom(
     const max = (await limitsFor(tx, p.shopId, { singleShop: false }))?.limits.max_staff ?? null;
     if (max === null) return null;
     const multi = (await orgShops(tx, p.orgId)).length > 1;
-    const used = multi && !p.exempt && p.enforced ? await shopRestrictedCount(tx, p.shopId) : 0;
+    const used = multi && !p.exempt ? await shopRestrictedCount(tx, p.shopId) : 0;
     const next = await upgradeName(tx, (l) => l.max_staff === null || l.max_staff > max);
     return { max, multi, used, next };
   });
   if (!room) return;
   let used = room.used;
   if (room.multi) {
-    if (p.exempt || !p.enforced) return;
+    if (p.exempt) return;
   } else {
     if (p.adding === "existing") return;
     used = await p.memberCount();

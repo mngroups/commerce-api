@@ -32,7 +32,7 @@ const request = (
   ({
     user: u,
     headers,
-    server: { shopAccess: { db, enforced: false } },
+    server: { shopAccess: { db } },
   }) as unknown as FastifyRequest;
 
 async function caught(run: Promise<unknown>): Promise<{ code: number; message: string }> {

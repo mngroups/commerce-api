@@ -1,4 +1,4 @@
-import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import { seedOrgWide, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import type { MetaMarketing } from "../../../adapters/ads/meta-marketing.js";
@@ -26,6 +26,7 @@ const MANAGE = ["shop.settings:manage"];
 async function seed(db: Parameters<typeof seedShop>[0]) {
   await seedShop(db, SHOP_A);
   await seedShop(db, SHOP_B);
+  await seedOrgWide(db, "u");
   await seedSubscription(db, SHOP_A);
 }
 

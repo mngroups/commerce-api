@@ -221,7 +221,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // Before any seller route: `shopCallerOf` reads it through `request.server`.
   app.decorate("shopAccess", {
     db: opts.db,
-    enforced: env.SHOP_ACCESS_ENFORCED,
     singleShopId: env.SINGLE_SHOP_ID,
   });
   await app.register(shopAccessRoutes, { mediaBaseUrl: env.MEDIA_BASE_URL });
@@ -249,7 +248,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     // Dev storefronts run on http://localhost; production may only call public https hosts.
     allowPrivateRevalidate: env.NODE_ENV !== "production",
     syncStaff,
-    enforced: env.SHOP_ACCESS_ENFORCED,
     auth: authService,
     revalidateNow,
     log: app.log,
@@ -272,7 +270,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(staffRoutes, {
     service: createStaffService(authService, {
       db: opts.db,
-      enforced: env.SHOP_ACCESS_ENFORCED,
+      singleShopId: env.SINGLE_SHOP_ID,
       limitStaff: syncStaff,
       log: app.log,
     }),
@@ -444,7 +442,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       indexnowKey: env.INDEXNOW_KEY,
       alertEmail: env.PLATFORM_ALERT_EMAIL,
       gateways,
-      shopAccess: { enforced: env.SHOP_ACCESS_ENFORCED, auth: authService },
+      shopAccess: {
+        auth: authService,
+        singleShopId: env.SINGLE_SHOP_ID,
+        limitStaff: syncStaff,
+      },
       metaAds: { meta: metaMarketing, env, singleShopId: env.SINGLE_SHOP_ID },
     }),
   });

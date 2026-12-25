@@ -26,8 +26,10 @@ export const shopAccessRoutes: FastifyPluginAsyncZod<{ mediaBaseUrl?: string }> 
     { schema: { response: { 200: envelopeSchema(myShopsSchema) } } },
     async (request, reply) => {
       const user = orgOf(request.user);
-      const { db, enforced } = app.shopAccess;
-      reply.ok(await myShops(db, { orgId: user.orgId, userId: user.id, enforced, mediaBaseUrl }));
+      const { db, singleShopId } = app.shopAccess;
+      reply.ok(
+        await myShops(db, { orgId: user.orgId, userId: user.id, singleShopId, mediaBaseUrl })
+      );
     }
   );
 };

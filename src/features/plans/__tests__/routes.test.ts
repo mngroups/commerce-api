@@ -196,7 +196,7 @@ describe("GET /v1/shop/plan/staff", () => {
   const on = setupApp({ AUTH_STAFF_LIMITS: "on" }, injected);
   const off = setupApp({}, injected);
   const single = setupApp({ AUTH_STAFF_LIMITS: "on", SINGLE_SHOP_ID: SHOP_A }, injected);
-  const enforced = setupApp({ AUTH_STAFF_LIMITS: "on", SHOP_ACCESS_ENFORCED: "true" }, injected);
+  const enforced = setupApp({ AUTH_STAFF_LIMITS: "on" }, injected);
   beforeEach(() => void getMemberLimit.mockReset());
 
   const staff = async (app: typeof on, permissions = VIEW) =>
@@ -278,7 +278,8 @@ describe("GET /v1/shop/plan/staff", () => {
     beforeEach(async () => {
       await tumbuh(enforced);
       await setMaxStaff(3);
-      await enforced().db.insert(orgWideMembers).values({ orgId: SHOP_A, userId: PARTNER });
+      // PARTNER is the one org-wide member.
+      await enforced().db.update(orgWideMembers).set({ userId: PARTNER });
       await enforced()
         .db.insert(shopAccess)
         .values({ orgId: SHOP_A, userId: CLIENT, shopId: SHOP_A });

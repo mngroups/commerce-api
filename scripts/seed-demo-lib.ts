@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { ShopCaller } from "../src/auth-context.js";
 import type { Db } from "../src/db/client.js";
-import { categories, products, shops, vouchers } from "../src/db/schema/index.js";
+import { categories, orgWideMembers, products, shops, vouchers } from "../src/db/schema/index.js";
 import { createCatalogService } from "../src/features/catalog/service.js";
 import { createShopsRepository } from "../src/features/shops/repository.js";
 import { createShopsService } from "../src/features/shops/service.js";
@@ -88,6 +88,13 @@ export async function seedDemo(db: Db): Promise<{ created: string[] }> {
     permissions: new Set<string>(),
   };
   const shopsService = createShopsService(db, createShopsRepository(), {});
+  // The dev issuer's users (dev/issuer.json) work in every shop of the demo org.
+  await db
+    .insert(orgWideMembers)
+    .values(
+      ["dev-owner", "dev-staff", "dev-operator"].map((userId) => ({ orgId: DEMO_SHOP_ID, userId }))
+    )
+    .onConflictDoNothing();
   const [shop] = await db.select().from(shops).where(eq(shops.id, DEMO_SHOP_ID));
   if (!shop) {
     await shopsService.create(

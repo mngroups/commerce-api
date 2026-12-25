@@ -39,8 +39,8 @@ async function rejection(p: Parameters<typeof resolveShop>[1]) {
   return { code: err.code, message: err.message, details: err.details };
 }
 
-describe("resolveShop (enforced)", () => {
-  const base = { orgId: ORG, userId: USER, enforced: true };
+describe("resolveShop", () => {
+  const base = { orgId: ORG, userId: USER };
 
   it("without a header, uses the only accessible shop", async () => {
     await shopIn(SHOP_A, "toko-a", ORG);
@@ -122,47 +122,20 @@ describe("resolveShop (enforced)", () => {
   });
 });
 
-describe("resolveShop (not enforced: today's rule)", () => {
-  const base = { orgId: ORG, userId: USER, enforced: false };
-
-  it("a member with no rows acts in the org's one shop, org-wide", async () => {
-    await shopIn(SHOP_A, "toko-a", ORG);
-    expect(await resolveShop(db, base)).toEqual({ shopId: SHOP_A, orgWide: true });
-  });
-
-  it("still asks to pick among several and refuses other orgs' shops", async () => {
+describe("resolveShop (single shop)", () => {
+  it("uses the pinned shop without a header, even when ungranted", async () => {
     await shopIn(SHOP_A, "toko-a", ORG);
     await shopIn(SHOP_B, "toko-b", ORG);
-    await shopIn(SHOP_C, "toko-c", OTHER_ORG);
-    expect(await rejection(base)).toMatchObject({ code: 400 });
-    expect(await rejection({ ...base, requested: SHOP_C })).toMatchObject({ code: 403 });
-    expect(await resolveShop(db, { ...base, requested: SHOP_B })).toEqual({
-      shopId: SHOP_B,
+    expect(await resolveShop(db, { orgId: ORG, userId: USER, singleShopId: SHOP_A })).toEqual({
+      shopId: SHOP_A,
       orgWide: true,
     });
-  });
-
-  it("an org without a shop gets 403 'Belum ada toko untuk akun ini'", async () => {
-    expect(await rejection(base)).toMatchObject({
-      code: 403,
-      message: MESSAGES_SHOP_ACCESS.noShop,
-    });
-  });
-});
-
-describe("resolveShop (single shop)", () => {
-  it("uses the pinned shop without a header, even when enforced and ungranted", async () => {
-    await shopIn(SHOP_A, "toko-a", ORG);
-    await shopIn(SHOP_B, "toko-b", ORG);
-    expect(
-      await resolveShop(db, { orgId: ORG, userId: USER, enforced: true, singleShopId: SHOP_A })
-    ).toEqual({ shopId: SHOP_A, orgWide: true });
   });
 
   it("refuses a header naming another shop, or a token of another org", async () => {
     await shopIn(SHOP_A, "toko-a", ORG);
     await shopIn(SHOP_B, "toko-b", ORG);
-    const p = { orgId: ORG, userId: USER, enforced: true, singleShopId: SHOP_A };
+    const p = { orgId: ORG, userId: USER, singleShopId: SHOP_A };
     expect(await rejection({ ...p, requested: SHOP_B })).toMatchObject({ code: 403 });
     expect(await rejection({ ...p, orgId: OTHER_ORG })).toMatchObject({
       code: 403,
