@@ -14,6 +14,7 @@ import type { BookingService } from "../features/shipping/booking.js";
 import { deleteExpiredQuotes } from "../features/shipping/quotes.js";
 import { narrowOwners } from "../features/shop-access/owner-tidy.js";
 import type { AuthService } from "../integrations/auth-service.js";
+import type { StorefrontDomains } from "../integrations/vercel-domains.js";
 import type { SecretBox } from "../lib/secret-box.js";
 import {
   createChannelSender,
@@ -91,6 +92,8 @@ export function createJobs(deps: {
     singleShopId?: string;
     limitStaff?: boolean;
   };
+  /** Registers shop addresses on Vercel; `null` = by hand. */
+  domains?: StorefrontDomains | null;
   /** Meta Marketing client (`null` = not set up) and the rollout list. */
   metaAds?: {
     meta: MetaMarketing | null;
@@ -112,6 +115,7 @@ export function createJobs(deps: {
     indexnowKey: deps.indexnowKey,
     alertEmail: deps.alertEmail,
     gateways: deps.gateways,
+    domains: deps.domains,
     metaAds: deps.metaAds,
   });
   return {

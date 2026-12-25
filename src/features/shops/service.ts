@@ -5,6 +5,7 @@ import type { Db } from "../../db/client.js";
 import type { SalesChannelRow, ShopRow } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { type AuthService, AuthServiceError } from "../../integrations/auth-service.js";
+import type { StorefrontDomains } from "../../integrations/vercel-domains.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { type RevalidateNow, revalidateAfterCommit } from "../../jobs/revalidate.js";
 import { isPublicHttpsUrl } from "../../lib/public-url.js";
@@ -76,6 +77,8 @@ export function createShopsService(
     syncStaff?: boolean;
     /** Needed only to add an owner with a new shop. */
     auth?: AuthService;
+    /** Registers the new shop's address on Vercel; `null` = by hand. */
+    domains?: StorefrontDomains | null;
     revalidateNow?: RevalidateNow;
     log?: { warn(obj: object, msg: string): void };
   }
@@ -216,6 +219,7 @@ export function createShopsService(
           plan: body.plan_code,
         });
       }
+      const host = opts.domains?.hostOf(body.slug);
       // system: platform operator creates a tenant and its default channels.
       const row = await withSystem(db, async (tx) => {
         if (await repo.findClash(tx, body.slug)) {
@@ -241,8 +245,18 @@ export function createShopsService(
           now: new Date(),
           syncStaff: Boolean(opts.syncStaff),
         });
+        if (host) {
+          await enqueue(tx, { shopId: shop.id, topic: "shop.domain_needed", payload: { host } });
+        }
         return shop;
       });
+      // Right away, so the address opens within minutes. The queued event above tries again if
+      // this fails, and does no harm if it worked.
+      if (host) {
+        await opts.domains?.add(host).catch((err: unknown) => {
+          opts.log?.warn({ shopId: row.id, host, err }, "shop address not registered yet");
+        });
+      }
       const settings: CreatedShop = toSettings(row);
       if (body.owner_email && ownerRoleId && body.owner_name) {
         settings.owner_temporary_password = await addOwner(row, actor, {

@@ -85,6 +85,12 @@ export const envSchema = z
     // SaaS: `<slug><suffix>` hosts resolve to that shop, e.g. `.monexa.shop`.
     PLATFORM_HOST_SUFFIX: z.string().startsWith(".").optional(),
 
+    // Registers each new shop's `<slug><suffix>` on the storefront's Vercel project (its id or
+    // name). Token and project go together; the team id too when a team owns the project.
+    VERCEL_DOMAINS_TOKEN: z.string().min(1).optional(),
+    VERCEL_STOREFRONT_PROJECT: z.string().min(1).optional(),
+    VERCEL_TEAM_ID: z.string().min(1).optional(),
+
     // Store API buyer login.
     OTP_TTL_SECONDS: int(300),
     BUYER_SESSION_DAYS: int(30),
@@ -195,6 +201,13 @@ export const envSchema = z
         ],
         message:
           "PLATFORM_XENDIT_SECRET_KEY and PLATFORM_XENDIT_CALLBACK_TOKEN must be set together",
+      });
+    }
+    if (Boolean(env.VERCEL_DOMAINS_TOKEN) !== Boolean(env.VERCEL_STOREFRONT_PROJECT)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [env.VERCEL_DOMAINS_TOKEN ? "VERCEL_STOREFRONT_PROJECT" : "VERCEL_DOMAINS_TOKEN"],
+        message: "VERCEL_DOMAINS_TOKEN and VERCEL_STOREFRONT_PROJECT must be set together",
       });
     }
     if (Boolean(env.META_APP_ID) !== Boolean(env.META_APP_SECRET)) {

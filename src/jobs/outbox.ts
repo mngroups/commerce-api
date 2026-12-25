@@ -14,6 +14,8 @@ export type OutboxTopic =
   | "order.refund"
   | "operator.alert"
   | "shop.consent_changed"
+  // Payload `{ host }`: the new shop's address, to register on Vercel.
+  | "shop.domain_needed"
   // Payload `{ shopId }`.
   | "meta_ads.sync";
 

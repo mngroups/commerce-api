@@ -436,3 +436,62 @@ describe("creating a shop queues the org's staff limit", () => {
     expect(events.map((e) => e.payload)).toEqual([{ org_id: ORG }, { org_id: ORG }]);
   });
 });
+
+describe("a new shop's address", () => {
+  const vercel = vi.fn<typeof fetch>();
+  const v = setupApp(
+    {
+      PLATFORM_HOST_SUFFIX: ".omza.test",
+      VERCEL_DOMAINS_TOKEN: "tok",
+      VERCEL_STOREFRONT_PROJECT: "omza-storefront",
+      CRON_SECRET: "test-cron-secret-0001",
+    },
+    { authService: auth as unknown as AuthService, fetch: vercel }
+  );
+  const create = async () =>
+    v().app.inject({
+      method: "POST",
+      url: "/v1/platform/shops",
+      headers: await v().as(OPERATOR),
+      payload: { org_id: ORG, slug: "toko-baru", name: "Toko Baru" },
+    });
+  const drain = () =>
+    v().app.inject({
+      url: "/internal/cron/outbox",
+      headers: { authorization: "Bearer test-cron-secret-0001" },
+    });
+  const event = async () =>
+    (await v().db.select().from(outbox).where(eq(outbox.topic, "shop.domain_needed")))[0];
+
+  beforeEach(() => {
+    vercel.mockReset();
+    vercel.mockImplementation(async () => new Response("{}", { status: 200 }));
+  });
+
+  it("is registered on Vercel as the shop is created", async () => {
+    expect((await create()).statusCode).toBe(201);
+    expect(vercel).toHaveBeenCalledWith(
+      "https://api.vercel.com/v10/projects/omza-storefront/domains",
+      expect.objectContaining({ body: JSON.stringify({ name: "toko-baru.omza.test" }) })
+    );
+  });
+
+  it("is tried again from the outbox when Vercel fails, and the shop is still created", async () => {
+    vercel.mockRejectedValue(new Error("down"));
+    expect((await create()).statusCode).toBe(201);
+    await drain();
+    expect(await event()).toMatchObject({ attempts: 1, lastError: "down", doneAt: null });
+    vercel.mockImplementation(async () => new Response("{}", { status: 200 }));
+    await v()
+      .db.update(outbox)
+      .set({ availableAt: new Date(0) });
+    await drain();
+    expect((await event())?.doneAt).not.toBeNull();
+  });
+
+  it("queues nothing where Vercel is not set up", async () => {
+    await createShop(ORG, "toko-lain");
+    const rows = await h().db.select().from(outbox).where(eq(outbox.topic, "shop.domain_needed"));
+    expect(rows).toEqual([]);
+  });
+});
