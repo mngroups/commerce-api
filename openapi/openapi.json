@@ -22284,13 +22284,15 @@
                       },
                       "client_key": {
                         "type": "string",
+                        "minLength": 1,
                         "maxLength": 200
                       }
                     },
                     "required": [
                       "provider",
                       "server_key",
-                      "signature_key"
+                      "signature_key",
+                      "client_key"
                     ]
                   }
                 ]
