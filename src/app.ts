@@ -263,7 +263,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       auth: syncStaff ? authService : undefined,
       log: app.log,
     }),
-    platform: createPlatformPlansService(opts.db, { syncStaff }),
+    platform: createPlatformPlansService(opts.db, { syncStaff, auth: authService }),
   });
   await app.register(staffRoutes, {
     service: createStaffService(authService, {

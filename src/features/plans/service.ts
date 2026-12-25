@@ -7,7 +7,8 @@ import { withShop, withSystem } from "../../db/with-shop.js";
 import type { AuthService } from "../../integrations/auth-service.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { addLocalMonths } from "../../lib/local-time.js";
-import { orgShops, shopRestrictedCount } from "../shop-access/repository.js";
+import { MESSAGES_MULTI_SHOP, restrictedHoldersOfOtherShops } from "../shop-access/multi-shop.js";
+import { orgOfShop, orgShops, shopRestrictedCount } from "../shop-access/repository.js";
 import { plansRepository as repo } from "./repository.js";
 import type {
   ChangeSubscriptionBody,
@@ -377,7 +378,34 @@ export async function listPublicPlans(db: Db): Promise<PublicPlan[]> {
 }
 
 /** MN operators: plans and each shop's subscription. */
-export function createPlatformPlansService(db: Db, opts: { syncStaff: boolean }) {
+export function createPlatformPlansService(
+  db: Db,
+  opts: { syncStaff: boolean; auth?: Pick<AuthService, "listMembers"> }
+) {
+  /** Leaving Multi-channel is refused while someone holds this shop and another one. */
+  async function assertMayLeaveMultichannel(shopId: string, to: PlanCode): Promise<void> {
+    if (to === "multichannel") return;
+    // system: operators read any shop's plan; the query names the shop.
+    const leaving = await withSystem(db, async (tx) => {
+      const current = await repo.current(tx, shopId);
+      if (current?.sub.planCode !== "multichannel") return null;
+      return { orgId: await orgOfShop(tx, shopId) };
+    });
+    if (!leaving) return;
+    const holders = await restrictedHoldersOfOtherShops(db, shopId);
+    if (holders.length === 0) return;
+    const found = { holders, orgId: leaving.orgId };
+    let names: string[];
+    try {
+      if (!opts.auth || !found.orgId) throw new Error("no auth");
+      const members = await opts.auth.listMembers(found.orgId);
+      names = found.holders.map((id) => members.find((m) => m.user_id === id)?.name ?? "1 orang");
+    } catch {
+      names = [`${found.holders.length} orang`];
+    }
+    throw new AppError(409, MESSAGES_MULTI_SHOP.downgradeBlocked(names.join(", ")));
+  }
+
   return {
     listPublic: () => listPublicPlans(db),
 
@@ -395,7 +423,12 @@ export function createPlatformPlansService(db: Db, opts: { syncStaff: boolean })
       });
     },
 
-    start(shopId: string, body: StartSubscriptionBody, actor: string): Promise<SubscriptionView> {
+    async start(
+      shopId: string,
+      body: StartSubscriptionBody,
+      actor: string
+    ): Promise<SubscriptionView> {
+      await assertMayLeaveMultichannel(shopId, body.plan_code);
       // system: operators manage any shop's subscription; every query names the shop.
       return withSystem(db, async (tx) => {
         const sub = await startSubscription(tx, {

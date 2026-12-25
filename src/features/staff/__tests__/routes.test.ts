@@ -426,6 +426,23 @@ describe("shop staff per shop (SHOP_ACCESS_ENFORCED on)", () => {
     expect(await accessRows(A_AND_B)).toEqual([]);
   });
 
+  it("refuses a grant onto a second shop unless both are Multi-channel", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
+    await seedSubscription(h().db, SHOP_B, { plan: "multichannel" });
+    const res = await call(OWNER, "POST", `/${ONLY_A}/access`, undefined, SHOP_B);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe(
+      "Ana sudah memegang toko lain. Pemilik dengan banyak toko butuh paket Multi-channel di semua tokonya."
+    );
+    expect(await accessRows(ONLY_A)).toHaveLength(1);
+  });
+
+  it("an org-wide member granted another shop does not trip the multi-shop rule", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
+    await seedSubscription(h().db, SHOP_B, { plan: "mulai" });
+    expect((await call(OWNER, "POST", `/${WIDE}/access`, undefined, SHOP_B)).statusCode).toBe(200);
+  });
+
   it("an org-wide manager grants this shop to a member with none", async () => {
     const res = await call(OWNER, "POST", `/${LOOSE}/access`, undefined, SHOP_B);
     expect(res.statusCode).toBe(200);
@@ -461,6 +478,9 @@ describe("shop staff per shop (SHOP_ACCESS_ENFORCED on)", () => {
 
   it("a restricted manager grants this shop to a member whose every shop they hold", async () => {
     await h().db.insert(shopAccess).values({ orgId: ORG, userId: CLIENT, shopId: SHOP_B });
+    // Holding two shops takes Multi-channel on both.
+    await seedSubscription(h().db, SHOP_A, { plan: "multichannel" });
+    await seedSubscription(h().db, SHOP_B, { plan: "multichannel" });
     const res = await call(CLIENT, "POST", `/${ONLY_B}/access`);
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toMatchObject({ user_id: ONLY_B, shop_ids: [SHOP_A, SHOP_B] });

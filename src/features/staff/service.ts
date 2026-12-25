@@ -20,6 +20,7 @@ import {
   setOrgWide,
   shopIdsOf,
 } from "../shop-access/grants.js";
+import { assertMayHoldShop } from "../shop-access/multi-shop.js";
 import { MESSAGES_SHOP_ACCESS } from "../shop-access/resolve.js";
 import type { AddStaffBody, StaffMember } from "./schema.js";
 
@@ -273,6 +274,12 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       await checkRoom(caller, {
         adding: "existing",
         exempt: access.orgWide || access.shopIds.includes(caller.shopId),
+      });
+      await assertMayHoldShop(db, {
+        orgId: caller.orgId,
+        userId,
+        name: member.name,
+        shopId: caller.shopId,
       });
       await grantShop(db, { shopId: caller.shopId, userId, by: caller.userId });
       return view(caller, member, (await accessMap(caller.orgId))(userId), callerShops);
