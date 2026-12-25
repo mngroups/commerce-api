@@ -18584,6 +18584,41 @@
                               },
                               "position": {
                                 "type": "number"
+                              },
+                              "tagline": {
+                                "type": "string"
+                              },
+                              "highlights": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "icon": {
+                                "type": "string",
+                                "enum": [
+                                  "sparkles",
+                                  "megaphone",
+                                  "music",
+                                  "search",
+                                  "camera",
+                                  "palette",
+                                  "store",
+                                  "mail",
+                                  "message-circle",
+                                  "chart-line"
+                                ]
+                              },
+                              "color": {
+                                "type": "string",
+                                "enum": [
+                                  "teal",
+                                  "blue",
+                                  "rose",
+                                  "violet",
+                                  "amber",
+                                  "slate"
+                                ]
                               }
                             },
                             "required": [
@@ -18595,7 +18630,11 @@
                               "price",
                               "form_fields",
                               "active",
-                              "position"
+                              "position",
+                              "tagline",
+                              "highlights",
+                              "icon",
+                              "color"
                             ],
                             "additionalProperties": false
                           }
@@ -18709,6 +18748,41 @@
                         },
                         "position": {
                           "type": "number"
+                        },
+                        "tagline": {
+                          "type": "string"
+                        },
+                        "highlights": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "icon": {
+                          "type": "string",
+                          "enum": [
+                            "sparkles",
+                            "megaphone",
+                            "music",
+                            "search",
+                            "camera",
+                            "palette",
+                            "store",
+                            "mail",
+                            "message-circle",
+                            "chart-line"
+                          ]
+                        },
+                        "color": {
+                          "type": "string",
+                          "enum": [
+                            "teal",
+                            "blue",
+                            "rose",
+                            "violet",
+                            "amber",
+                            "slate"
+                          ]
                         }
                       },
                       "required": [
@@ -18720,7 +18794,11 @@
                         "price",
                         "form_fields",
                         "active",
-                        "position"
+                        "position",
+                        "tagline",
+                        "highlights",
+                        "icon",
+                        "color"
                       ],
                       "additionalProperties": false
                     }
@@ -19728,6 +19806,41 @@
                               },
                               "position": {
                                 "type": "number"
+                              },
+                              "tagline": {
+                                "type": "string"
+                              },
+                              "highlights": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "icon": {
+                                "type": "string",
+                                "enum": [
+                                  "sparkles",
+                                  "megaphone",
+                                  "music",
+                                  "search",
+                                  "camera",
+                                  "palette",
+                                  "store",
+                                  "mail",
+                                  "message-circle",
+                                  "chart-line"
+                                ]
+                              },
+                              "color": {
+                                "type": "string",
+                                "enum": [
+                                  "teal",
+                                  "blue",
+                                  "rose",
+                                  "violet",
+                                  "amber",
+                                  "slate"
+                                ]
                               }
                             },
                             "required": [
@@ -19739,7 +19852,11 @@
                               "price",
                               "form_fields",
                               "active",
-                              "position"
+                              "position",
+                              "tagline",
+                              "highlights",
+                              "icon",
+                              "color"
                             ],
                             "additionalProperties": false
                           }
@@ -19820,6 +19937,49 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 1000
+                  },
+                  "tagline": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "highlights": {
+                    "default": [],
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  },
+                  "icon": {
+                    "default": "sparkles",
+                    "type": "string",
+                    "enum": [
+                      "sparkles",
+                      "megaphone",
+                      "music",
+                      "search",
+                      "camera",
+                      "palette",
+                      "store",
+                      "mail",
+                      "message-circle",
+                      "chart-line"
+                    ]
+                  },
+                  "color": {
+                    "default": "teal",
+                    "type": "string",
+                    "enum": [
+                      "teal",
+                      "blue",
+                      "rose",
+                      "violet",
+                      "amber",
+                      "slate"
+                    ]
                   }
                 },
                 "required": [
@@ -19901,6 +20061,41 @@
                         },
                         "position": {
                           "type": "number"
+                        },
+                        "tagline": {
+                          "type": "string"
+                        },
+                        "highlights": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "icon": {
+                          "type": "string",
+                          "enum": [
+                            "sparkles",
+                            "megaphone",
+                            "music",
+                            "search",
+                            "camera",
+                            "palette",
+                            "store",
+                            "mail",
+                            "message-circle",
+                            "chart-line"
+                          ]
+                        },
+                        "color": {
+                          "type": "string",
+                          "enum": [
+                            "teal",
+                            "blue",
+                            "rose",
+                            "violet",
+                            "amber",
+                            "slate"
+                          ]
                         }
                       },
                       "required": [
@@ -19912,7 +20107,11 @@
                         "price",
                         "form_fields",
                         "active",
-                        "position"
+                        "position",
+                        "tagline",
+                        "highlights",
+                        "icon",
+                        "color"
                       ],
                       "additionalProperties": false
                     }
@@ -19988,6 +20187,45 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 1000
+                  },
+                  "tagline": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "highlights": {
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  },
+                  "icon": {
+                    "type": "string",
+                    "enum": [
+                      "sparkles",
+                      "megaphone",
+                      "music",
+                      "search",
+                      "camera",
+                      "palette",
+                      "store",
+                      "mail",
+                      "message-circle",
+                      "chart-line"
+                    ]
+                  },
+                  "color": {
+                    "type": "string",
+                    "enum": [
+                      "teal",
+                      "blue",
+                      "rose",
+                      "violet",
+                      "amber",
+                      "slate"
+                    ]
                   }
                 }
               }
@@ -20071,6 +20309,41 @@
                         },
                         "position": {
                           "type": "number"
+                        },
+                        "tagline": {
+                          "type": "string"
+                        },
+                        "highlights": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "icon": {
+                          "type": "string",
+                          "enum": [
+                            "sparkles",
+                            "megaphone",
+                            "music",
+                            "search",
+                            "camera",
+                            "palette",
+                            "store",
+                            "mail",
+                            "message-circle",
+                            "chart-line"
+                          ]
+                        },
+                        "color": {
+                          "type": "string",
+                          "enum": [
+                            "teal",
+                            "blue",
+                            "rose",
+                            "violet",
+                            "amber",
+                            "slate"
+                          ]
                         }
                       },
                       "required": [
@@ -20082,7 +20355,11 @@
                         "price",
                         "form_fields",
                         "active",
-                        "position"
+                        "position",
+                        "tagline",
+                        "highlights",
+                        "icon",
+                        "color"
                       ],
                       "additionalProperties": false
                     }
