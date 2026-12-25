@@ -15,14 +15,16 @@ describe("GET /internal/reports/platform", () => {
   async function seedInvoice(
     shopId: string,
     period: string,
-    status: "draft" | "issued" | "paid" | "void"
+    status: "draft" | "issued" | "paid" | "void",
+    kind: "monthly" | "addon" = "monthly"
   ) {
     await h()
       .db.insert(platformInvoices)
       .values({
         shopId,
         period,
-        number: `OMZ/${shopId.slice(-1)}/${period}/${status}`,
+        kind,
+        number: `OMZ/${shopId.slice(-1)}/${period}/${status}${kind === "addon" ? "/a" : ""}`,
         status,
         total: 150_000,
         issuedAt: new Date("2026-12-01T03:00:00Z"),
@@ -59,12 +61,25 @@ describe("GET /internal/reports/platform", () => {
         shop_id: SHOP_A,
         number: "OMZ/a/2026-11/paid",
         period: "2026-11",
+        kind: "monthly",
         status: "paid",
         total: 150_000,
         issued_at: "2026-12-01T03:00:00.000Z",
         due_at: "2026-12-08T03:00:00.000Z",
         paid_at: "2026-12-05T03:00:00.000Z",
       },
+    ]);
+  });
+
+  it("tags each invoice with its kind, so add-ons can be told apart", async () => {
+    await seedInvoice(SHOP_A, "2026-12", "issued");
+    await seedInvoice(SHOP_A, "2026-12", "paid", "addon");
+    const { data } = (await report()).json();
+    expect(
+      data.platform_invoices.map((i: { number: string; kind: string }) => [i.number, i.kind])
+    ).toEqual([
+      ["OMZ/a/2026-12/issued", "monthly"],
+      ["OMZ/a/2026-12/paid/a", "addon"],
     ]);
   });
 

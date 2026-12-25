@@ -50,6 +50,7 @@ export const reportsRepository = {
         shopId: platformInvoices.shopId,
         number: platformInvoices.number,
         period: platformInvoices.period,
+        kind: platformInvoices.kind,
         status: platformInvoices.status,
         total: platformInvoices.total,
         issuedAt: platformInvoices.issuedAt,
