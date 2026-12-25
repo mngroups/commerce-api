@@ -273,32 +273,14 @@ describe("shop staff per shop (SHOP_ACCESS_ENFORCED on)", () => {
         .where(and(eq(orgWideMembers.orgId, ORG), eq(orgWideMembers.userId, userId)))
     ).length === 1;
 
-  it("a restricted manager sees this shop's people and org-wide names, nobody else", async () => {
-    resetAuth([
-      member(OWNER, "Owner"),
-      member(CLIENT, "Client"),
-      { ...member(WIDE, "Wide"), active: false },
-      member(ONLY_A, "Ana"),
-      member(A_AND_B, "Abi"),
-      member(ONLY_B, "Bea"),
-      member(LOOSE, "Loose"),
-    ]);
+  it("a restricted manager sees this shop's restricted people only, no org-wide name", async () => {
     const res = await call(CLIENT, "GET", "");
     expect(res.statusCode).toBe(200);
     const { items, unassigned } = res.json().data;
-    expect(ids(items)).toEqual([OWNER, CLIENT, WIDE, ONLY_A, A_AND_B]);
+    expect(ids(items)).toEqual([CLIENT, ONLY_A, A_AND_B]);
     expect(unassigned).toEqual([]);
-    const wide = items.find((m: { user_id: string }) => m.user_id === WIDE);
-    // Name only: no email, and a neutral "active" that says nothing about the account.
-    expect(wide).toMatchObject({
-      name: "Wide",
-      email: "",
-      active: true,
-      access: "org_wide",
-      roles: [],
-      can_reset_password: false,
-      shop_ids: [],
-    });
+    expect(res.body).not.toContain("Owner");
+    expect(res.body).not.toContain("Wide");
     // Shop B is not the client's: it does not show in what they see.
     const abi = items.find((m: { user_id: string }) => m.user_id === A_AND_B);
     expect(abi).toMatchObject({ access: "shop", shop_ids: [SHOP_A] });

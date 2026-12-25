@@ -192,7 +192,9 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       const unassigned: StaffMember[] = [];
       for (const member of members) {
         const access = accessOf(member.user_id);
-        if (access.orgWide || access.shopIds.includes(caller.shopId)) {
+        const holds = access.shopIds.includes(caller.shopId);
+        // A restricted caller sees this shop's own people only: org-wide members are not theirs.
+        if (callerShops ? !access.orgWide && holds : access.orgWide || holds) {
           items.push(view(caller, member, access, callerShops));
         } else if (!callerShops && access.shopIds.length === 0) {
           unassigned.push(view(caller, member, access));
