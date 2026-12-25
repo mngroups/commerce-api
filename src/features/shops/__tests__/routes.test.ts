@@ -8,6 +8,7 @@ import { type AuthService, AuthServiceError } from "../../../integrations/auth-s
 const auth = {
   listMembers: vi.fn<AuthService["listMembers"]>(),
   listRoles: vi.fn<AuthService["listRoles"]>(),
+  listOrgs: vi.fn<AuthService["listOrgs"]>(),
   addMember: vi.fn<AuthService["addMember"]>(),
   setMemberLimit: vi.fn<AuthService["setMemberLimit"]>(),
 };

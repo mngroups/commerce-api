@@ -21,6 +21,7 @@ const member = (user_id: string, name = "Budi") => ({
 const auth = {
   listMembers: vi.fn<AuthService["listMembers"]>(),
   listRoles: vi.fn<AuthService["listRoles"]>(),
+  listOrgs: vi.fn<AuthService["listOrgs"]>(),
   addMember: vi.fn<AuthService["addMember"]>(),
   setMemberLimit: vi.fn<AuthService["setMemberLimit"]>(),
   setMemberRoles: vi.fn<AuthService["setMemberRoles"]>(),

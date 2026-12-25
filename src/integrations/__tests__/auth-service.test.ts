@@ -183,4 +183,13 @@ describe("managing members", () => {
     const err = await failure(auth.resetMemberPassword(ORG, "boss", "u1"));
     expect(JSON.stringify([err.message, err, err.stack])).not.toContain("Rahasia-1");
   });
+
+  it("lists the orgs without an org in the path, with the orgs:read scope", async () => {
+    const items = [{ id: ORG, name: "Toko Budi", slug: "toko-budi" }];
+    const { auth, calls } = setup(() => json({ data: { items } }));
+    expect(await auth.listOrgs()).toEqual(items);
+    const [token, get] = calls as [Call, Call];
+    expect(String(token.init.body)).toBe("grant_type=client_credentials&scope=orgs%3Aread");
+    expect([get.init.method, get.url]).toEqual(["GET", "https://auth.example/api/service/orgs"]);
+  });
 });
