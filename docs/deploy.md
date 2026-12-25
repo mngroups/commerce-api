@@ -123,6 +123,13 @@ One monexa-auth org can own many shops; a member is either org-wide (every shop,
 4. **Run the backfill again right before** setting `SHOP_ACCESS_ENFORCED=true`, to catch members who joined since the last run (on Vercel, press **Run** once more).
 5. Only **after** the flag is on, create a second shop in an org that has an owner, and give the client owner access to that shop alone.
 
+**Shop owners and the Dashboard Platform** follow the steps above with these:
+
+1. **Merge in this order: monexa-auth → commerce-api → commerce-admin.**
+2. **No scope step.** monexa-auth grants every `client_credentials` app all service scopes, so `orgs:read` (the organization list on the create-shop form) arrives with its deploy.
+3. **Tidy the backfill before the flag.** The backfill made every existing member org-wide. On each client shop's detail, press **Tambah pemilik** with the owner's email, which narrows that person to this shop. Do it per shop; an owner of several shops needs Multi-channel on every one of them.
+4. **Then** set `SHOP_ACCESS_ENFORCED=true` and redeploy (steps 4 and 5 above).
+
 ## 7. Business prerequisites (start early, outside engineering)
 
 These have lead time, so the business side should start them before the projects that need them:

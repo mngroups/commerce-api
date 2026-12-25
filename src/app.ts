@@ -57,6 +57,8 @@ import { platformCategoryRoutes } from "./features/platform-categories/routes.js
 import { createPlatformCategoriesService } from "./features/platform-categories/service.js";
 import { platformOrgRoutes } from "./features/platform-orgs/routes.js";
 import { createPlatformOrgsService } from "./features/platform-orgs/service.js";
+import { platformOverviewRoutes } from "./features/platform-overview/routes.js";
+import { createPlatformOverviewService } from "./features/platform-overview/service.js";
 import { protectionRoutes } from "./features/protection/routes.js";
 import { createProtectionService } from "./features/protection/service.js";
 import { regionRoutes } from "./features/regions/routes.js";
@@ -278,6 +280,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   await app.register(platformOrgRoutes, {
     service: createPlatformOrgsService(authService, { log: app.log }),
+  });
+  await app.register(platformOverviewRoutes, {
+    service: createPlatformOverviewService(opts.db, { auth: authService, log: app.log }),
   });
 
   const gateways: GatewayRegistry = {
