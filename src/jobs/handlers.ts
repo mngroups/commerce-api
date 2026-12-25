@@ -16,6 +16,7 @@ import { createRefundHandler } from "../features/refunds/service.js";
 import { createServerEventSender } from "../features/server-events/service.js";
 import { type ConsentChange, consentMail } from "../features/shop-consents/mail.js";
 import type { AuthService } from "../integrations/auth-service.js";
+import type { StorefrontDomains } from "../integrations/vercel-domains.js";
 import type { SecretBox } from "../lib/secret-box.js";
 import type { Notification, NotificationSender } from "../ports/notifications.js";
 import type { GatewayRegistry } from "../ports/payment.js";
@@ -51,6 +52,8 @@ export function createHandlers(deps: {
   alertEmail?: string;
   /** Seller gateways, for refunds; without them refunds fail to "keys" and go manual. */
   gateways?: GatewayRegistry;
+  /** Registers shop addresses on Vercel; `null` = by hand. */
+  domains?: StorefrontDomains | null;
   /** Meta Marketing client (`null` = not set up) and the rollout list, for `meta_ads.sync`. */
   metaAds?: {
     meta: MetaMarketing | null;
@@ -174,6 +177,9 @@ export function createHandlers(deps: {
       await notify(consentMail(change, shop, shop.billingEmail) as OutboxPayload, { shopId, tx });
     },
     "order.refund": createRefundHandler({ gateways: deps.gateways ?? {}, box: deps.box ?? null }),
+    "shop.domain_needed": async (p) => {
+      if (deps.domains && typeof p.host === "string") await deps.domains.add(p.host);
+    },
     ...(auth && {
       "staff_limit.changed": async (p, { shopId }) => {
         // New events name the org; one queued before orgs owned shops carries only its shop.

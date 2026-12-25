@@ -11,6 +11,7 @@ import { createDb } from "../db/client.js";
 import { loadEnv } from "../env.js";
 import { createBookingService } from "../features/shipping/booking.js";
 import { authServiceFromEnv, syncsStaffLimits } from "../integrations/auth-service.js";
+import { storefrontDomainsFromEnv } from "../integrations/vercel-domains.js";
 import { createSecretBox } from "../lib/secret-box.js";
 import { createJobs, notifierFromEnv, shouldRun } from "./runner.js";
 
@@ -41,6 +42,7 @@ const jobs = createJobs({
   indexnowKey: env.INDEXNOW_KEY,
   alertEmail: env.PLATFORM_ALERT_EMAIL,
   gateways: gatewaysFromEnv(env),
+  domains: storefrontDomainsFromEnv(env),
   metaAds: {
     meta:
       env.META_APP_ID && env.META_APP_SECRET
