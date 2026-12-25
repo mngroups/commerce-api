@@ -2,12 +2,8 @@ import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import { withSystem } from "../../db/with-shop.js";
-import {
-  type AppMember,
-  type AppRole,
-  type AuthService,
-  AuthServiceError,
-} from "../../integrations/auth-service.js";
+import { askAuth, MESSAGES_AUTH } from "../../integrations/auth-errors.js";
+import type { AppMember, AppRole, AuthService } from "../../integrations/auth-service.js";
 import { queueStaffLimit } from "../plans/service.js";
 import { deliverStaffLimit } from "../plans/staff-limit.js";
 import {
@@ -20,30 +16,17 @@ import {
   setOrgWide,
   shopIdsOf,
 } from "../shop-access/grants.js";
+import { assertMayHoldShop } from "../shop-access/multi-shop.js";
 import { MESSAGES_SHOP_ACCESS } from "../shop-access/resolve.js";
 import type { AddStaffBody, StaffMember } from "./schema.js";
 
 export const MESSAGES_STAFF = {
-  unavailable: "Layanan akun sedang tidak bisa dihubungi. Coba lagi sebentar.",
-  refused: "Perubahan ditolak oleh layanan akun",
+  ...MESSAGES_AUTH,
   noAccess: MESSAGES_SHOP_ACCESS.noAccess,
   roleNotAllowed: "Anda tidak bisa memberikan peran ini",
   notMember: "Staf tidak ditemukan",
   self: "Anda tidak bisa mengubah akses toko Anda sendiri",
 } as const;
-
-/** Refusals about the request itself; anything else is our or monexa-auth's trouble. */
-const PASSED_ON = new Set([403, 404, 409, 422]);
-
-function toAppError(err: unknown): unknown {
-  if (!(err instanceof AuthServiceError)) return err;
-  if (err.status && PASSED_ON.has(err.status)) {
-    return new AppError(err.status, err.publicMessage ?? MESSAGES_STAFF.refused, {
-      data: err.reason ? { reason: err.reason } : undefined,
-    });
-  }
-  return new AppError(503, MESSAGES_STAFF.unavailable);
-}
 
 /** A role a restricted manager (a client owner) may give: shop permissions only. */
 const isShopRole = (role: AppRole) => role.permissions.every((p) => p.startsWith("shop."));
@@ -72,15 +55,8 @@ export type StaffDeps = {
 export function createStaffService(auth: AuthService, deps: StaffDeps) {
   const { db, enforced, log, limitStaff = false } = deps;
 
-  async function ask<T>(request: Promise<T>): Promise<T> {
-    try {
-      return await request;
-    } catch (err) {
-      const mapped = toAppError(err);
-      if (mapped instanceof AppError && mapped.code === 503) log?.warn({ err }, "staff: no auth");
-      throw mapped;
-    }
-  }
+  const ask = <T>(request: Promise<T>) =>
+    askAuth(request, (err) => log?.warn({ err }, "staff: no auth"));
 
   async function accessMap(orgId: string): Promise<(userId: string) => MemberAccess> {
     const map = await memberAccessIn(db, orgId);
@@ -216,7 +192,9 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       const unassigned: StaffMember[] = [];
       for (const member of members) {
         const access = accessOf(member.user_id);
-        if (access.orgWide || access.shopIds.includes(caller.shopId)) {
+        const holds = access.shopIds.includes(caller.shopId);
+        // A restricted caller sees this shop's own people only: org-wide members are not theirs.
+        if (callerShops ? !access.orgWide && holds : access.orgWide || holds) {
           items.push(view(caller, member, access, callerShops));
         } else if (!callerShops && access.shopIds.length === 0) {
           unassigned.push(view(caller, member, access));
@@ -273,6 +251,12 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       await checkRoom(caller, {
         adding: "existing",
         exempt: access.orgWide || access.shopIds.includes(caller.shopId),
+      });
+      await assertMayHoldShop(db, {
+        orgId: caller.orgId,
+        userId,
+        name: member.name,
+        shopId: caller.shopId,
       });
       await grantShop(db, { shopId: caller.shopId, userId, by: caller.userId });
       return view(caller, member, (await accessMap(caller.orgId))(userId), callerShops);

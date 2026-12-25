@@ -37,10 +37,16 @@ const addedSchema = z.object({
 export type AddedMember = z.infer<typeof addedSchema>;
 
 const passwordSchema = z.object({ temporary_password: z.string() });
+/** An organization of monexa-auth: it owns one or more shops. */
+export const authOrgSchema = z.object({ id: z.string(), name: z.string(), slug: z.string() });
+export type AuthOrg = z.infer<typeof authOrgSchema>;
+
 const limitSchema = z.object({ max_members: z.number().nullable(), used: z.number() });
 
 /** `actorId`: the signed-in person the change is made for; monexa-auth checks and logs them. */
 export type AuthService = {
+  /** Every organization, for an operator choosing who owns a new shop. */
+  listOrgs(): Promise<AuthOrg[]>;
   setMemberLimit(orgId: string, limit: StaffLimit): Promise<{ used: number }>;
   getMemberLimit(orgId: string): Promise<{ max_members: number | null; used: number }>;
   listMembers(orgId: string): Promise<AppMember[]>;
@@ -86,7 +92,11 @@ const TIMEOUT_MS = 5000;
 /** A page waits for this one, and shows itself without the number when it takes longer. */
 const USAGE_TIMEOUT_MS = 3000;
 
-const SCOPES = { limit: "members:limit", manage: "members:manage" } as const;
+const SCOPES = {
+  limit: "members:limit",
+  manage: "members:manage",
+  orgs: "orgs:read",
+} as const;
 
 export class AuthServiceError extends Error {
   /** Set only when the service API itself answered the call. */
@@ -154,7 +164,8 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
     c: {
       scope: string;
       method: string;
-      orgId: string;
+      /** Unset: a call about no organization in particular, e.g. listing them. */
+      orgId?: string;
       path: string;
       body?: object;
       answer: z.ZodType<T>;
@@ -163,7 +174,8 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
   ): Promise<T> {
     const signal = AbortSignal.timeout(timeout);
     const bearer = await token(c.scope, signal);
-    const url = `${base}/api/service/orgs/${encodeURIComponent(c.orgId)}${c.path}`;
+    const scoped = c.orgId === undefined ? "" : `/orgs/${encodeURIComponent(c.orgId)}`;
+    const url = `${base}/api/service${scoped}${c.path}`;
     const { res, body } = await send(url, {
       method: c.method,
       headers: {
@@ -198,6 +210,11 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
   const person = (userId: string) => `/members/${encodeURIComponent(userId)}`;
 
   return {
+    async listOrgs() {
+      const answer = z.object({ items: z.array(authOrgSchema) });
+      const request = { scope: SCOPES.orgs, method: "GET", path: "/orgs", answer };
+      return (await call(request)).items;
+    },
     async setMemberLimit(orgId, limit) {
       const { used } = await call({ ...limitCall, method: "PUT", orgId, body: limit });
       return { used };

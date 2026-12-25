@@ -1,9 +1,12 @@
-import { and, asc, count, eq, inArray, notExists } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, notExists } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
+  CURRENT_SUBSCRIPTION_STATUSES,
   orgWideMembers,
+  type PlanCode,
   type ShopRow,
   shopAccess,
+  shopSubscriptions,
   shops,
   storefrontConfigs,
 } from "../../db/schema/index.js";
@@ -165,4 +168,85 @@ export async function deleteOrgWide(tx: Db, orgId: string, userId: string): Prom
   await tx
     .delete(orgWideMembers)
     .where(and(eq(orgWideMembers.orgId, orgId), eq(orgWideMembers.userId, userId)));
+}
+
+/** Whether `userId` is org-wide in `orgId`. */
+export async function isOrgWide(tx: Db, orgId: string, userId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ userId: orgWideMembers.userId })
+    .from(orgWideMembers)
+    .where(and(eq(orgWideMembers.orgId, orgId), eq(orgWideMembers.userId, userId)))
+    .limit(1);
+  return Boolean(row);
+}
+
+/** Each shop's current plan code (its current subscription, any status). A shop with none is absent. */
+export async function currentPlanCodes(tx: Db, shopIds: string[]): Promise<Map<string, PlanCode>> {
+  const codes = new Map<string, PlanCode>();
+  if (shopIds.length === 0) return codes;
+  const rows = await tx
+    .select({ shopId: shopSubscriptions.shopId, planCode: shopSubscriptions.planCode })
+    .from(shopSubscriptions)
+    .where(
+      and(
+        inArray(shopSubscriptions.shopId, shopIds),
+        inArray(shopSubscriptions.status, [...CURRENT_SUBSCRIPTION_STATUSES])
+      )
+    )
+    .orderBy(desc(shopSubscriptions.createdAt));
+  for (const row of rows) if (!codes.has(row.shopId)) codes.set(row.shopId, row.planCode);
+  return codes;
+}
+
+/** The shops of `orgId` granted to `userId`. */
+export async function grantedShopIds(tx: Db, orgId: string, userId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ shopId: shopAccess.shopId })
+    .from(shopAccess)
+    .innerJoin(shops, eq(shops.id, shopAccess.shopId))
+    .where(and(eq(shopAccess.orgId, orgId), eq(shopAccess.userId, userId), eq(shops.orgId, orgId)));
+  return rows.map((r) => r.shopId);
+}
+
+/** Restricted (not org-wide) members granted `shopId` who are also granted another shop of its org. */
+export async function restrictedHoldersWithOtherShop(tx: Db, shopId: string): Promise<string[]> {
+  const rows = await tx
+    .selectDistinct({ userId: shopAccess.userId })
+    .from(shopAccess)
+    .where(
+      and(
+        eq(shopAccess.shopId, shopId),
+        notExists(
+          tx
+            .select({ one: orgWideMembers.userId })
+            .from(orgWideMembers)
+            .where(
+              and(
+                eq(orgWideMembers.orgId, shopAccess.orgId),
+                eq(orgWideMembers.userId, shopAccess.userId)
+              )
+            )
+        )
+      )
+    );
+  if (rows.length === 0) return [];
+  const org = await orgOfShop(tx, shopId);
+  if (!org) return [];
+  const others = await tx
+    .selectDistinct({ userId: shopAccess.userId })
+    .from(shopAccess)
+    .innerJoin(shops, eq(shops.id, shopAccess.shopId))
+    .where(
+      and(
+        eq(shopAccess.orgId, org),
+        eq(shops.orgId, org),
+        ne(shopAccess.shopId, shopId),
+        inArray(
+          shopAccess.userId,
+          rows.map((r) => r.userId)
+        )
+      )
+    );
+  const set = new Set(others.map((r) => r.userId));
+  return rows.map((r) => r.userId).filter((id) => set.has(id));
 }

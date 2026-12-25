@@ -115,3 +115,30 @@ export type CreatedShop = z.infer<typeof createdShopSchema>;
 export type SandboxBody = z.infer<typeof sandboxBodySchema>;
 export type ShopSettings = z.infer<typeof shopSettingsSchema>;
 export type Channel = z.infer<typeof channelSchema>;
+
+export const shopOwnerSchema = z.object({
+  user_id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  active: z.boolean(),
+  /** How many of the org's shops this owner holds. */
+  shop_count: z.number(),
+});
+export const shopOwnerListSchema = z.object({ items: z.array(shopOwnerSchema) });
+
+export const addOwnerBodySchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  name: z.string().trim().min(1).max(100),
+});
+export const ownerParamsSchema = z.object({ id: z.uuid(), userId: z.string().min(1) });
+export const removedOwnerSchema = z.object({ user_id: z.string() });
+
+/** What adding an owner answers: the owner, plus the one-time password for a new account. */
+export const addedOwnerSchema = z.object({
+  owner: shopOwnerSchema,
+  temporary_password: z.string().optional(),
+});
+
+export type ShopOwner = z.infer<typeof shopOwnerSchema>;
+export type AddOwnerBody = z.infer<typeof addOwnerBodySchema>;
+export type AddedOwner = z.infer<typeof addedOwnerSchema>;

@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
-import { shopSubscriptions } from "../../../db/schema/index.js";
+import { shopAccess, shopSubscriptions } from "../../../db/schema/index.js";
 import { addLocalMonths } from "../../../lib/local-time.js";
 
 const h = setupApp();
@@ -139,5 +139,70 @@ describe("operator subscriptions", () => {
       headers: await h().as(["shop.settings:manage"]),
     });
     expect(res.statusCode).toBe(403);
+  });
+});
+
+describe("multi-shop owners and plan changes", () => {
+  const authFake = { listMembers: vi.fn() };
+  const h2 = setupApp({}, { authService: authFake as never });
+  const OWNER = "owner-1";
+  const post = async (shop: string, plan: string) =>
+    h2().app.inject({
+      method: "POST",
+      url: `/v1/platform/shops/${shop}/subscription`,
+      headers: await h2().as(OPERATOR),
+      payload: { plan_code: plan, status: "active", mall_fee_bps_override: null },
+    });
+  async function setup(plan: "mulai" | "multichannel") {
+    const mk = async (slug: string) => {
+      const res = await h2().app.inject({
+        method: "POST",
+        url: "/v1/platform/shops",
+        headers: await h2().as(OPERATOR),
+        payload: { org_id: SHOP_A, slug, name: slug, plan_code: plan },
+      });
+      return res.json().data.id as string;
+    };
+    const a = await mk("toko-a");
+    const b = await mk("toko-b");
+    await h2()
+      .db.insert(shopAccess)
+      .values([
+        { orgId: SHOP_A, userId: OWNER, shopId: a },
+        { orgId: SHOP_A, userId: OWNER, shopId: b },
+      ]);
+    return a;
+  }
+  beforeEach(() => {
+    authFake.listMembers.mockReset();
+    authFake.listMembers.mockResolvedValue([{ user_id: OWNER, name: "Budi" }]);
+  });
+
+  it("refuses leaving multichannel while an owner holds another shop", async () => {
+    const a = await setup("multichannel");
+    const res = await post(a, "tumbuh");
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe(
+      "Paket tidak bisa diturunkan: Budi juga memegang toko lain. Cabut aksesnya ke toko lain dulu."
+    );
+  });
+
+  it("still refuses with a count when monexa-auth is down", async () => {
+    authFake.listMembers.mockRejectedValue(new Error("down"));
+    const a = await setup("multichannel");
+    const res = await post(a, "tumbuh");
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toContain("1 orang juga memegang toko lain");
+  });
+
+  it("allows mulai to tumbuh for the same owner", async () => {
+    const a = await setup("mulai");
+    expect((await post(a, "tumbuh")).statusCode).toBe(201);
+  });
+
+  it("allows leaving multichannel when nobody holds another shop", async () => {
+    const a = await setup("multichannel");
+    await h2().db.delete(shopAccess);
+    expect((await post(a, "mulai")).statusCode).toBe(201);
   });
 });

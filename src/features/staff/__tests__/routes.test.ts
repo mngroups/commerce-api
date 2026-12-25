@@ -21,6 +21,7 @@ const member = (user_id: string, name = "Budi") => ({
 const auth = {
   listMembers: vi.fn<AuthService["listMembers"]>(),
   listRoles: vi.fn<AuthService["listRoles"]>(),
+  listOrgs: vi.fn<AuthService["listOrgs"]>(),
   addMember: vi.fn<AuthService["addMember"]>(),
   setMemberLimit: vi.fn<AuthService["setMemberLimit"]>(),
   setMemberRoles: vi.fn<AuthService["setMemberRoles"]>(),
@@ -272,32 +273,14 @@ describe("shop staff per shop (SHOP_ACCESS_ENFORCED on)", () => {
         .where(and(eq(orgWideMembers.orgId, ORG), eq(orgWideMembers.userId, userId)))
     ).length === 1;
 
-  it("a restricted manager sees this shop's people and org-wide names, nobody else", async () => {
-    resetAuth([
-      member(OWNER, "Owner"),
-      member(CLIENT, "Client"),
-      { ...member(WIDE, "Wide"), active: false },
-      member(ONLY_A, "Ana"),
-      member(A_AND_B, "Abi"),
-      member(ONLY_B, "Bea"),
-      member(LOOSE, "Loose"),
-    ]);
+  it("a restricted manager sees this shop's restricted people only, no org-wide name", async () => {
     const res = await call(CLIENT, "GET", "");
     expect(res.statusCode).toBe(200);
     const { items, unassigned } = res.json().data;
-    expect(ids(items)).toEqual([OWNER, CLIENT, WIDE, ONLY_A, A_AND_B]);
+    expect(ids(items)).toEqual([CLIENT, ONLY_A, A_AND_B]);
     expect(unassigned).toEqual([]);
-    const wide = items.find((m: { user_id: string }) => m.user_id === WIDE);
-    // Name only: no email, and a neutral "active" that says nothing about the account.
-    expect(wide).toMatchObject({
-      name: "Wide",
-      email: "",
-      active: true,
-      access: "org_wide",
-      roles: [],
-      can_reset_password: false,
-      shop_ids: [],
-    });
+    expect(res.body).not.toContain("Owner");
+    expect(res.body).not.toContain("Wide");
     // Shop B is not the client's: it does not show in what they see.
     const abi = items.find((m: { user_id: string }) => m.user_id === A_AND_B);
     expect(abi).toMatchObject({ access: "shop", shop_ids: [SHOP_A] });
@@ -425,6 +408,23 @@ describe("shop staff per shop (SHOP_ACCESS_ENFORCED on)", () => {
     expect(await accessRows(A_AND_B)).toEqual([]);
   });
 
+  it("refuses a grant onto a second shop unless both are Multi-channel", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
+    await seedSubscription(h().db, SHOP_B, { plan: "multichannel" });
+    const res = await call(OWNER, "POST", `/${ONLY_A}/access`, undefined, SHOP_B);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe(
+      "Ana sudah memegang toko lain. Pemilik dengan banyak toko butuh paket Multi-channel di semua tokonya."
+    );
+    expect(await accessRows(ONLY_A)).toHaveLength(1);
+  });
+
+  it("an org-wide member granted another shop does not trip the multi-shop rule", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
+    await seedSubscription(h().db, SHOP_B, { plan: "mulai" });
+    expect((await call(OWNER, "POST", `/${WIDE}/access`, undefined, SHOP_B)).statusCode).toBe(200);
+  });
+
   it("an org-wide manager grants this shop to a member with none", async () => {
     const res = await call(OWNER, "POST", `/${LOOSE}/access`, undefined, SHOP_B);
     expect(res.statusCode).toBe(200);
@@ -460,6 +460,9 @@ describe("shop staff per shop (SHOP_ACCESS_ENFORCED on)", () => {
 
   it("a restricted manager grants this shop to a member whose every shop they hold", async () => {
     await h().db.insert(shopAccess).values({ orgId: ORG, userId: CLIENT, shopId: SHOP_B });
+    // Holding two shops takes Multi-channel on both.
+    await seedSubscription(h().db, SHOP_A, { plan: "multichannel" });
+    await seedSubscription(h().db, SHOP_B, { plan: "multichannel" });
     const res = await call(CLIENT, "POST", `/${ONLY_B}/access`);
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toMatchObject({ user_id: ONLY_B, shop_ids: [SHOP_A, SHOP_B] });

@@ -7,7 +7,13 @@ import { withShop, withSystem } from "../../db/with-shop.js";
 import type { AuthService } from "../../integrations/auth-service.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { addLocalMonths } from "../../lib/local-time.js";
-import { orgShops, shopRestrictedCount } from "../shop-access/repository.js";
+import { MESSAGES_MULTI_SHOP, restrictedHoldersOfOtherShops } from "../shop-access/multi-shop.js";
+import {
+  orgOfShop,
+  orgShops,
+  orgWideCount,
+  shopRestrictedCount,
+} from "../shop-access/repository.js";
 import { plansRepository as repo } from "./repository.js";
 import type {
   ChangeSubscriptionBody,
@@ -377,7 +383,34 @@ export async function listPublicPlans(db: Db): Promise<PublicPlan[]> {
 }
 
 /** MN operators: plans and each shop's subscription. */
-export function createPlatformPlansService(db: Db, opts: { syncStaff: boolean }) {
+export function createPlatformPlansService(
+  db: Db,
+  opts: { syncStaff: boolean; auth?: Pick<AuthService, "listMembers"> }
+) {
+  /** Leaving Multi-channel is refused while someone holds this shop and another one. */
+  async function assertMayLeaveMultichannel(shopId: string, to: PlanCode): Promise<void> {
+    if (to === "multichannel") return;
+    // system: operators read any shop's plan; the query names the shop.
+    const leaving = await withSystem(db, async (tx) => {
+      const current = await repo.current(tx, shopId);
+      if (current?.sub.planCode !== "multichannel") return null;
+      return { orgId: await orgOfShop(tx, shopId) };
+    });
+    if (!leaving) return;
+    const holders = await restrictedHoldersOfOtherShops(db, shopId);
+    if (holders.length === 0) return;
+    const found = { holders, orgId: leaving.orgId };
+    let names: string[];
+    try {
+      if (!opts.auth || !found.orgId) throw new Error("no auth");
+      const members = await opts.auth.listMembers(found.orgId);
+      names = found.holders.map((id) => members.find((m) => m.user_id === id)?.name ?? "1 orang");
+    } catch {
+      names = [`${found.holders.length} orang`];
+    }
+    throw new AppError(409, MESSAGES_MULTI_SHOP.downgradeBlocked(names.join(", ")));
+  }
+
   return {
     listPublic: () => listPublicPlans(db),
 
@@ -395,7 +428,12 @@ export function createPlatformPlansService(db: Db, opts: { syncStaff: boolean })
       });
     },
 
-    start(shopId: string, body: StartSubscriptionBody, actor: string): Promise<SubscriptionView> {
+    async start(
+      shopId: string,
+      body: StartSubscriptionBody,
+      actor: string
+    ): Promise<SubscriptionView> {
+      await assertMayLeaveMultichannel(shopId, body.plan_code);
       // system: operators manage any shop's subscription; every query names the shop.
       return withSystem(db, async (tx) => {
         const sub = await startSubscription(tx, {
@@ -470,25 +508,29 @@ export function createPlansService(
     /**
      * The shop plan's staff limit and how many use it, counted as `assertStaffRoom` does. In an
      * org with one shop every member counts: monexa-auth's count, asked after the transaction has
-     * ended (when it does not answer, the page still gets the maximum). With several shops only
-     * this shop's restricted members count, never the org's headcount.
+     * ended (when it does not answer, the page still gets the maximum). A restricted caller does
+     * not see the org-wide members there, so they are taken off both numbers. With several shops
+     * only this shop's restricted members count, never the org's headcount.
      */
     async staffUsage(caller: ShopCaller): Promise<StaffUsage> {
       const current = await withShop(db, caller.shopId, (tx) => limitsFor(tx, caller.shopId, plan));
       const max = current?.limits.max_staff ?? null;
-      if (!opts.auth) return { max, used: null };
-      // system: counts the org's shops and the grants on the caller's shop; both are named.
-      const restricted = await withSystem(db, async (tx) =>
+      // system: counts the org's shops, its org-wide members and the caller's shop's grants; named.
+      const { restricted, hidden } = await withSystem(db, async (tx) =>
         (await orgShops(tx, caller.orgId)).length > 1
-          ? await shopRestrictedCount(tx, caller.shopId)
-          : null
+          ? { restricted: await shopRestrictedCount(tx, caller.shopId), hidden: 0 }
+          : { restricted: null, hidden: caller.orgWide ? 0 : await orgWideCount(tx, caller.orgId) }
       );
-      if (restricted !== null) return { max, used: restricted };
+      const seen = (n: number) => Math.max(n - hidden, 0);
+      const shown = max === null ? null : seen(max);
+      if (!opts.auth) return { max: shown, used: null };
+      if (restricted !== null) return { max: shown, used: restricted };
       try {
-        return { max, used: (await opts.auth.getMemberLimit(caller.orgId)).used };
+        const { used } = await opts.auth.getMemberLimit(caller.orgId);
+        return { max: shown, used: seen(used) };
       } catch (err) {
         opts.log?.warn({ err, shopId: caller.shopId }, "staff usage unavailable");
-        return { max, used: null };
+        return { max: shown, used: null };
       }
     },
   };

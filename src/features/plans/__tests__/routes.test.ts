@@ -1,5 +1,5 @@
 import { PLAN_FEATURES } from "@mono/commerce";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { seedProducts, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
@@ -196,6 +196,7 @@ describe("GET /v1/shop/plan/staff", () => {
   const on = setupApp({ AUTH_STAFF_LIMITS: "on" }, injected);
   const off = setupApp({}, injected);
   const single = setupApp({ AUTH_STAFF_LIMITS: "on", SINGLE_SHOP_ID: SHOP_A }, injected);
+  const enforced = setupApp({ AUTH_STAFF_LIMITS: "on", SHOP_ACCESS_ENFORCED: "true" }, injected);
   beforeEach(() => void getMemberLimit.mockReset());
 
   const staff = async (app: typeof on, permissions = VIEW) =>
@@ -259,6 +260,49 @@ describe("GET /v1/shop/plan/staff", () => {
     await tumbuh(single);
     expect((await staff(single)).json().data).toEqual({ max: null, used: null });
     expect(getMemberLimit).not.toHaveBeenCalled();
+  });
+
+  describe("in a single-shop org with one org-wide and one restricted member", () => {
+    const CLIENT = "client-1";
+    const PARTNER = "partner-1";
+    const staffAs = async (sub: string) =>
+      enforced().app.inject({
+        url: "/v1/shop/plan/staff",
+        headers: await enforced().as(VIEW, { orgId: SHOP_A, sub }),
+      });
+    const setMaxStaff = (max: number) =>
+      enforced().db.execute(
+        sql`update plans set limits = jsonb_set(limits, '{max_staff}', ${String(max)}::jsonb) where code = 'tumbuh'`
+      );
+
+    beforeEach(async () => {
+      await tumbuh(enforced);
+      await setMaxStaff(3);
+      await enforced().db.insert(orgWideMembers).values({ orgId: SHOP_A, userId: PARTNER });
+      await enforced()
+        .db.insert(shopAccess)
+        .values({ orgId: SHOP_A, userId: CLIENT, shopId: SHOP_A });
+      getMemberLimit.mockResolvedValue({ max_members: 3, used: 2 });
+    });
+
+    it("leaves org-wide members out of a restricted caller's count", async () => {
+      expect((await staffAs(CLIENT)).json().data).toEqual({ max: 2, used: 1 });
+    });
+
+    it("shows an org-wide caller the whole org", async () => {
+      expect((await staffAs(PARTNER)).json().data).toEqual({ max: 3, used: 2 });
+    });
+
+    it("still lowers the maximum when monexa-auth does not answer", async () => {
+      getMemberLimit.mockRejectedValue(new AuthServiceError("auth service timed out"));
+      expect((await staffAs(CLIENT)).json().data).toEqual({ max: 2, used: null });
+    });
+
+    it("never goes below zero", async () => {
+      await setMaxStaff(0);
+      getMemberLimit.mockResolvedValue({ max_members: 0, used: 0 });
+      expect((await staffAs(CLIENT)).json().data).toEqual({ max: 0, used: 0 });
+    });
   });
 
   it("needs a shop permission", async () => {
