@@ -30,6 +30,8 @@ export const MESSAGES_PAYMENTS = {
   notAwaiting: "Pesanan ini sudah tidak menunggu pembayaran",
   unavailable: "Pembayaran online belum tersedia",
   noLink: "Link pembayaran belum tersedia, coba lagi",
+  trialNeedsRefunds:
+    "Toko baru perlu gateway yang bisa mengembalikan dana otomatis. Pakai Midtrans dulu.",
 } as const;
 
 /** What a gateway call needs, read under the order lock and used after it is released. */
