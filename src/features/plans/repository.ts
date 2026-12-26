@@ -154,11 +154,6 @@ export const plansRepository = {
     return row ?? null;
   },
 
-  async shop(tx: Db, shopId: string): Promise<ShopRow | null> {
-    const [row] = await tx.select().from(shops).where(eq(shops.id, shopId));
-    return row ?? null;
-  },
-
   async insertSubscription(
     tx: Db,
     values: typeof shopSubscriptions.$inferInsert

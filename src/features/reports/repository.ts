@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   CURRENT_SUBSCRIPTION_STATUSES,
@@ -60,7 +60,8 @@ export const reportsRepository = {
       .where(
         and(
           eq(shops.isDemo, false),
-          eq(shops.isSandbox, false),
+          // Setup is real money even while the shop is still being built in Mode uji.
+          or(eq(shops.isSandbox, false), eq(platformInvoices.kind, "upfront")),
           inArray(platformInvoices.status, [...BILLED])
         )
       )

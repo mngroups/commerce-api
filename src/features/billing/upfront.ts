@@ -11,15 +11,16 @@ import type { SetupInvoiceBody } from "./schema.js";
 export const MESSAGES_SETUP = {
   noShop: "Toko tidak ditemukan",
   noSubscription: "Toko belum punya paket",
-  sandbox: "Toko mode uji tidak ditagih",
   noSplit: "Setup paket Mulai ditagih sekaligus, tidak bisa dibagi dua",
   tooSmall: "Biaya setup terlalu kecil untuk dibagi dua",
   exists: "Tagihan setup toko ini sudah ada. Batalkan dulu untuk membuat yang baru.",
 } as const;
 
-/** Whether the shop's setup is paid. Call inside withSystem; every query names the shop. */
+/**
+ * Whether the shop's setup is paid. Mode uji does not matter: a client's shop is in it while it is
+ * being built. Call inside withSystem; every query names the shop.
+ */
 export async function setupState(tx: Db, shopId: string): Promise<SetupState> {
-  if ((await plans.shop(tx, shopId))?.isSandbox) return "waived";
   const invoices = await repo.setupInvoices(tx, shopId);
 
   const upfront = invoices.filter((i) => i.kind === "upfront");
@@ -77,7 +78,6 @@ export function createSetupDrafts(
     if (!shop) throw new AppError(404, MESSAGES_SETUP.noShop);
     const current = await plans.current(tx, shop.id);
     if (!current) throw new AppError(404, MESSAGES_SETUP.noSubscription);
-    if (shop.isSandbox) throw new AppError(422, MESSAGES_SETUP.sandbox);
     if (p.split && current.plan.code === "mulai") throw new AppError(422, MESSAGES_SETUP.noSplit);
     // Before the state is read: a monthly draft with setup may be being issued right now.
     const monthlyDrafts = await repo.lockMonthlyDrafts(tx, shop.id);

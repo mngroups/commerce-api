@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import {
+  markSandbox,
   SUSPENDED,
   seedPlatformCategory,
   seedProduct,
@@ -248,12 +249,8 @@ describe("POST /v1/platform/shops/:id/setup-invoice", () => {
     expect((await bill(id)).statusCode).toBe(201);
   });
 
-  it("refuses a sandbox shop, an unknown one and one without a subscription", async () => {
+  it("refuses an unknown shop and one without a subscription", async () => {
     const id = await newShop("tumbuh");
-    await h().db.update(shops).set({ isSandbox: true }).where(eq(shops.id, id));
-    expect((await bill(id)).statusCode).toBe(422);
-    expect(await stateOf(id)).toBe("waived");
-    await h().db.update(shops).set({ isSandbox: false }).where(eq(shops.id, id));
     await setSub(id, { status: "cancelled" });
     expect((await bill(id)).statusCode).toBe(404);
     expect((await bill(SHOP_B)).statusCode).toBe(404);
@@ -442,6 +439,37 @@ describe("POST /v1/platform/shops/:id/open", () => {
     await call("PATCH", subUrl(id), { status: "cancelled" });
     expect((await open(id, { accept_unpaid: true })).statusCode).toBe(404);
     expect((await open(SHOP_B)).statusCode).toBe(404);
+  });
+});
+
+describe("a shop in Mode uji", () => {
+  const SANDBOX = [422, "Matikan Mode uji dulu"];
+
+  it("has its setup billed like any other, and never waived", async () => {
+    const id = await newShop("tumbuh");
+    await markSandbox(h().db, id);
+    expect(await stateOf(id)).toBe("none");
+    const [inv] = await billed(id);
+    expect(inv?.total).toBe(3_500_000);
+    expect(await view(id)).toMatchObject({ status: "setup", setup_state: "unpaid" });
+    await setInvoice(inv!.id, "paid");
+    expect(await stateOf(id)).toBe("paid");
+  });
+
+  it("does not open until Mode uji is off, whatever was paid or accepted", async () => {
+    const id = await newShop("tumbuh");
+    await markSandbox(h().db, id);
+    // Said before the unpaid setup is.
+    expect(outcome(await open(id))).toEqual(SANDBOX);
+    expect(outcome(await open(id, { accept_unpaid: true }))).toEqual(SANDBOX);
+    const [inv] = await billed(id);
+    await setInvoice(inv!.id, "paid");
+    expect(outcome(await open(id))).toEqual(SANDBOX);
+    expect((await view(id)).status).toBe("setup");
+    await markSandbox(h().db, id, false);
+    const res = await open(id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ status: "trial", opened_unpaid: false });
   });
 });
 

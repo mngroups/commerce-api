@@ -10,6 +10,7 @@ export const MESSAGES_OPEN = {
   noSubscription: "Toko belum punya paket",
   alreadyOpen: "Toko sudah dibuka",
   closed: "Toko sedang ditutup. Buka kembali dulu.",
+  sandbox: "Matikan Mode uji dulu",
   unpaid: "Setup belum lunas",
 } as const;
 
@@ -28,6 +29,8 @@ export async function openSubscription(
   if (!current) throw new AppError(404, MESSAGES_OPEN.noSubscription);
   if (current.sub.status !== "setup") throw new AppError(422, MESSAGES_OPEN.alreadyOpen);
   if (shop.status !== "active") throw new AppError(422, MESSAGES_OPEN.closed);
+  // Never skippable: the free month must not run on a test shop.
+  if (shop.isSandbox) throw new AppError(422, MESSAGES_OPEN.sandbox);
   const state = await setupState(tx, shop.id);
   const unpaid = state !== "paid" && state !== "waived";
   if (unpaid && !p.acceptUnpaid) throw new AppError(409, MESSAGES_OPEN.unpaid);

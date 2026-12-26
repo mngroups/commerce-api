@@ -1,6 +1,6 @@
 import { AppError } from "@mono/server-kit";
 import { eq } from "drizzle-orm";
-import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import { markSandbox, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { outbox, platformInvoiceLines, platformInvoices, shops } from "../../../db/schema/index.js";
@@ -356,6 +356,19 @@ describe("issuing a setup invoice", () => {
         action: { label: "Bayar tagihan", url: "https://pay.test/inv_1" },
       },
     });
+  });
+
+  it("works for a shop in Mode uji: setup money is real", async () => {
+    await markSandbox(h().db);
+    const [first] = await setupDrafts();
+    const res = await post(`/v1/platform/billing/invoices/${first!.id}/issue`);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({
+      kind: "upfront",
+      status: "issued",
+      payment_url: "https://pay.test/inv_1",
+    });
+    expect(await mails()).toHaveLength(1);
   });
 
   it("opens the shop only when the gateway has confirmed both halves", async () => {

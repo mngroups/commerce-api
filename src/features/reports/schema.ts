@@ -31,6 +31,7 @@ export const platformReportSchema = z.object({
         .nullable(),
     })
   ),
+  /** May name a shop that is not in `shops`: one in Mode uji whose setup was billed. */
   platform_invoices: z.array(
     z.object({
       id: z.string(),
