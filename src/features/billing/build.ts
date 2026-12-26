@@ -1,6 +1,8 @@
 import type { Db } from "../../db/client.js";
 import { withSystem } from "../../db/with-shop.js";
 import { periodRange, previousPeriod } from "../../lib/local-time.js";
+import { statusEventsFor } from "../shops/status.js";
+import { openShare } from "./open-share.js";
 import { billingRepository as repo, type SystemLine } from "./repository.js";
 
 export const MESSAGES_BILLING = {
@@ -17,13 +19,16 @@ export const MESSAGES_BILLING = {
   linkFailed: "Link pembayaran belum bisa dibuat, coba lagi",
 } as const;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export type BuildResult = { created: number; updated: number; skipped: number };
 
 /**
  * The 1st-of-month run, safe on any day and any number of times: each current
  * subscription's shop gets one draft for its previous period (in its own zone).
  * - `mall_fee`: net platform fees posted in the period;
- * - `subscription`: only when the plan was active for the whole period;
+ * - `subscription`: only when the plan was active for the whole period, less the time an
+ *   operator kept the shop closed (`openShare`);
  * - `setup`: when the subscription became active in the period.
  * A draft is recomputed (adjustments kept); anything issued or later is left alone.
  * A shop with nothing to bill and no invoice yet is skipped.
@@ -58,12 +63,18 @@ export async function buildDrafts(
         }
         const activated = sub.activatedAt;
         if (sub.status !== "trial" && activated && activated < range.start) {
-          lines.push({
-            kind: "subscription",
-            description: `Langganan ${plan.name} ${period}`,
-            amount: plan.monthlyPrice,
-            quantity: 1,
-          });
+          const share = openShare(await statusEventsFor(tx, shop.id, range), range);
+          const amount = Math.round(plan.monthlyPrice * share);
+          const days = (range.end.getTime() - range.start.getTime()) / DAY_MS;
+          const prorated = share < 1 ? ` (${Math.round(share * days)} hari)` : "";
+          if (amount !== 0) {
+            lines.push({
+              kind: "subscription",
+              description: `Langganan ${plan.name} ${period}${prorated}`,
+              amount,
+              quantity: 1,
+            });
+          }
         }
         if (activated && activated >= range.start && activated < range.end) {
           lines.push({
