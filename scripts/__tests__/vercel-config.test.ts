@@ -14,7 +14,27 @@ describe("vercel.json", () => {
     expect(config.installCommand).toContain("NPM_CONFIG_USERCONFIG=/tmp/.npmrc");
   });
 
-  it("runs the daily Meta spend sync at 17:20 UTC", () => {
-    expect(config.crons).toContainEqual({ path: "/internal/cron/ads", schedule: "20 17 * * *" });
+  it("runs the frequent jobs every 15 minutes, the most a Hobby plan allows", () => {
+    expect(config.schedules.tick).toEqual({
+      schedule: "*/15 * * * *",
+      path: "/internal/cron/tick",
+      requestMethod: "GET",
+    });
+  });
+
+  it.each([
+    ["billing", "10 17 * * *"],
+    ["shop-access", "20 17 * * *"],
+    ["ads", "20 17 * * *"],
+  ])("runs %s once a day", (name, schedule) => {
+    expect(config.schedules[name]).toEqual({
+      schedule,
+      path: `/internal/cron/${name}`,
+      requestMethod: "GET",
+    });
+  });
+
+  it("has no crons left, or every job would run twice", () => {
+    expect(config.crons).toBeUndefined();
   });
 });

@@ -4,8 +4,15 @@ import { z } from "zod";
 import type { Jobs } from "../../jobs/runner.js";
 import { secretMatches } from "../../lib/bearer-secret.js";
 
+declare module "fastify" {
+  interface FastifyInstance {
+    /** The background jobs, for the Vercel entry (`api/index.ts`). */
+    jobs: Jobs;
+  }
+}
+
 /**
- * Vercel Cron endpoints (GET, bearer `CRON_SECRET`), hidden from the spec and rate limits.
+ * Scheduled endpoints for Vercel (GET, bearer `CRON_SECRET`), hidden from the spec and rate limits.
  * On Docker the worker runs the same jobs in a loop.
  */
 export const cronRoutes: FastifyPluginAsyncZod<{ secret: string; jobs: Jobs }> = async (
@@ -24,6 +31,14 @@ export const cronRoutes: FastifyPluginAsyncZod<{ secret: string; jobs: Jobs }> =
   };
   const result = envelopeSchema(z.object({ processed: z.number() }));
 
+  // Every 15 minutes (vercel.json): sweep, outbox and couriers in one run.
+  app.get(
+    "/internal/cron/tick",
+    { ...opts, schema: { hide: true, response: { 200: result } } },
+    async (_request, reply) => {
+      reply.ok({ processed: await jobs.tick() });
+    }
+  );
   app.get(
     "/internal/cron/sweep",
     { ...opts, schema: { hide: true, response: { 200: result } } },

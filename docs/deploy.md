@@ -55,9 +55,12 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 ## 3. Vercel (jual putus only)
 
 - Create the shop first with `pnpm shop:create --org <org-uuid> --slug <slug> --name "<name>"`, then set `SINGLE_SHOP_ID` to the shop id it prints (the id is generated; the org id is not the shop id).
-- `vercel.json` schedules `GET /internal/cron/sweep`, `GET /internal/cron/outbox`, `GET /internal/cron/billing`, `GET /internal/cron/shipments`, `GET /internal/cron/shop-access` and `GET /internal/cron/ads` once a day (00:00, 00:05, 00:10, 00:15, 00:20 and 00:20 WIB), the most a Hobby plan allows, with `CRON_SECRET` as the bearer. That is only a fallback: buyer login codes and other mail go through the outbox, so they need a per-minute drain.
-  - **Hobby:** add an external per-minute cron (for example cron-job.org) that calls the sweep and outbox URLs, and one every 15 minutes for `/internal/cron/shipments` (couriers whose webhook got lost), with the header `Authorization: Bearer <CRON_SECRET>`.
-  - **Pro:** change both schedules to `* * * * *` instead.
+- `vercel.json` declares the [Vercel Schedules](https://vercel.com/docs/schedules). Vercel sends `CRON_SECRET` as the bearer itself, so changing the secret needs a redeploy and nothing else.
+  - `tick`, every 15 minutes: sweep (ship deadlines, expiries, reminders), then outbox (refunds, mail), then couriers whose webhook got lost. On Hobby a run may start up to 15 minutes late, so allow about half an hour. 15 minutes is the most often a Hobby plan allows.
+  - `billing` (00:10 WIB), `shop-access` and `ads` (00:20 WIB), once a day.
+  - Mail does not wait for the schedule: after every write request, `api/index.ts` drains the outbox once the response is out. The schedule picks up what failed.
+  - `.github/workflows/hourly-jobs.yaml` calls sweep and outbox too, as a spare. GitHub often starts it hours late, so nothing may depend on it.
+  - Check the runs with `vercel schedules executions list tick --since 1d`.
   - Stock stays correct either way, because expired reservations stop counting at checkout.
 - Point `DATABASE_URL` at a pooler and keep `DB_POOL_MAX` at 1–3. Set `MIGRATION_DATABASE_URL` to a direct connection.
 - Migrations run in the production build only (`scripts/vercel-build.sh`).
