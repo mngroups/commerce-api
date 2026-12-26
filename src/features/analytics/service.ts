@@ -5,6 +5,7 @@ import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import { type ShopRow, shops } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
+import { csvRow } from "../../lib/csv.js";
 import { localDate, localDayStart, type ShopTimezone } from "../../lib/local-time.js";
 import { metaAdsBlock } from "../meta-ads/eligibility.js";
 import { metaAdsRepository } from "../meta-ads/repository.js";
@@ -327,11 +328,8 @@ export function createAnalyticsService(
         if (!advanced) throw new AppError(403, MESSAGES_PLANS.analyticsExport);
         const { from, to } = periods(now, range, tz);
         const rows = await days(tx, from, to, range, tz);
-        const lines = [
-          CSV_HEADER.join(","),
-          ...rows.map((r) => CSV_HEADER.map((k) => r[k]).join(",")),
-        ];
-        return `${lines.join("\r\n")}\r\n`;
+        const lines = [[...CSV_HEADER], ...rows.map((r) => CSV_HEADER.map((k) => r[k]))];
+        return lines.map(csvRow).join("");
       });
     },
   };

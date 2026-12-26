@@ -74,6 +74,8 @@ import { createShippingAccountService } from "./features/shipping/seller-service
 import { shopAccessRoutes } from "./features/shop-access/routes.js";
 import { consentRoutes } from "./features/shop-consents/routes.js";
 import { createConsentService } from "./features/shop-consents/service.js";
+import { shopExportRoutes } from "./features/shop-export/routes.js";
+import { createShopExportService } from "./features/shop-export/service.js";
 import { shopInfoRoutes } from "./features/shop-info/routes.js";
 import { createShopInfoService } from "./features/shop-info/service.js";
 import { createShopLocationService } from "./features/shops/location.js";
@@ -401,6 +403,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(orderCourierRoutes, { booking, orders: sellerOrders });
   await app.register(customerRoutes, {
     service: createCustomersService(opts.db, { singleShopId: env.SINGLE_SHOP_ID }),
+  });
+  await app.register(shopExportRoutes, {
+    service: createShopExportService(opts.db, { mediaBaseUrl: env.MEDIA_BASE_URL }),
   });
   await app.register(dashboardRoutes, { service: createDashboardService(opts.db) });
   await app.register(analyticsRoutes, {

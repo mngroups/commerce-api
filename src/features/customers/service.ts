@@ -2,6 +2,7 @@ import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
 import { withShop } from "../../db/with-shop.js";
+import { CSV_BOM, csvRow } from "../../lib/csv.js";
 import { localDateTime, type ShopTimezone, TZ_LABEL } from "../../lib/local-time.js";
 import { normalizePhone } from "../../lib/phone.js";
 import { assertCanExportCustomers } from "../plans/service.js";
@@ -35,15 +36,6 @@ function toCustomer({ customer: c, buyer: b, lastAddress }: CustomerRow): Custom
     marketing_consent: c.marketingConsent,
   };
 }
-
-/** One CSV cell: formula-looking text is defused with `'`, then quoted when needed. */
-export function csvCell(value: string | number | null): string {
-  let s = value === null ? "" : String(value);
-  if (/^[=+\-@]/.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
-}
-
-const csvRow = (cells: (string | number | null)[]) => `${cells.map(csvCell).join(",")}\r\n`;
 
 export function createCustomersService(db: Db, opts: { singleShopId?: string }) {
   const scoped = <T>(caller: ShopCaller, fn: (tx: Db) => Promise<T>) =>
@@ -101,7 +93,7 @@ export function createCustomersService(db: Db, opts: { singleShopId?: string }) 
     /** The CSV, a page of 500 customers at a time (one short transaction per page). */
     async *exportCsv(caller: ShopCaller): AsyncGenerator<string> {
       const tz = await scoped(caller, (tx) => shopTimezone(tx, caller.shopId));
-      yield `﻿${csvRow(csvHeader(tz))}`;
+      yield `${CSV_BOM}${csvRow(csvHeader(tz))}`;
       for (let offset = 0; ; offset += EXPORT_PAGE) {
         const { rows } = await scoped(caller, (tx) =>
           repo.list(tx, { offset, limit: EXPORT_PAGE, order: "stable" })
