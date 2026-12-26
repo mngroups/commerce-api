@@ -52,7 +52,31 @@ export type Jobs = {
   shopAccessTidy(): Promise<number>;
   /** Daily Meta ad spend for every connected shop; answers how many shops synced. */
   adsSync(): Promise<number>;
+  /** Everything that must happen often, in one scheduled call: see `runTick`. */
+  tick(): Promise<number>;
 };
+
+/**
+ * Sweep, then outbox, then couriers: what the sweep queues (refunds, mails) leaves in the same
+ * run. One failing job never blocks the others; the run then fails, so its schedule shows it.
+ */
+export async function runTick(
+  jobs: Pick<Jobs, "sweep" | "outbox" | "shipments">,
+  log?: { error(obj: object, msg: string): void }
+): Promise<number> {
+  let processed = 0;
+  const failed: string[] = [];
+  for (const job of ["sweep", "outbox", "shipments"] as const) {
+    try {
+      processed += await jobs[job]();
+    } catch (err) {
+      failed.push(job);
+      log?.error({ err, job }, "scheduled job failed");
+    }
+  }
+  if (failed.length > 0) throw new Error(`Scheduled jobs failed: ${failed.join(", ")}`);
+  return processed;
+}
 
 /** The worker runs its slow jobs at most once per interval (the first tick always runs them). */
 export function shouldRun(last: number | null, now: number, intervalMs: number): boolean {
@@ -118,7 +142,8 @@ export function createJobs(deps: {
     domains: deps.domains,
     metaAds: deps.metaAds,
   });
-  return {
+  const jobs: Jobs = {
+    tick: () => runTick(jobs, deps.log),
     sweep: async () => {
       const { expiredOrders } = await sweepExpired(deps.db, new Date());
       await remindCod(deps.db, new Date());
@@ -177,4 +202,5 @@ export function createJobs(deps: {
           )
         : Promise.resolve(0),
   };
+  return jobs;
 }

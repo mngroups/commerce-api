@@ -1,9 +1,8 @@
 name: Hourly jobs
 
-# Vercel Hobby runs each cron in vercel.json once a day, so a protected order's 72-hour ship
-# deadline could wait up to a day for its cancel and refund. This calls the same endpoints
-# every hour: sweep (deadlines, reminders, expiries), then outbox (refund calls, emails).
-# Both are idempotent and lock their rows, so the daily Vercel run and this one never double up.
+# A spare for the `tick` schedule in vercel.json, which runs every 15 minutes. GitHub often starts
+# scheduled workflows hours late, so nothing may depend on this one being on time.
+# Both jobs are idempotent and lock their rows, so the two never double up.
 # CRON_SECRET is a repository secret holding the API's production CRON_SECRET.
 on:
   schedule:

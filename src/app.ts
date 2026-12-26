@@ -428,32 +428,31 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     booking,
   });
 
-  await app.register(cronRoutes, {
-    secret: env.CRON_SECRET,
-    jobs: createJobs({
-      db: opts.db,
-      notifier: opts.notifier ?? notifierFromEnv(env),
-      fetch: opts.fetch,
-      log: app.log,
-      couriers: booking,
-      mediaBaseUrl: env.MEDIA_BASE_URL,
-      storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
-      auth: syncStaff ? authService : undefined,
-      box,
-      hostSuffix: env.PLATFORM_HOST_SUFFIX,
-      ads: opts.ads,
-      indexnowKey: env.INDEXNOW_KEY,
-      alertEmail: env.PLATFORM_ALERT_EMAIL,
-      gateways,
-      domains,
-      shopAccess: {
-        auth: authService,
-        singleShopId: env.SINGLE_SHOP_ID,
-        limitStaff: syncStaff,
-      },
-      metaAds: { meta: metaMarketing, env, singleShopId: env.SINGLE_SHOP_ID },
-    }),
+  const jobs = createJobs({
+    db: opts.db,
+    notifier: opts.notifier ?? notifierFromEnv(env),
+    fetch: opts.fetch,
+    log: app.log,
+    couriers: booking,
+    mediaBaseUrl: env.MEDIA_BASE_URL,
+    storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
+    auth: syncStaff ? authService : undefined,
+    box,
+    hostSuffix: env.PLATFORM_HOST_SUFFIX,
+    ads: opts.ads,
+    indexnowKey: env.INDEXNOW_KEY,
+    alertEmail: env.PLATFORM_ALERT_EMAIL,
+    gateways,
+    domains,
+    shopAccess: {
+      auth: authService,
+      singleShopId: env.SINGLE_SHOP_ID,
+      limitStaff: syncStaff,
+    },
+    metaAds: { meta: metaMarketing, env, singleShopId: env.SINGLE_SHOP_ID },
   });
+  app.decorate("jobs", jobs);
+  await app.register(cronRoutes, { secret: env.CRON_SECRET, jobs });
 
   if (env.REPORTS_SECRET) {
     await app.register(reportRoutes, {

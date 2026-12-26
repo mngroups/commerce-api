@@ -48,6 +48,7 @@
     "@mono/auth": "0.3.0",
     "@mono/commerce": "^0.22.0",
     "@mono/server-kit": "^0.4.2",
+    "@vercel/functions": "^4.0.8",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
     "fastify-type-provider-zod": "^7.0.0",

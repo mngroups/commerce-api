@@ -10,30 +10,26 @@
       "destination": "/api"
     }
   ],
-  "crons": [
-    {
-      "path": "/internal/cron/sweep",
-      "schedule": "0 17 * * *"
+  "schedules": {
+    "tick": {
+      "schedule": "*/15 * * * *",
+      "path": "/internal/cron/tick",
+      "requestMethod": "GET"
     },
-    {
-      "path": "/internal/cron/outbox",
-      "schedule": "5 17 * * *"
-    },
-    {
+    "billing": {
+      "schedule": "10 17 * * *",
       "path": "/internal/cron/billing",
-      "schedule": "10 17 * * *"
+      "requestMethod": "GET"
     },
-    {
-      "path": "/internal/cron/shipments",
-      "schedule": "15 17 * * *"
-    },
-    {
+    "shop-access": {
+      "schedule": "20 17 * * *",
       "path": "/internal/cron/shop-access",
-      "schedule": "20 17 * * *"
+      "requestMethod": "GET"
     },
-    {
+    "ads": {
+      "schedule": "20 17 * * *",
       "path": "/internal/cron/ads",
-      "schedule": "20 17 * * *"
+      "requestMethod": "GET"
     }
-  ]
+  }
 }

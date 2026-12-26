@@ -10,7 +10,7 @@ import {
 } from "../../db/schema/index.js";
 import { billingRepository } from "../../features/billing/repository.js";
 import { createConsoleSender } from "../../ports/notifications.js";
-import { createJobs, shouldRun } from "../runner.js";
+import { createJobs, runTick, shouldRun } from "../runner.js";
 
 describe("shouldRun", () => {
   const HOUR = 3600_000;
@@ -127,5 +127,29 @@ describe("the shop access tidy job", () => {
     expect(listMembers).not.toHaveBeenCalled();
     expect(await t.db.select().from(orgWideMembers)).toHaveLength(1);
     await t.close();
+  });
+});
+
+describe("the 15-minute tick", () => {
+  const parts = (order: string[]) => ({
+    sweep: async () => order.push("sweep"),
+    outbox: async () => order.push("outbox"),
+    shipments: async () => order.push("shipments"),
+  });
+
+  it("sweeps first, so the refunds and mails it queues leave in the same run", async () => {
+    const order: string[] = [];
+    expect(await runTick(parts(order))).toBe(1 + 2 + 3);
+    expect(order).toEqual(["sweep", "outbox", "shipments"]);
+  });
+
+  it("runs the other jobs when one fails, then reports the failure", async () => {
+    const order: string[] = [];
+    const log = { error: vi.fn() };
+    const boom = new Error("boom");
+    const run = runTick({ ...parts(order), sweep: () => Promise.reject(boom) }, log);
+    await expect(run).rejects.toThrow("sweep");
+    expect(order).toEqual(["outbox", "shipments"]);
+    expect(log.error).toHaveBeenCalledWith({ err: boom, job: "sweep" }, "scheduled job failed");
   });
 });
