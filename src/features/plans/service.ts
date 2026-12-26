@@ -14,10 +14,10 @@ import {
   orgWideCount,
   shopRestrictedCount,
 } from "../shop-access/repository.js";
-import { plansRepository as repo } from "./repository.js";
+import { createPlanEditService } from "./edit.js";
+import { PLAN_REFRESH_TAGS, plansRepository as repo } from "./repository.js";
 import type {
   ChangeSubscriptionBody,
-  PlanView,
   PublicPlan,
   ShopBrand,
   ShopPlan,
@@ -255,7 +255,7 @@ async function queuePlanRefresh(
   await enqueue(tx, {
     shopId,
     topic: "storefront.changed",
-    payload: { tags: ["config", "products"] },
+    payload: { tags: PLAN_REFRESH_TAGS },
   });
 }
 
@@ -340,16 +340,6 @@ export async function changeSubscription(
   return Object.keys(values).length ? repo.updateSubscription(tx, sub.id, values) : sub;
 }
 
-const toPlanView = (p: PlanRow): PlanView => ({
-  code: p.code,
-  name: p.name,
-  monthly_price: p.monthlyPrice,
-  setup_price: p.setupPrice,
-  mall_fee_bps: p.mallFeeBps,
-  limits: p.limits,
-  active: p.active,
-});
-
 async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<SubscriptionView> {
   const plan = (await repo.byCode(tx, sub.planCode)) as PlanRow;
   return {
@@ -423,13 +413,9 @@ export function createPlatformPlansService(
   }
 
   return {
-    listPublic: () => listPublicPlans(db),
+    ...createPlanEditService(db, opts),
 
-    async listPlans(): Promise<{ items: PlanView[] }> {
-      // system: plans is a platform table, read by operators.
-      const rows = await withSystem(db, (tx) => repo.listPlans(tx));
-      return { items: rows.map(toPlanView) };
-    },
+    listPublic: () => listPublicPlans(db),
 
     getSubscription(shopId: string): Promise<SubscriptionView | null> {
       // system: operators manage any shop's subscription; every query names the shop.

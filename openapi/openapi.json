@@ -3443,8 +3443,21 @@
                               "monthly_price": {
                                 "type": "number"
                               },
+                              "annual_price": {
+                                "nullable": true,
+                                "type": "number"
+                              },
                               "setup_price": {
                                 "type": "number"
+                              },
+                              "price_from": {
+                                "type": "boolean"
+                              },
+                              "setup_from": {
+                                "type": "boolean"
+                              },
+                              "recommended": {
+                                "type": "boolean"
                               },
                               "mall_fee_bps": {
                                 "type": "number"
@@ -3525,16 +3538,814 @@
                               },
                               "active": {
                                 "type": "boolean"
+                              },
+                              "shop_count": {
+                                "type": "number"
+                              },
+                              "updated_at": {
+                                "type": "string"
                               }
                             },
                             "required": [
                               "code",
                               "name",
                               "monthly_price",
+                              "annual_price",
                               "setup_price",
+                              "price_from",
+                              "setup_from",
+                              "recommended",
                               "mall_fee_bps",
                               "limits",
-                              "active"
+                              "active",
+                              "shop_count",
+                              "updated_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/plans/{code}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mulai",
+                "tumbuh",
+                "multichannel"
+              ]
+            },
+            "in": "path",
+            "name": "code",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "mulai",
+                            "tumbuh",
+                            "multichannel"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "monthly_price": {
+                          "type": "number"
+                        },
+                        "annual_price": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "setup_price": {
+                          "type": "number"
+                        },
+                        "price_from": {
+                          "type": "boolean"
+                        },
+                        "setup_from": {
+                          "type": "boolean"
+                        },
+                        "recommended": {
+                          "type": "boolean"
+                        },
+                        "mall_fee_bps": {
+                          "type": "number"
+                        },
+                        "limits": {
+                          "type": "object",
+                          "properties": {
+                            "max_products": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "max_staff": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "custom_domain": {
+                              "type": "boolean"
+                            },
+                            "vouchers": {
+                              "type": "boolean"
+                            },
+                            "customer_export": {
+                              "type": "boolean"
+                            },
+                            "custom_logo": {
+                              "type": "boolean"
+                            },
+                            "themes": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "analytics_advanced": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "seo_overrides": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "server_events": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "catalog_feed": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "ai_visibility": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "ads_report": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "marketplace_channels": {
+                              "nullable": true,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "max_products",
+                            "max_staff",
+                            "custom_domain",
+                            "vouchers",
+                            "customer_export",
+                            "custom_logo",
+                            "themes",
+                            "analytics_advanced",
+                            "seo_overrides",
+                            "server_events",
+                            "catalog_feed",
+                            "ai_visibility",
+                            "ads_report",
+                            "marketplace_channels"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "shop_count": {
+                          "type": "number"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "name",
+                        "monthly_price",
+                        "annual_price",
+                        "setup_price",
+                        "price_from",
+                        "setup_from",
+                        "recommended",
+                        "mall_fee_bps",
+                        "limits",
+                        "active",
+                        "shop_count",
+                        "updated_at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "monthly_price": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 9007199254740991
+                  },
+                  "annual_price": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 9007199254740991
+                  },
+                  "setup_price": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "price_from": {
+                    "type": "boolean"
+                  },
+                  "setup_from": {
+                    "type": "boolean"
+                  },
+                  "recommended": {
+                    "type": "boolean"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "mall_fee_bps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000
+                  },
+                  "limits": {
+                    "type": "object",
+                    "properties": {
+                      "max_products": {
+                        "nullable": true,
+                        "type": "integer",
+                        "minimum": 0,
+                        "exclusiveMinimum": true,
+                        "maximum": 9007199254740991
+                      },
+                      "max_staff": {
+                        "nullable": true,
+                        "type": "integer",
+                        "minimum": 0,
+                        "exclusiveMinimum": true,
+                        "maximum": 9007199254740991
+                      },
+                      "themes": {
+                        "nullable": true,
+                        "type": "integer",
+                        "minimum": 0,
+                        "exclusiveMinimum": true,
+                        "maximum": 9007199254740991
+                      },
+                      "custom_domain": {
+                        "type": "boolean"
+                      },
+                      "vouchers": {
+                        "type": "boolean"
+                      },
+                      "customer_export": {
+                        "type": "boolean"
+                      },
+                      "custom_logo": {
+                        "type": "boolean"
+                      },
+                      "analytics_advanced": {
+                        "type": "boolean"
+                      },
+                      "seo_overrides": {
+                        "type": "boolean"
+                      },
+                      "server_events": {
+                        "type": "boolean"
+                      },
+                      "catalog_feed": {
+                        "type": "boolean"
+                      },
+                      "ai_visibility": {
+                        "type": "boolean"
+                      },
+                      "ads_report": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "expected_updated_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": [
+                  "expected_updated_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mulai",
+                "tumbuh",
+                "multichannel"
+              ]
+            },
+            "in": "path",
+            "name": "code",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "mulai",
+                            "tumbuh",
+                            "multichannel"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "monthly_price": {
+                          "type": "number"
+                        },
+                        "annual_price": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "setup_price": {
+                          "type": "number"
+                        },
+                        "price_from": {
+                          "type": "boolean"
+                        },
+                        "setup_from": {
+                          "type": "boolean"
+                        },
+                        "recommended": {
+                          "type": "boolean"
+                        },
+                        "mall_fee_bps": {
+                          "type": "number"
+                        },
+                        "limits": {
+                          "type": "object",
+                          "properties": {
+                            "max_products": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "max_staff": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "custom_domain": {
+                              "type": "boolean"
+                            },
+                            "vouchers": {
+                              "type": "boolean"
+                            },
+                            "customer_export": {
+                              "type": "boolean"
+                            },
+                            "custom_logo": {
+                              "type": "boolean"
+                            },
+                            "themes": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "analytics_advanced": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "seo_overrides": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "server_events": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "catalog_feed": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "ai_visibility": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "ads_report": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "marketplace_channels": {
+                              "nullable": true,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "max_products",
+                            "max_staff",
+                            "custom_domain",
+                            "vouchers",
+                            "customer_export",
+                            "custom_logo",
+                            "themes",
+                            "analytics_advanced",
+                            "seo_overrides",
+                            "server_events",
+                            "catalog_feed",
+                            "ai_visibility",
+                            "ads_report",
+                            "marketplace_channels"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "shop_count": {
+                          "type": "number"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "name",
+                        "monthly_price",
+                        "annual_price",
+                        "setup_price",
+                        "price_from",
+                        "setup_from",
+                        "recommended",
+                        "mall_fee_bps",
+                        "limits",
+                        "active",
+                        "shop_count",
+                        "updated_at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/plans/{code}/changes": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mulai",
+                "tumbuh",
+                "multichannel"
+              ]
+            },
+            "in": "path",
+            "name": "code",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "actor": {
+                                "type": "string"
+                              },
+                              "before": {
+                                "type": "object",
+                                "properties": {
+                                  "monthly_price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "exclusiveMinimum": true,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "annual_price": {
+                                    "nullable": true,
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "exclusiveMinimum": true,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "setup_price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "price_from": {
+                                    "type": "boolean"
+                                  },
+                                  "setup_from": {
+                                    "type": "boolean"
+                                  },
+                                  "recommended": {
+                                    "type": "boolean"
+                                  },
+                                  "active": {
+                                    "type": "boolean"
+                                  },
+                                  "mall_fee_bps": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  },
+                                  "limits": {
+                                    "type": "object",
+                                    "properties": {
+                                      "max_products": {
+                                        "nullable": true,
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "exclusiveMinimum": true,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "max_staff": {
+                                        "nullable": true,
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "exclusiveMinimum": true,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "themes": {
+                                        "nullable": true,
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "exclusiveMinimum": true,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "custom_domain": {
+                                        "type": "boolean"
+                                      },
+                                      "vouchers": {
+                                        "type": "boolean"
+                                      },
+                                      "customer_export": {
+                                        "type": "boolean"
+                                      },
+                                      "custom_logo": {
+                                        "type": "boolean"
+                                      },
+                                      "analytics_advanced": {
+                                        "type": "boolean"
+                                      },
+                                      "seo_overrides": {
+                                        "type": "boolean"
+                                      },
+                                      "server_events": {
+                                        "type": "boolean"
+                                      },
+                                      "catalog_feed": {
+                                        "type": "boolean"
+                                      },
+                                      "ai_visibility": {
+                                        "type": "boolean"
+                                      },
+                                      "ads_report": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "after": {
+                                "type": "object",
+                                "properties": {
+                                  "monthly_price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "exclusiveMinimum": true,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "annual_price": {
+                                    "nullable": true,
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "exclusiveMinimum": true,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "setup_price": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "price_from": {
+                                    "type": "boolean"
+                                  },
+                                  "setup_from": {
+                                    "type": "boolean"
+                                  },
+                                  "recommended": {
+                                    "type": "boolean"
+                                  },
+                                  "active": {
+                                    "type": "boolean"
+                                  },
+                                  "mall_fee_bps": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  },
+                                  "limits": {
+                                    "type": "object",
+                                    "properties": {
+                                      "max_products": {
+                                        "nullable": true,
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "exclusiveMinimum": true,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "max_staff": {
+                                        "nullable": true,
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "exclusiveMinimum": true,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "themes": {
+                                        "nullable": true,
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "exclusiveMinimum": true,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "custom_domain": {
+                                        "type": "boolean"
+                                      },
+                                      "vouchers": {
+                                        "type": "boolean"
+                                      },
+                                      "customer_export": {
+                                        "type": "boolean"
+                                      },
+                                      "custom_logo": {
+                                        "type": "boolean"
+                                      },
+                                      "analytics_advanced": {
+                                        "type": "boolean"
+                                      },
+                                      "seo_overrides": {
+                                        "type": "boolean"
+                                      },
+                                      "server_events": {
+                                        "type": "boolean"
+                                      },
+                                      "catalog_feed": {
+                                        "type": "boolean"
+                                      },
+                                      "ai_visibility": {
+                                        "type": "boolean"
+                                      },
+                                      "ads_report": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "actor",
+                              "before",
+                              "after",
+                              "created_at"
                             ],
                             "additionalProperties": false
                           }

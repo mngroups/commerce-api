@@ -65,10 +65,20 @@ export const planViewSchema = z.object({
   code: z.enum(PLAN_CODES),
   name: z.string(),
   monthly_price: z.number(),
+  /** Null = not sold by the year. */
+  annual_price: z.number().nullable(),
   setup_price: z.number(),
+  /** The price is a starting price ("mulai Rp…"). */
+  price_from: z.boolean(),
+  setup_from: z.boolean(),
+  recommended: z.boolean(),
   mall_fee_bps: z.number(),
   limits: planLimitsSchema,
   active: z.boolean(),
+  /** Shops whose current subscription is on the plan. */
+  shop_count: z.number(),
+  /** Send back as `expected_updated_at` when saving. */
+  updated_at: z.string(),
 });
 export const planListSchema = z.object({ items: z.array(planViewSchema) });
 
@@ -125,6 +135,66 @@ export const changeSubscriptionBodySchema = z.object({
   mall_fee_bps_override: bps.nullable().optional(),
 });
 export const shopIdParamsSchema = z.object({ id: z.uuid() });
+export const planCodeParamsSchema = z.object({ code: z.enum(PLAN_CODES) });
+
+/** `null` = unlimited. */
+const limit = z.number().int().positive().nullable();
+
+/**
+ * The limits an operator may set; a key left out stays as it is. `marketplace_channels` is not
+ * among them: nothing enforces it yet.
+ */
+const planLimitsPatchSchema = z.strictObject({
+  max_products: limit.optional(),
+  max_staff: limit.optional(),
+  themes: limit.optional(),
+  custom_domain: z.boolean().optional(),
+  vouchers: z.boolean().optional(),
+  customer_export: z.boolean().optional(),
+  custom_logo: z.boolean().optional(),
+  analytics_advanced: z.boolean().optional(),
+  seo_overrides: z.boolean().optional(),
+  server_events: z.boolean().optional(),
+  catalog_feed: z.boolean().optional(),
+  ai_visibility: z.boolean().optional(),
+  ads_report: z.boolean().optional(),
+});
+
+const planValues = {
+  monthly_price: z.number().int().positive().optional(),
+  annual_price: z.number().int().positive().nullable().optional(),
+  setup_price: price.optional(),
+  price_from: z.boolean().optional(),
+  setup_from: z.boolean().optional(),
+  recommended: z.boolean().optional(),
+  active: z.boolean().optional(),
+  mall_fee_bps: bps.optional(),
+  limits: planLimitsPatchSchema.optional(),
+};
+
+/** `PATCH /v1/platform/plans/:code`: only the fields to change. */
+export const planPatchBodySchema = z.strictObject({
+  ...planValues,
+  expected_updated_at: z.iso.datetime(),
+});
+
+/** The changed fields of one save, in the shape of the patch. */
+const planValuesSchema = z.object(planValues);
+export const planChangeListSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      actor: z.string(),
+      before: planValuesSchema,
+      after: planValuesSchema,
+      created_at: z.string(),
+    })
+  ),
+});
+
+export type PlanPatchBody = z.infer<typeof planPatchBodySchema>;
+export type PlanValues = z.infer<typeof planValuesSchema>;
+export type PlanChangeList = z.infer<typeof planChangeListSchema>;
 
 export type PlanView = z.infer<typeof planViewSchema>;
 export type SubscriptionView = z.infer<typeof subscriptionViewSchema>;
