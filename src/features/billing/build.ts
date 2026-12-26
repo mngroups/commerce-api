@@ -1,6 +1,7 @@
 import type { Db } from "../../db/client.js";
 import { withSystem } from "../../db/with-shop.js";
 import { periodRange, previousPeriod } from "../../lib/local-time.js";
+import { plansRepository } from "../plans/repository.js";
 import { statusEventsFor } from "../shops/status.js";
 import { openShare } from "./open-share.js";
 import { billingRepository as repo, type SystemLine } from "./repository.js";
@@ -25,11 +26,14 @@ export type BuildResult = { created: number; updated: number; skipped: number };
 
 /**
  * The 1st-of-month run, safe on any day and any number of times: each current
- * subscription's shop gets one draft for its previous period (in its own zone).
+ * subscription's shop, unless it is still in setup, gets one draft for its previous period (in
+ * its own zone).
  * - `mall_fee`: net platform fees posted in the period;
  * - `subscription`: only when the plan was active for the whole period, less the time an
  *   operator kept the shop closed (`openShare`);
- * - `setup`: when the subscription became active in the period.
+ * - `setup`: only for a subscription from before setup had its own invoices, when it became
+ *   active in the period and no `upfront` or other month's invoice bills it (a shop put back on
+ *   trial becomes active a second time).
  * Both prices are the ones the shop agreed to, not the plan's of today.
  * A draft is recomputed (adjustments kept); anything issued or later is left alone.
  * A shop with nothing to bill and no invoice yet is skipped.
@@ -78,13 +82,21 @@ export async function buildDrafts(
           }
         }
         const activatedNow = activated && activated >= range.start && activated < range.end;
-        if (activatedNow && sub.agreedSetupPrice !== 0) {
-          lines.push({
-            kind: "setup",
-            description: `Biaya setup ${plan.name}`,
-            amount: sub.agreedSetupPrice,
-            quantity: 1,
-          });
+        if (activatedNow && !sub.setupBilledUpfront && sub.agreedSetupPrice !== 0) {
+          // The lock createSetupDrafts takes: setup is never on both invoices.
+          await plansRepository.lockShop(tx, shop.id);
+          // A draft counts too: it can still be issued. This period's own is being recomputed.
+          const billed = (await repo.setupInvoices(tx, shop.id)).some(
+            (i) => i.status !== "void" && (i.kind === "upfront" || i.period !== period)
+          );
+          if (!billed) {
+            lines.push({
+              kind: "setup",
+              description: `Biaya setup ${plan.name}`,
+              amount: sub.agreedSetupPrice,
+              quantity: 1,
+            });
+          }
         }
         const existing = await repo.byShopPeriod(tx, shop.id, period);
         if (existing && existing.status !== "draft") return "skipped" as const;

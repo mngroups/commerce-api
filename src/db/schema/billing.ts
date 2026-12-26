@@ -23,9 +23,15 @@ export const INVOICE_LINE_KINDS = [
   "addon",
 ] as const;
 export type InvoiceLineKind = (typeof INVOICE_LINE_KINDS)[number];
-/** `monthly`: the period bill the billing job drafts; `addon`: one paid-up-front add-on purchase. */
-export const INVOICE_KINDS = ["monthly", "addon"] as const;
+/**
+ * `monthly`: the period bill the billing job drafts; `addon`: one paid-up-front add-on purchase;
+ * `upfront`: what a shop pays before it gets it, such as the setup fee.
+ */
+export const INVOICE_KINDS = ["monthly", "addon", "upfront"] as const;
 export type InvoiceKind = (typeof INVOICE_KINDS)[number];
+/** Computed from the setup invoices, never stored. `waived`: nothing to pay. */
+export const SETUP_STATES = ["none", "unpaid", "partial", "paid", "waived"] as const;
+export type SetupState = (typeof SETUP_STATES)[number];
 
 /**
  * MN's monthly bill to a shop: subscription + mall fees for one period (`YYYY-MM` in the
@@ -39,6 +45,8 @@ export const platformInvoices = pgTable(
     shopId: shopId().references(() => shops.id),
     period: varchar("period", { length: 7 }).notNull(),
     kind: text("kind", { enum: INVOICE_KINDS }).notNull().default("monthly"),
+    /** The invoices of one setup request (a split one has two) share this. */
+    upfrontBatch: uuid("upfront_batch"),
     number: varchar("number", { length: 20 }).notNull().unique(),
     status: text("status", { enum: INVOICE_STATUSES }).notNull().default("draft"),
     total: money("total").notNull(),
@@ -59,7 +67,7 @@ export const platformInvoices = pgTable(
   },
   (t) => [
     // One live monthly invoice per shop and period; a void one can be replaced by a fresh
-    // draft. Add-on invoices are not limited.
+    // draft. The other kinds are not limited.
     uniqueIndex("platform_invoices_shop_period")
       .on(t.shopId, t.period)
       .where(sql`${t.kind} = 'monthly' and ${t.status} <> 'void'`),
@@ -83,7 +91,7 @@ export const platformInvoiceLines = pgTable(
     description: varchar("description", { length: 200 }).notNull(),
     quantity: integer("quantity").notNull().default(1),
     amount: money("amount").notNull(),
-    /** "system" for lines the billing job writes; an operator's name for adjustments. */
+    /** "system" for lines the billing job writes; an operator's name for setup and adjustments. */
     createdBy: text("created_by").notNull(),
     createdAt: createdAt(),
   },

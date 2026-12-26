@@ -16,7 +16,7 @@ describe("GET /internal/reports/platform", () => {
     shopId: string,
     period: string,
     status: "draft" | "issued" | "paid" | "void",
-    kind: "monthly" | "addon" = "monthly"
+    kind: "monthly" | "addon" | "upfront" = "monthly"
   ) {
     await h()
       .db.insert(platformInvoices)
@@ -24,7 +24,7 @@ describe("GET /internal/reports/platform", () => {
         shopId,
         period,
         kind,
-        number: `OMZ/${shopId.slice(-1)}/${period}/${status}${kind === "addon" ? "/a" : ""}`,
+        number: `OMZ/${shopId.slice(-1)}/${period}/${kind === "monthly" ? status : `${status.slice(0, 4)}/${kind[0]}`}`,
         status,
         total: 150_000,
         issuedAt: new Date("2026-12-01T03:00:00Z"),
@@ -71,15 +71,17 @@ describe("GET /internal/reports/platform", () => {
     ]);
   });
 
-  it("tags each invoice with its kind, so add-ons can be told apart", async () => {
+  it("tags each invoice with its kind, so add-ons and setup can be told apart", async () => {
     await seedInvoice(SHOP_A, "2026-12", "issued");
     await seedInvoice(SHOP_A, "2026-12", "paid", "addon");
+    await seedInvoice(SHOP_A, "2026-12", "paid", "upfront");
     const { data } = (await report()).json();
     expect(
       data.platform_invoices.map((i: { number: string; kind: string }) => [i.number, i.kind])
     ).toEqual([
       ["OMZ/a/2026-12/issued", "monthly"],
       ["OMZ/a/2026-12/paid/a", "addon"],
+      ["OMZ/a/2026-12/paid/u", "upfront"],
     ]);
   });
 
@@ -90,6 +92,25 @@ describe("GET /internal/reports/platform", () => {
     const { data } = (await report()).json();
     expect(data.shops.map((s: { id: string }) => s.id)).toEqual([SHOP_A]);
     expect(data.platform_invoices.map((i: { shop_id: string }) => i.shop_id)).toEqual([SHOP_A]);
+  });
+
+  it("sends a sandbox shop's setup invoices, not the shop or its other invoices", async () => {
+    await h().db.update(shops).set({ isSandbox: true }).where(eq(shops.id, SHOP_B));
+    await seedInvoice(SHOP_B, "2026-10", "draft", "upfront");
+    await seedInvoice(SHOP_B, "2026-10", "void", "upfront");
+    await seedInvoice(SHOP_B, "2026-11", "issued", "upfront");
+    await seedInvoice(SHOP_B, "2026-11", "paid", "upfront");
+    await seedInvoice(SHOP_B, "2026-11", "paid", "addon");
+    await seedInvoice(SHOP_B, "2026-11", "paid");
+    const sent = async () => {
+      const { data } = (await report()).json();
+      expect(data.shops.map((s: { id: string }) => s.id)).toEqual([SHOP_A]);
+      return data.platform_invoices.map((i: { number: string }) => i.number);
+    };
+    expect(await sent()).toEqual(["OMZ/b/2026-11/issu/u", "OMZ/b/2026-11/paid/u"]);
+    // The demo shop stays out completely.
+    await h().db.update(shops).set({ isDemo: true }).where(eq(shops.id, SHOP_B));
+    expect(await sent()).toEqual([]);
   });
 
   it("leaves out draft and void invoices", async () => {
@@ -105,6 +126,12 @@ describe("GET /internal/reports/platform", () => {
     const { data } = (await report()).json();
     expect(data.shops).toHaveLength(2);
     expect(data.shops[0].subscription).toBeNull();
+  });
+
+  it("reports a shop that is still being set up as such", async () => {
+    await seedSubscription(h().db, SHOP_A, { status: "setup" });
+    const { data } = (await report()).json();
+    expect(data.shops[0].subscription).toMatchObject({ status: "setup", activated_at: null });
   });
 
   it("a never-activated past_due shop keeps activated_at null", async () => {

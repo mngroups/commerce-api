@@ -21,6 +21,7 @@ export const platformReportSchema = z.object({
       subscription: z
         .object({
           plan_code: z.string(),
+          /** `setup`: being prepared, neither paying nor on trial; `period_end` means nothing. */
           status: z.enum(CURRENT_SUBSCRIPTION_STATUSES),
           monthly_price: z.number(),
           period_end: z.string(),
@@ -30,13 +31,14 @@ export const platformReportSchema = z.object({
         .nullable(),
     })
   ),
+  /** May name a shop that is not in `shops`: one in Mode uji whose setup was billed. */
   platform_invoices: z.array(
     z.object({
       id: z.string(),
       shop_id: z.string(),
       number: z.string(),
       period: z.string(),
-      /** `monthly` bill or a paid-up-front `addon` purchase. */
+      /** `monthly` bill, a paid-up-front `addon` purchase, or `upfront`: setup. */
       kind: z.enum(INVOICE_KINDS),
       status: z.enum(["issued", "paid"]),
       total: z.number(),

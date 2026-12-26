@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { INVOICE_KINDS, INVOICE_LINE_KINDS, INVOICE_STATUSES } from "../../db/schema/index.js";
+import {
+  INVOICE_KINDS,
+  INVOICE_LINE_KINDS,
+  INVOICE_STATUSES,
+  SETUP_STATES,
+} from "../../db/schema/index.js";
 
 export const invoiceLineViewSchema = z.object({
   id: z.string(),
@@ -27,7 +32,7 @@ export const invoiceViewSchema = z.object({
   shop_name: z.string(),
   period: z.string(),
   kind: z.enum(INVOICE_KINDS),
-  /** The add-on purchase an `addon` invoice pays for; null on monthly invoices. */
+  /** The add-on purchase an `addon` invoice pays for; null on the others. */
   addon_purchase_id: z.string().nullable(),
   number: z.string(),
   status: z.enum(INVOICE_STATUSES),
@@ -67,6 +72,28 @@ export const adjustmentBodySchema = z.object({
     .int()
     .refine((n) => n !== 0, "Jumlah tidak boleh nol"),
 });
+/** `POST /v1/platform/shops/:id/setup-invoice`; the agreed setup price is always on it. */
+export const setupInvoiceBodySchema = z.strictObject({
+  /** Two invoices of half each; not for Mulai. */
+  split: z.boolean().default(false),
+  extras: z
+    .array(
+      z.strictObject({
+        description: z.string().trim().min(1).max(160),
+        amount: z.number().int().min(1000).max(1_000_000_000),
+      })
+    )
+    .max(10)
+    .default([]),
+});
+/** The drafts just made, in order; none when setup is free and there are no extras. */
+export const setupInvoiceResultSchema = z.object({
+  items: z.array(invoiceViewSchema),
+  setup_state: z.enum(SETUP_STATES),
+});
+export type SetupInvoiceBody = z.infer<typeof setupInvoiceBodySchema>;
+export type SetupInvoiceResult = z.infer<typeof setupInvoiceResultSchema>;
+
 export const runDraftsBodySchema = z.object({ now: z.iso.datetime().optional() }).default({});
 export const buildResultSchema = z.object({
   created: z.number(),
@@ -90,6 +117,7 @@ export const attentionSchema = z.object({
   overdue: z.array(
     z.object({
       invoice_id: z.string(),
+      kind: z.enum(INVOICE_KINDS),
       number: z.string(),
       shop_id: z.string(),
       shop_name: z.string(),

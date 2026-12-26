@@ -280,7 +280,7 @@ export async function seedShowcase(
         plan_code: "multichannel",
       },
       { id: "seed", name: "seed:showcase" },
-      { shopId: SHOWCASE_SHOP_ID }
+      { shopId: SHOWCASE_SHOP_ID, trial: true }
     );
     created.push("shop");
   }

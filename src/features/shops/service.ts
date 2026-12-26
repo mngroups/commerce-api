@@ -225,16 +225,20 @@ export function createShopsService(
   return {
     ...owners,
     /**
-     * Creates a shop in an existing org. With `owner_email` the owner joins the org (auth) and is
-     * granted this shop only. The role is checked before anything is written; the owner is added
-     * after the shop commits (never call auth inside a transaction), so if auth fails then the
-     * shop stays and the answer is 502 naming the shop in `data.shop_id`.
+     * Creates a shop in an existing org. It starts in setup: an operator opens it later. With
+     * `owner_email` the owner joins the org (auth) and is granted this shop only. The role is
+     * checked before anything is written; the owner is added after the shop commits (never call
+     * auth inside a transaction), so if auth fails then the shop stays and the answer is 502
+     * naming the shop in `data.shop_id`.
      */
     async create(
       body: CreateShopBody,
       actor: { id: string; name: string },
-      /** `shopId` fixes the new shop's id: for seeds that need a known one, never from a route. */
-      seed: { shopId?: string } = {}
+      /**
+       * For seeds and scripts, never from a route: `shopId` fixes the new shop's id, `trial`
+       * opens the shop at once instead of starting in setup.
+       */
+      seed: { shopId?: string; trial?: boolean } = {}
     ): Promise<CreatedShop> {
       if (opts.singleShopId) throw new AppError(403, MESSAGES_SHOPS.singleShop);
       const ownerRoleId = body.owner_email ? await ownerRole(body.org_id) : undefined;
@@ -268,7 +272,7 @@ export function createShopsService(
         await startSubscription(tx, {
           shopId: shop.id,
           planCode: body.plan_code,
-          status: "trial",
+          status: seed.trial ? "trial" : "setup",
           override: null,
           actor: actor.name,
           now: new Date(),

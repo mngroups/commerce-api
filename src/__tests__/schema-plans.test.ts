@@ -247,4 +247,37 @@ describe("agreed prices", () => {
       rmSync(old, { recursive: true, force: true });
     }
   });
+
+  it("setup status and up-front billing leave older subscriptions as they are", async () => {
+    const client = new PGlite();
+    const db = drizzle(client);
+    const old = migrationsBefore(66);
+    // What the previous API version still sends while the new schema is already there.
+    const insert = (id: string, status: string) =>
+      client.exec(`insert into shop_subscriptions
+          (shop_id, plan_code, status, current_period_start, current_period_end,
+           agreed_monthly_price, agreed_setup_price, created_by)
+        values ('${id}', 'tumbuh', '${status}', '2026-12-01', '2027-01-01', 1, 2, 'x')`);
+    try {
+      await migrate(db, { migrationsFolder: old });
+      await client.exec(`insert into shops (id, org_id, slug, name) values
+        ('${SHOP_A}', gen_random_uuid(), 'a', 'A'), ('${SHOP_B}', gen_random_uuid(), 'b', 'B')`);
+      await insert(SHOP_A, "trial");
+      const kept = "select id, status, current_period_start, current_period_end, updated_at";
+      const before = await client.query(`${kept} from shop_subscriptions`);
+      await migrate(db, { migrationsFolder: MIGRATIONS });
+      expect((await client.query(`${kept} from shop_subscriptions`)).rows).toEqual(before.rows);
+      await insert(SHOP_B, "trial");
+      const flags = await client.query(
+        "select setup_billed_upfront, opened_at, opened_unpaid from shop_subscriptions"
+      );
+      const older = { setup_billed_upfront: false, opened_at: null, opened_unpaid: null };
+      expect(flags.rows).toEqual([older, older]);
+      // Setup is a current status: never next to another one.
+      await expect(insert(SHOP_A, "setup")).rejects.toThrow();
+    } finally {
+      await client.close();
+      rmSync(old, { recursive: true, force: true });
+    }
+  });
 });

@@ -26,10 +26,22 @@ async function createShop(extra: object = {}) {
   subUrl = `/v1/platform/shops/${shopId}/subscription`;
   return res.json().data;
 }
+/** A working shop: created, then opened by an operator, so on trial. */
+async function createOpenShop(extra: object = {}) {
+  const shop = await createShop(extra);
+  const res = await req("POST", `/v1/platform/shops/${shopId}/open`, { accept_unpaid: true });
+  expect(res.statusCode).toBe(200);
+  return shop;
+}
 
 describe("operator subscriptions", () => {
-  it("creating a shop starts a 1-month trial on the chosen plan, in the shop's zone", async () => {
+  it("opening a new shop starts a 1-month trial on the chosen plan, in the shop's zone", async () => {
     const shop = await createShop({ plan_code: "tumbuh", timezone: "Asia/Jakarta" });
+    expect((await req("GET", subUrl)).json().data).toMatchObject({
+      status: "setup",
+      plan_code: "tumbuh",
+    });
+    await req("POST", `/v1/platform/shops/${shopId}/open`, { accept_unpaid: true });
     expect(shop.timezone).toBe("Asia/Jakarta");
     const sub = (await req("GET", subUrl)).json().data;
     expect(sub).toMatchObject({
@@ -50,7 +62,7 @@ describe("operator subscriptions", () => {
   });
 
   it("POST subscription replaces the current one, keeping history", async () => {
-    await createShop();
+    await createOpenShop();
     const res = await req("POST", subUrl, {
       plan_code: "multichannel",
       status: "active",
@@ -67,7 +79,7 @@ describe("operator subscriptions", () => {
   });
 
   it("changing an active plan keeps the first activation date (setup is billed once)", async () => {
-    await createShop();
+    await createOpenShop();
     const first = await req("POST", subUrl, {
       plan_code: "tumbuh",
       status: "active",
@@ -86,7 +98,7 @@ describe("operator subscriptions", () => {
   });
 
   it("trial → active sets activated_at once and starts a new period", async () => {
-    await createShop();
+    await createOpenShop();
     const before = (await req("GET", subUrl)).json().data;
     expect(before.activated_at).toBeNull();
     const res = await req("PATCH", subUrl, { status: "active" });
@@ -108,7 +120,7 @@ describe("operator subscriptions", () => {
   });
 
   it("active → active answers 422", async () => {
-    await createShop();
+    await createOpenShop();
     await req("PATCH", subUrl, { status: "active" });
     const res = await req("PATCH", subUrl, { status: "active" });
     expect(res.statusCode).toBe(422);
@@ -132,7 +144,7 @@ describe("operator subscriptions", () => {
     });
 
   it("a new subscription copies the plan's prices", async () => {
-    await createShop({ plan_code: "tumbuh" });
+    await createOpenShop({ plan_code: "tumbuh" });
     const prices = {
       agreed_monthly_price: 549_000,
       agreed_annual_price: 5_490_000,
@@ -140,7 +152,7 @@ describe("operator subscriptions", () => {
       billing_cycle: "monthly",
       prepaid_until: null,
     };
-    // The trial that shop creation starts, and one an operator starts.
+    // The subscription that shop creation starts, and one an operator starts.
     expect((await req("GET", subUrl)).json().data).toMatchObject(prices);
     await h().db.update(plans).set({ monthlyPrice: 600_000 }).where(eq(plans.code, "tumbuh"));
     expect((await req("GET", subUrl)).json().data).toMatchObject(prices);
@@ -151,7 +163,7 @@ describe("operator subscriptions", () => {
   });
 
   it("an operator's own price wins, 0 included", async () => {
-    await createShop();
+    await createOpenShop();
     const res = await start({ agreed_monthly_price: 0, agreed_setup_price: 0 });
     expect(res.statusCode).toBe(201);
     expect(res.json().data).toMatchObject({
@@ -186,7 +198,7 @@ describe("operator subscriptions", () => {
     const rows = () => h().db.select().from(shopSubscriptions);
 
     it("cannot be started, or changed to", async () => {
-      await createShop();
+      await createOpenShop();
       await offSale("tumbuh");
       // A change from the current plan, then a start for a shop whose subscription ended.
       expect(outcome(await start())).toEqual(refused);
@@ -197,7 +209,7 @@ describe("operator subscriptions", () => {
     });
 
     it("stays with a shop that has it, which may activate and restart it", async () => {
-      await createShop({ plan_code: "tumbuh" });
+      await createOpenShop({ plan_code: "tumbuh" });
       await offSale("tumbuh");
       expect((await req("PATCH", subUrl, { status: "active" })).statusCode).toBe(200);
       const res = await start({ agreed_monthly_price: 500_000 });
@@ -257,7 +269,15 @@ describe("multi-shop owners and plan changes", () => {
         headers: await h2().as(OPERATOR),
         payload: { org_id: SHOP_A, slug, name: slug, plan_code: plan },
       });
-      return res.json().data.id as string;
+      const id = res.json().data.id as string;
+      const opened = await h2().app.inject({
+        method: "POST",
+        url: `/v1/platform/shops/${id}/open`,
+        headers: await h2().as(OPERATOR),
+        payload: { accept_unpaid: true },
+      });
+      expect(opened.statusCode).toBe(200);
+      return id;
     };
     const a = await mk("toko-a");
     const b = await mk("toko-b");

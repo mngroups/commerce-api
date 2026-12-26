@@ -1,6 +1,11 @@
 import { shopPlanFeatureSchema } from "@mono/commerce";
 import { z } from "zod";
-import { BILLING_CYCLES, PLAN_CODES, SUBSCRIPTION_STATUSES } from "../../db/schema/index.js";
+import {
+  BILLING_CYCLES,
+  PLAN_CODES,
+  SETUP_STATES,
+  SUBSCRIPTION_STATUSES,
+} from "../../db/schema/index.js";
 
 export const planLimitsSchema = z.object({
   max_products: z.number().nullable(),
@@ -111,6 +116,12 @@ export const subscriptionViewSchema = z.object({
   id: z.string(),
   plan_code: z.enum(PLAN_CODES),
   status: z.enum(SUBSCRIPTION_STATUSES),
+  /** Whether setup is paid; `waived` = nothing to pay, `none` = not billed yet. */
+  setup_state: z.enum(SETUP_STATES),
+  /** When an operator opened the shop, and whether setup was unpaid then; null = never opened. */
+  opened_at: z.string().nullable(),
+  opened_unpaid: z.boolean().nullable(),
+  /** The period is a placeholder while the status is `setup`. */
   current_period_start: z.string(),
   current_period_end: z.string(),
   activated_at: z.string().nullable(),
@@ -141,6 +152,8 @@ export const changeSubscriptionBodySchema = z.object({
   status: z.enum(["active", "cancelled"]).optional(),
   mall_fee_bps_override: bps.nullable().optional(),
 });
+/** `accept_unpaid`: the operator saw that setup is not paid and opens anyway. */
+export const openShopBodySchema = z.strictObject({ accept_unpaid: z.literal(true).optional() });
 export const shopIdParamsSchema = z.object({ id: z.uuid() });
 export const planCodeParamsSchema = z.object({ code: z.enum(PLAN_CODES) });
 
@@ -204,6 +217,7 @@ export type PlanValues = z.infer<typeof planValuesSchema>;
 export type PlanChangeList = z.infer<typeof planChangeListSchema>;
 
 export type PlanView = z.infer<typeof planViewSchema>;
+export type OpenShopBody = z.infer<typeof openShopBodySchema>;
 export type SubscriptionView = z.infer<typeof subscriptionViewSchema>;
 export type StartSubscriptionBody = z.infer<typeof startSubscriptionBodySchema>;
 export type ChangeSubscriptionBody = z.infer<typeof changeSubscriptionBodySchema>;

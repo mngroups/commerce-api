@@ -198,6 +198,7 @@ describe("GET /v1/platform/billing/attention", () => {
     expect(data.overdue).toEqual([
       {
         invoice_id: inv!.id,
+        kind: "monthly",
         number: "OMZ/2611/0001",
         shop_id: SHOP_A,
         shop_name: "Toko toko-a",

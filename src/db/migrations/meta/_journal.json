@@ -463,6 +463,13 @@
       "when": 1798296364314,
       "tag": "0065_service_addons",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798299444897,
+      "tag": "0066_setup_first",
+      "breakpoints": true
     }
   ]
 }

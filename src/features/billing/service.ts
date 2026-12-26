@@ -8,7 +8,15 @@ import { type BuildResult, buildDrafts, MESSAGES_BILLING } from "./build.js";
 import { type IssueDeps, issueInvoice, voidInvoice } from "./issue.js";
 import { attentionOf } from "./overdue.js";
 import { billingRepository as repo } from "./repository.js";
-import type { AdjustmentBody, Attention, InvoiceView, PlatformInvoiceQuery } from "./schema.js";
+import type {
+  AdjustmentBody,
+  Attention,
+  InvoiceView,
+  PlatformInvoiceQuery,
+  SetupInvoiceBody,
+  SetupInvoiceResult,
+} from "./schema.js";
+import { createSetupDrafts, setupState } from "./upfront.js";
 
 /** What a seller sees: a draft is not a bill yet. */
 const SELLER_STATUSES = ["issued", "paid", "void"] as const;
@@ -208,6 +216,21 @@ export function createBillingService(db: Db, deps: Partial<IssueDeps> = {}) {
         }
         await repo.updateInvoice(tx, inv.id, { total: await repo.totalOf(tx, inv.id) });
         return invoiceView(tx, inv.id);
+      });
+    },
+
+    /** Operator: bills a shop's setup before the work, as one draft or two halves. */
+    async billSetup(
+      shopId: string,
+      body: SetupInvoiceBody,
+      actor: string
+    ): Promise<SetupInvoiceResult> {
+      const ids = await createSetupDrafts(db, { ...body, shopId, actor, now: new Date() });
+      // system: the operator reads the drafts just made; every query names them or the shop.
+      return withSystem(db, async (tx) => {
+        const items: InvoiceView[] = [];
+        for (const id of ids) items.push(await invoiceView(tx, id));
+        return { items, setup_state: await setupState(tx, shopId) };
       });
     },
 
