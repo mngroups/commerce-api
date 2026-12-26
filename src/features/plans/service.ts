@@ -361,10 +361,16 @@ async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<Sub
   };
 }
 
-/** What the public pricing page may see of a plan: limits and catalog features, no money. */
-const toPublicPlan = (p: PlanRow): PublicPlan => ({
+/** What the public pricing page may see of a plan: list prices, limits and catalog features. */
+const toPublicPlan = (p: PlanRow, annualPrices: boolean): PublicPlan => ({
   code: p.code,
   name: p.name,
+  monthly_price: p.monthlyPrice,
+  annual_price: annualPrices ? p.annualPrice : null,
+  setup_price: p.setupPrice,
+  price_from: p.priceFrom,
+  setup_from: p.setupFrom,
+  recommended: p.recommended,
   max_products: p.limits.max_products ?? null,
   max_staff: p.limits.max_staff ?? null,
   themes: p.limits.themes ?? null,
@@ -377,16 +383,24 @@ const toPublicPlan = (p: PlanRow): PublicPlan => ({
 });
 
 /** The active plans in price order, for the public pricing page. */
-export async function listPublicPlans(db: Db): Promise<PublicPlan[]> {
+export async function listPublicPlans(
+  db: Db,
+  opts: { annualPrices: boolean }
+): Promise<PublicPlan[]> {
   // system: plans is a platform table, and only what is public leaves this function.
   const rows = await withSystem(db, (tx) => repo.listPlans(tx));
-  return rows.filter((p) => p.active).map(toPublicPlan);
+  return rows.filter((p) => p.active).map((p) => toPublicPlan(p, opts.annualPrices));
 }
 
 /** MN operators: plans and each shop's subscription. */
 export function createPlatformPlansService(
   db: Db,
-  opts: { syncStaff: boolean; auth?: Pick<AuthService, "listMembers"> }
+  opts: {
+    syncStaff: boolean;
+    auth?: Pick<AuthService, "listMembers">;
+    /** Whether the public pricing page may show yearly prices. */
+    annualPrices?: boolean;
+  }
 ) {
   /** Leaving Multi-channel is refused while someone holds this shop and another one. */
   async function assertMayLeaveMultichannel(shopId: string, to: PlanCode): Promise<void> {
@@ -415,7 +429,7 @@ export function createPlatformPlansService(
   return {
     ...createPlanEditService(db, opts),
 
-    listPublic: () => listPublicPlans(db),
+    listPublic: () => listPublicPlans(db, { annualPrices: opts.annualPrices === true }),
 
     getSubscription(shopId: string): Promise<SubscriptionView | null> {
       // system: operators manage any shop's subscription; every query names the shop.

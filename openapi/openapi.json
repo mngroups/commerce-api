@@ -3328,6 +3328,25 @@
                           "name": {
                             "type": "string"
                           },
+                          "monthly_price": {
+                            "type": "number"
+                          },
+                          "annual_price": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "setup_price": {
+                            "type": "number"
+                          },
+                          "price_from": {
+                            "type": "boolean"
+                          },
+                          "setup_from": {
+                            "type": "boolean"
+                          },
+                          "recommended": {
+                            "type": "boolean"
+                          },
                           "max_products": {
                             "nullable": true,
                             "type": "number"
@@ -3371,6 +3390,12 @@
                         "required": [
                           "code",
                           "name",
+                          "monthly_price",
+                          "annual_price",
+                          "setup_price",
+                          "price_from",
+                          "setup_from",
+                          "recommended",
                           "max_products",
                           "max_staff",
                           "themes",

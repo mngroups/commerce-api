@@ -41,6 +41,8 @@ export const envSchema = z
     // `on`: send each shop's staff limit to monexa-auth, which enforces it. The client needs
     // the `members:limit` scope there first.
     AUTH_STAFF_LIMITS: z.enum(["on", "off"]).default("off"),
+    // `on`: the public plan list carries yearly prices. Off until a year can be billed.
+    PUBLIC_ANNUAL_PRICES: z.enum(["on", "off"]).default("off"),
 
     CORS_ORIGINS: list(),
     // Behind a proxy that sets X-Forwarded-For (load balancer, Vercel), so `request.ip`

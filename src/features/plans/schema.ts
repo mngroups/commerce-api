@@ -83,12 +83,19 @@ export const planViewSchema = z.object({
 export const planListSchema = z.object({ items: z.array(planViewSchema) });
 
 /**
- * `GET /v1/public/plans`: an active plan for the public pricing page. No prices, fees or
- * subscription data; `null` limits mean unlimited.
+ * `GET /v1/public/plans`: an active plan for the public pricing page. List prices only: never
+ * what a shop agreed to, mall fees or subscription data. `null` limits mean unlimited.
  */
 export const publicPlanSchema = z.object({
   code: z.enum(PLAN_CODES),
   name: z.string(),
+  monthly_price: z.number(),
+  /** Null while yearly billing is off, or when the plan is not sold by the year. */
+  annual_price: z.number().nullable(),
+  setup_price: z.number(),
+  price_from: z.boolean(),
+  setup_from: z.boolean(),
+  recommended: z.boolean(),
   max_products: z.number().nullable(),
   max_staff: z.number().nullable(),
   themes: z.number().nullable(),
