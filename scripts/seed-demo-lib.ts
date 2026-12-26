@@ -106,7 +106,7 @@ export async function seedDemo(db: Db): Promise<{ created: string[] }> {
         plan_code: "tumbuh",
       },
       { id: "seed", name: "seed:demo" },
-      { shopId: DEMO_SHOP_ID }
+      { shopId: DEMO_SHOP_ID, trial: true }
     );
     await db.update(shops).set({ trialGraduatedAt: new Date() }).where(eq(shops.id, DEMO_SHOP_ID));
     await shopsService.updateSettings(caller, {

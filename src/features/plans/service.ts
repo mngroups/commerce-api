@@ -7,6 +7,7 @@ import { withShop, withSystem } from "../../db/with-shop.js";
 import type { AuthService } from "../../integrations/auth-service.js";
 import { enqueue } from "../../jobs/outbox.js";
 import { addLocalMonths } from "../../lib/local-time.js";
+import { setupState } from "../billing/upfront.js";
 import { MESSAGES_MULTI_SHOP, restrictedHoldersOfOtherShops } from "../shop-access/multi-shop.js";
 import {
   orgOfShop,
@@ -15,9 +16,11 @@ import {
   shopRestrictedCount,
 } from "../shop-access/repository.js";
 import { createPlanEditService } from "./edit.js";
+import { openSubscription } from "./open.js";
 import { PLAN_REFRESH_TAGS, plansRepository as repo } from "./repository.js";
 import type {
   ChangeSubscriptionBody,
+  OpenShopBody,
   PublicPlan,
   ShopBrand,
   ShopPlan,
@@ -48,6 +51,7 @@ export const MESSAGES_PLANS = {
   noPlan: "Paket tidak ditemukan",
   offSale: "Paket ini sudah tidak dijual",
   badTransition: "Status langganan tidak bisa diubah ke sini",
+  notOpen: "Toko masih disiapkan. Buka toko dulu.",
 } as const;
 
 /** `null` = no current subscription: not mall-eligible, and `limitsFor` gives the limits. */
@@ -262,14 +266,15 @@ async function queuePlanRefresh(
 
 /**
  * Cancels the current subscription (if any) and starts a new one-period subscription. A plan
- * off sale is refused, except to the shop that is on it now.
+ * off sale is refused, except to the shop that is on it now. A shop in setup stays in setup:
+ * only `openSubscription` starts its trial. The opening and the way setup is billed carry over.
  */
 export async function startSubscription(
   tx: Db,
   p: {
     shopId: string;
     planCode: PlanCode;
-    status: "trial" | "active";
+    status: "setup" | "trial" | "active";
     override: number | null;
     actor: string;
     now: Date;
@@ -286,6 +291,8 @@ export async function startSubscription(
   if (!plan.active && current?.plan.code !== p.planCode) {
     throw new AppError(422, MESSAGES_PLANS.offSale);
   }
+  const inSetup = current?.sub.status === "setup";
+  if (inSetup && p.status === "active") throw new AppError(422, MESSAGES_PLANS.notOpen);
   if (current) await repo.updateSubscription(tx, current.sub.id, { status: "cancelled" });
   if (p.syncStaff) await queueStaffLimit(tx, p.shopId);
   const before = current?.plan.code ?? (await fallbackPlan(tx))?.code ?? null;
@@ -293,21 +300,25 @@ export async function startSubscription(
   return repo.insertSubscription(tx, {
     shopId: p.shopId,
     planCode: p.planCode,
-    status: p.status,
+    status: inSetup ? "setup" : p.status,
     ...(await periodFrom(tx, p.shopId, p.now)),
-    // A plan change keeps the first activation, so setup is billed once.
+    // A plan change keeps the first activation, so an older shop's setup is billed once.
     activatedAt: p.status === "active" ? (current?.sub.activatedAt ?? p.now) : null,
     mallFeeBpsOverride: p.override,
     agreedMonthlyPrice: p.prices?.monthly ?? plan.monthlyPrice,
     agreedAnnualPrice: p.prices?.annual === undefined ? plan.annualPrice : p.prices.annual,
     agreedSetupPrice: p.prices?.setup ?? plan.setupPrice,
+    setupBilledUpfront: current?.sub.setupBilledUpfront ?? true,
+    openedAt: current?.sub.openedAt,
+    openedBy: current?.sub.openedBy,
+    openedUnpaid: current?.sub.openedUnpaid,
     createdBy: p.actor,
   });
 }
 
 const MOVES: Record<string, readonly string[]> = {
   active: ["trial", "past_due"],
-  cancelled: ["trial", "active", "past_due"],
+  cancelled: ["setup", "trial", "active", "past_due"],
 };
 
 /** Operator moves: trial|past_due → active, any current → cancelled; and the fee override. */
@@ -327,6 +338,9 @@ export async function changeSubscription(
   const { sub } = current;
   const values: Partial<ShopSubscriptionRow> = {};
   if (p.override !== undefined) values.mallFeeBpsOverride = p.override;
+  if (p.status === "active" && sub.status === "setup") {
+    throw new AppError(422, MESSAGES_PLANS.notOpen);
+  }
   if (p.status && p.status !== sub.status) {
     if (!MOVES[p.status]?.includes(sub.status)) {
       throw new AppError(422, MESSAGES_PLANS.badTransition);
@@ -353,6 +367,9 @@ async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<Sub
     id: sub.id,
     plan_code: sub.planCode,
     status: sub.status,
+    setup_state: await setupState(tx, sub.shopId),
+    opened_at: sub.openedAt?.toISOString() ?? null,
+    opened_unpaid: sub.openedUnpaid,
     current_period_start: sub.currentPeriodStart.toISOString(),
     current_period_end: sub.currentPeriodEnd.toISOString(),
     activated_at: sub.activatedAt?.toISOString() ?? null,
@@ -481,6 +498,20 @@ export function createPlatformPlansService(
           override: body.mall_fee_bps_override,
           now: new Date(),
           syncStaff: opts.syncStaff,
+        });
+        return toSubscriptionView(tx, sub);
+      });
+    },
+
+    /** "Buka toko": ends setup and starts the free month. */
+    open(shopId: string, body: OpenShopBody, actor: string): Promise<SubscriptionView> {
+      // system: operators manage any shop's subscription; every query names the shop.
+      return withSystem(db, async (tx) => {
+        const sub = await openSubscription(tx, {
+          shopId,
+          acceptUnpaid: body.accept_unpaid === true,
+          actor,
+          now: new Date(),
         });
         return toSubscriptionView(tx, sub);
       });

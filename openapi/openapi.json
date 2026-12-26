@@ -4453,11 +4453,30 @@
                         "status": {
                           "type": "string",
                           "enum": [
+                            "setup",
                             "trial",
                             "active",
                             "past_due",
                             "cancelled"
                           ]
+                        },
+                        "setup_state": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "unpaid",
+                            "partial",
+                            "paid",
+                            "waived"
+                          ]
+                        },
+                        "opened_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "opened_unpaid": {
+                          "nullable": true,
+                          "type": "boolean"
                         },
                         "current_period_start": {
                           "type": "string"
@@ -4508,6 +4527,9 @@
                         "id",
                         "plan_code",
                         "status",
+                        "setup_state",
+                        "opened_at",
+                        "opened_unpaid",
                         "current_period_start",
                         "current_period_end",
                         "activated_at",
@@ -4646,11 +4668,30 @@
                         "status": {
                           "type": "string",
                           "enum": [
+                            "setup",
                             "trial",
                             "active",
                             "past_due",
                             "cancelled"
                           ]
+                        },
+                        "setup_state": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "unpaid",
+                            "partial",
+                            "paid",
+                            "waived"
+                          ]
+                        },
+                        "opened_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "opened_unpaid": {
+                          "nullable": true,
+                          "type": "boolean"
                         },
                         "current_period_start": {
                           "type": "string"
@@ -4701,6 +4742,9 @@
                         "id",
                         "plan_code",
                         "status",
+                        "setup_state",
+                        "opened_at",
+                        "opened_unpaid",
                         "current_period_start",
                         "current_period_end",
                         "activated_at",
@@ -4810,11 +4854,30 @@
                         "status": {
                           "type": "string",
                           "enum": [
+                            "setup",
                             "trial",
                             "active",
                             "past_due",
                             "cancelled"
                           ]
+                        },
+                        "setup_state": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "unpaid",
+                            "partial",
+                            "paid",
+                            "waived"
+                          ]
+                        },
+                        "opened_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "opened_unpaid": {
+                          "nullable": true,
+                          "type": "boolean"
                         },
                         "current_period_start": {
                           "type": "string"
@@ -4865,6 +4928,191 @@
                         "id",
                         "plan_code",
                         "status",
+                        "setup_state",
+                        "opened_at",
+                        "opened_unpaid",
+                        "current_period_start",
+                        "current_period_end",
+                        "activated_at",
+                        "agreed_monthly_price",
+                        "agreed_annual_price",
+                        "agreed_setup_price",
+                        "billing_cycle",
+                        "prepaid_until",
+                        "mall_fee_bps_override",
+                        "effective_mall_fee_bps",
+                        "created_by",
+                        "created_at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/shops/{id}/open": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accept_unpaid": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "plan_code": {
+                          "type": "string",
+                          "enum": [
+                            "mulai",
+                            "tumbuh",
+                            "multichannel"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "setup",
+                            "trial",
+                            "active",
+                            "past_due",
+                            "cancelled"
+                          ]
+                        },
+                        "setup_state": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "unpaid",
+                            "partial",
+                            "paid",
+                            "waived"
+                          ]
+                        },
+                        "opened_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "opened_unpaid": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "current_period_start": {
+                          "type": "string"
+                        },
+                        "current_period_end": {
+                          "type": "string"
+                        },
+                        "activated_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "agreed_monthly_price": {
+                          "type": "number"
+                        },
+                        "agreed_annual_price": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "agreed_setup_price": {
+                          "type": "number"
+                        },
+                        "billing_cycle": {
+                          "type": "string",
+                          "enum": [
+                            "monthly",
+                            "annual"
+                          ]
+                        },
+                        "prepaid_until": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "mall_fee_bps_override": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "effective_mall_fee_bps": {
+                          "type": "number"
+                        },
+                        "created_by": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "plan_code",
+                        "status",
+                        "setup_state",
+                        "opened_at",
+                        "opened_unpaid",
                         "current_period_start",
                         "current_period_end",
                         "activated_at",
@@ -4955,6 +5203,7 @@
                           "nullable": true,
                           "type": "string",
                           "enum": [
+                            "setup",
                             "trial",
                             "active",
                             "past_due",
@@ -6700,6 +6949,7 @@
                               "status": {
                                 "type": "string",
                                 "enum": [
+                                  "setup",
                                   "trial",
                                   "active",
                                   "past_due",
@@ -18838,7 +19088,8 @@
                                 "type": "string",
                                 "enum": [
                                   "monthly",
-                                  "addon"
+                                  "addon",
+                                  "upfront"
                                 ]
                               },
                               "addon_purchase_id": {
@@ -19050,7 +19301,8 @@
                           "type": "string",
                           "enum": [
                             "monthly",
-                            "addon"
+                            "addon",
+                            "upfront"
                           ]
                         },
                         "addon_purchase_id": {
@@ -19251,7 +19503,8 @@
                           "type": "string",
                           "enum": [
                             "monthly",
-                            "addon"
+                            "addon",
+                            "upfront"
                           ]
                         },
                         "addon_purchase_id": {
@@ -19438,7 +19691,8 @@
               "type": "string",
               "enum": [
                 "monthly",
-                "addon"
+                "addon",
+                "upfront"
               ]
             },
             "in": "query",
@@ -19504,7 +19758,8 @@
                                 "type": "string",
                                 "enum": [
                                   "monthly",
-                                  "addon"
+                                  "addon",
+                                  "upfront"
                                 ]
                               },
                               "addon_purchase_id": {
@@ -19716,7 +19971,8 @@
                           "type": "string",
                           "enum": [
                             "monthly",
-                            "addon"
+                            "addon",
+                            "upfront"
                           ]
                         },
                         "addon_purchase_id": {
@@ -19943,7 +20199,8 @@
                           "type": "string",
                           "enum": [
                             "monthly",
-                            "addon"
+                            "addon",
+                            "upfront"
                           ]
                         },
                         "addon_purchase_id": {
@@ -20154,7 +20411,8 @@
                           "type": "string",
                           "enum": [
                             "monthly",
-                            "addon"
+                            "addon",
+                            "upfront"
                           ]
                         },
                         "addon_purchase_id": {
@@ -20355,7 +20613,8 @@
                           "type": "string",
                           "enum": [
                             "monthly",
-                            "addon"
+                            "addon",
+                            "upfront"
                           ]
                         },
                         "addon_purchase_id": {
@@ -20556,7 +20815,8 @@
                           "type": "string",
                           "enum": [
                             "monthly",
-                            "addon"
+                            "addon",
+                            "upfront"
                           ]
                         },
                         "addon_purchase_id": {
@@ -20699,6 +20959,480 @@
         }
       }
     },
+    "/v1/platform/shops/{id}/setup-invoice": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "split": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "extras": {
+                    "default": [],
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "description": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 1000,
+                          "maximum": 1000000000
+                        }
+                      },
+                      "required": [
+                        "description",
+                        "amount"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "shop_id": {
+                                "type": "string"
+                              },
+                              "shop_name": {
+                                "type": "string"
+                              },
+                              "period": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "monthly",
+                                  "addon",
+                                  "upfront"
+                                ]
+                              },
+                              "addon_purchase_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "number": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "draft",
+                                  "issued",
+                                  "paid",
+                                  "void"
+                                ]
+                              },
+                              "total": {
+                                "type": "number"
+                              },
+                              "due_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "issued_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "paid_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "payment_url": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "popup": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "midtrans"
+                                    ]
+                                  },
+                                  "token": {
+                                    "type": "string"
+                                  },
+                                  "client_key": {
+                                    "type": "string"
+                                  },
+                                  "sandbox": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "provider",
+                                  "token",
+                                  "client_key",
+                                  "sandbox"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "lines": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "subscription",
+                                        "setup",
+                                        "mall_fee",
+                                        "adjustment",
+                                        "addon"
+                                      ]
+                                    },
+                                    "description": {
+                                      "type": "string"
+                                    },
+                                    "quantity": {
+                                      "type": "number"
+                                    },
+                                    "amount": {
+                                      "type": "number"
+                                    },
+                                    "created_by": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "kind",
+                                    "description",
+                                    "quantity",
+                                    "amount",
+                                    "created_by"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "shop_id",
+                              "shop_name",
+                              "period",
+                              "kind",
+                              "addon_purchase_id",
+                              "number",
+                              "status",
+                              "total",
+                              "due_at",
+                              "issued_at",
+                              "paid_at",
+                              "payment_url",
+                              "popup",
+                              "lines"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "setup_state": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "unpaid",
+                            "partial",
+                            "paid",
+                            "waived"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "setup_state"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "shop_id": {
+                                "type": "string"
+                              },
+                              "shop_name": {
+                                "type": "string"
+                              },
+                              "period": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "monthly",
+                                  "addon",
+                                  "upfront"
+                                ]
+                              },
+                              "addon_purchase_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "number": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "draft",
+                                  "issued",
+                                  "paid",
+                                  "void"
+                                ]
+                              },
+                              "total": {
+                                "type": "number"
+                              },
+                              "due_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "issued_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "paid_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "payment_url": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "popup": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "midtrans"
+                                    ]
+                                  },
+                                  "token": {
+                                    "type": "string"
+                                  },
+                                  "client_key": {
+                                    "type": "string"
+                                  },
+                                  "sandbox": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "provider",
+                                  "token",
+                                  "client_key",
+                                  "sandbox"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "lines": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "subscription",
+                                        "setup",
+                                        "mall_fee",
+                                        "adjustment",
+                                        "addon"
+                                      ]
+                                    },
+                                    "description": {
+                                      "type": "string"
+                                    },
+                                    "quantity": {
+                                      "type": "number"
+                                    },
+                                    "amount": {
+                                      "type": "number"
+                                    },
+                                    "created_by": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "kind",
+                                    "description",
+                                    "quantity",
+                                    "amount",
+                                    "created_by"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "shop_id",
+                              "shop_name",
+                              "period",
+                              "kind",
+                              "addon_purchase_id",
+                              "number",
+                              "status",
+                              "total",
+                              "due_at",
+                              "issued_at",
+                              "paid_at",
+                              "payment_url",
+                              "popup",
+                              "lines"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "setup_state": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "unpaid",
+                            "partial",
+                            "paid",
+                            "waived"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "setup_state"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/platform/billing/attention": {
       "get": {
         "responses": {
@@ -20764,6 +21498,14 @@
                               "invoice_id": {
                                 "type": "string"
                               },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "monthly",
+                                  "addon",
+                                  "upfront"
+                                ]
+                              },
                               "number": {
                                 "type": "string"
                               },
@@ -20789,6 +21531,7 @@
                             },
                             "required": [
                               "invoice_id",
+                              "kind",
                               "number",
                               "shop_id",
                               "shop_name",

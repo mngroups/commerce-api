@@ -3,6 +3,7 @@ import { createTestDb } from "../../src/__tests__/db.js";
 import {
   categories,
   products,
+  shopSubscriptions,
   shops,
   stockMovements,
   variants,
@@ -20,6 +21,9 @@ describe("seedDemo", () => {
     const [shop] = await t.db.select().from(shops).where(eq(shops.id, DEMO_SHOP_ID));
     expect(shop).toMatchObject({ slug: "contoh", name: "Toko Contoh", flatShippingCost: 15000 });
     expect(shop?.bankTransfer?.bank).toBe("BCA");
+    // A seeded shop works at once: no setup to wait for.
+    const [sub] = await t.db.select().from(shopSubscriptions);
+    expect(sub?.status).toBe("trial");
     expect(await t.db.select().from(categories)).toHaveLength(2);
     expect(await t.db.select().from(products)).toHaveLength(6);
     const vs = await t.db.select().from(variants);

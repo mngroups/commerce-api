@@ -1,10 +1,11 @@
 import { AppError } from "@mono/server-kit";
 import { eq } from "drizzle-orm";
-import { seedShop } from "../../../__tests__/fixtures.js";
+import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import { outbox, platformInvoiceLines, platformInvoices, shops } from "../../../db/schema/index.js";
 import type { GatewayPayment, PaymentGateway } from "../../../ports/payment.js";
+import { applyBillingEvent } from "../paid.js";
 
 const PLATFORM = {
   PLATFORM_XENDIT_SECRET_KEY: "xnd_platform",
@@ -320,5 +321,74 @@ describe("issuing an add-on invoice", () => {
         "Halo Toko toko-a, ini tagihan untuk Setup Iklan Meta. Tim kami mulai mengerjakan setelah pembayaran diterima.",
       action: { label: "Bayar sekarang", url: "https://pay.test/inv_1" },
     });
+  });
+});
+
+describe("issuing a setup invoice", () => {
+  const mails = () => h().db.select().from(outbox).where(eq(outbox.topic, "notification.send"));
+
+  async function setupDrafts() {
+    await seedSubscription(h().db, SHOP_A, { plan: "tumbuh", status: "setup" });
+    const res = await h().app.inject({
+      method: "POST",
+      url: `/v1/platform/shops/${SHOP_A}/setup-invoice`,
+      headers: await h().as(OPERATOR),
+      payload: { split: true },
+    });
+    expect(res.statusCode).toBe(201);
+    return res.json().data.items as { id: string; number: string; total: number }[];
+  }
+
+  it("is due in 14 days and mails a setup bill that names no month", async () => {
+    const [first] = await setupDrafts();
+    expect(await mails()).toHaveLength(0);
+    const res = await post(`/v1/platform/billing/invoices/${first!.id}/issue`);
+    expect(res.statusCode).toBe(200);
+    const { due_at, issued_at } = res.json().data;
+    expect(new Date(due_at).getTime() - new Date(issued_at).getTime()).toBe(14 * 24 * 3600_000);
+    const [mail] = await mails();
+    expect(mail?.payload).toMatchObject({
+      to: "pemilik@toko-a.id",
+      subject: `Tagihan setup Omza ${first!.number}`,
+      content: {
+        title: "Tagihan setup Omza",
+        intro: "Halo Toko toko-a, ini tagihan setup toko Anda di Omza.",
+        action: { label: "Bayar tagihan", url: "https://pay.test/inv_1" },
+      },
+    });
+  });
+
+  it("opens the shop only when the gateway has confirmed both halves", async () => {
+    const open = () =>
+      h()
+        .as(OPERATOR)
+        .then((headers) =>
+          h().app.inject({
+            method: "POST",
+            url: `/v1/platform/shops/${SHOP_A}/open`,
+            headers,
+            payload: {},
+          })
+        );
+    const drafts = await setupDrafts();
+    for (const [i, inv] of drafts.entries()) {
+      expect((await open()).statusCode).toBe(409);
+      await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+      const event = {
+        payableId: inv.id,
+        externalRef: `inv_${i + 1}`,
+        status: "paid" as const,
+        amount: inv.total,
+      };
+      const outcome = await applyBillingEvent(h().db, event, {}, new Date(), {
+        provider: "xendit",
+      });
+      expect(outcome).toEqual({ duplicate: false, ignored: false });
+      const again = await applyBillingEvent(h().db, event, {}, new Date(), { provider: "xendit" });
+      expect(again.duplicate).toBe(true);
+    }
+    const res = await open();
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ status: "trial", setup_state: "paid" });
   });
 });

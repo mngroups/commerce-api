@@ -3,11 +3,13 @@ import {
   count,
   desc,
   eq,
+  exists,
   gte,
   inArray,
   isNull,
   lt,
   ne,
+  notExists,
   type SQL,
   sql,
   sum,
@@ -40,7 +42,7 @@ export type SystemLine = Pick<
 
 /** Queries only. Invoices are RLS-scoped; jobs and operators call these inside withSystem. */
 export const billingRepository = {
-  /** Every current subscription with its plan and shop (the billing job's work list). */
+  /** Every current subscription past setup, with its plan and shop (the billing job's work list). */
   billable(tx: Db): Promise<{ sub: ShopSubscriptionRow; plan: PlanRow; shop: ShopRow }[]> {
     return (
       tx
@@ -52,6 +54,7 @@ export const billingRepository = {
         .where(
           and(
             inArray(shopSubscriptions.status, [...CURRENT_SUBSCRIPTION_STATUSES]),
+            ne(shopSubscriptions.status, "setup"),
             eq(shops.isSandbox, false)
           )
         )
@@ -92,7 +95,8 @@ export const billingRepository = {
 
   /**
    * Claims, once per invoice and rule, the issued invoices due before `cutoff` that this rule
-   * has not acted on yet; returns their shops. A lift by an operator therefore sticks.
+   * has not acted on yet; returns their shops. A lift by an operator therefore sticks. Setup
+   * invoices never count, and a shop in setup is left alone until it opens.
    */
   async claimOverdue(
     tx: Db,
@@ -110,7 +114,18 @@ export const billingRepository = {
           eq(platformInvoices.kind, "monthly"),
           eq(platformInvoices.status, "issued"),
           lt(platformInvoices.dueAt, cutoff),
-          isNull(column)
+          isNull(column),
+          notExists(
+            tx
+              .select({ id: shopSubscriptions.id })
+              .from(shopSubscriptions)
+              .where(
+                and(
+                  eq(shopSubscriptions.shopId, platformInvoices.shopId),
+                  eq(shopSubscriptions.status, "setup")
+                )
+              )
+          )
         )
       )
       .returning({ shopId: platformInvoices.shopId });
@@ -185,11 +200,12 @@ export const billingRepository = {
       .orderBy(shopSubscriptions.currentPeriodEnd);
   },
 
-  /** Issued invoices past their due date, oldest due first. */
+  /** Issued monthly and setup invoices past their due date, oldest due first. */
   overdueInvoices(tx: Db, now: Date) {
     return tx
       .select({
         invoiceId: platformInvoices.id,
+        kind: platformInvoices.kind,
         number: platformInvoices.number,
         shopId: platformInvoices.shopId,
         shopName: shops.name,
@@ -200,7 +216,7 @@ export const billingRepository = {
       .innerJoin(shops, eq(shops.id, platformInvoices.shopId))
       .where(
         and(
-          eq(platformInvoices.kind, "monthly"),
+          inArray(platformInvoices.kind, ["monthly", "upfront"]),
           eq(platformInvoices.status, "issued"),
           lt(platformInvoices.dueAt, now)
         )
@@ -313,7 +329,6 @@ export const billingRepository = {
     return rows.length > 0;
   },
 
-  /** `OMZ/YYMM/NNNN`, sequential per period; the lock makes concurrent drafts take turns. */
   /** The add-on purchase behind each add-on invoice, by invoice id. */
   async addonPurchaseIds(tx: Db, invoiceIds: string[]): Promise<Map<string, string>> {
     if (invoiceIds.length === 0) return new Map();
@@ -324,6 +339,71 @@ export const billingRepository = {
     return new Map(rows.map((r) => [r.invoiceId, r.id]));
   },
 
+  /**
+   * The shop's invoices with a setup line, newest first, void ones too: `upfront` ones, and
+   * monthly ones from when setup was billed there.
+   */
+  setupInvoices(tx: Db, shopId: string): Promise<PlatformInvoiceRow[]> {
+    return tx
+      .select()
+      .from(platformInvoices)
+      .where(
+        and(
+          eq(platformInvoices.shopId, shopId),
+          exists(
+            tx
+              .select({ id: platformInvoiceLines.id })
+              .from(platformInvoiceLines)
+              .where(
+                and(
+                  eq(platformInvoiceLines.invoiceId, platformInvoices.id),
+                  eq(platformInvoiceLines.kind, "setup")
+                )
+              )
+          )
+        )
+      )
+      .orderBy(desc(platformInvoices.createdAt), desc(platformInvoices.number));
+  },
+
+  /** The shop's monthly drafts, locked: none of them is issued until the transaction ends. */
+  async lockMonthlyDrafts(tx: Db, shopId: string): Promise<string[]> {
+    const rows = await tx
+      .select({ id: platformInvoices.id })
+      .from(platformInvoices)
+      .where(
+        and(
+          eq(platformInvoices.shopId, shopId),
+          eq(platformInvoices.kind, "monthly"),
+          eq(platformInvoices.status, "draft")
+        )
+      )
+      .orderBy(platformInvoices.id)
+      .for("update");
+    return rows.map((r) => r.id);
+  },
+
+  /** Takes the job's setup lines off these drafts and corrects their totals. */
+  async dropSetupLines(tx: Db, invoiceIds: string[]): Promise<void> {
+    if (invoiceIds.length === 0) return;
+    const dropped = await tx
+      .delete(platformInvoiceLines)
+      .where(
+        and(
+          inArray(platformInvoiceLines.invoiceId, invoiceIds),
+          eq(platformInvoiceLines.kind, "setup"),
+          eq(platformInvoiceLines.createdBy, "system")
+        )
+      )
+      .returning({ invoiceId: platformInvoiceLines.invoiceId });
+    for (const id of new Set(dropped.map((l) => l.invoiceId))) {
+      await billingRepository.updateInvoice(tx, id, {
+        total: await billingRepository.totalOf(tx, id),
+      });
+    }
+  },
+
+  /** `OMZ/YYMM/NNNN`, sequential per period; the lock makes concurrent drafts take turns. */
   async nextNumber(tx: Db, period: string): Promise<string> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice-number:${period}`}))`);
     const [row] = await tx

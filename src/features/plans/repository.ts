@@ -24,6 +24,7 @@ import {
   planChanges,
   plans,
   products,
+  type ShopRow,
   type ShopSubscriptionRow,
   shopSubscriptions,
   shops,
@@ -140,6 +141,22 @@ export const plansRepository = {
    */
   async lockShop(tx: Db, shopId: string): Promise<void> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`subscription:${shopId}`}))`);
+  },
+
+  /**
+   * `lockShop`, then the shop's own row: it cannot be closed, deleted or made a sandbox until
+   * the transaction ends. Not `for update`: that would block, and could deadlock with, inserts
+   * that reference the shop.
+   */
+  async lockShopRow(tx: Db, shopId: string): Promise<ShopRow | null> {
+    await plansRepository.lockShop(tx, shopId);
+    const [row] = await tx.select().from(shops).where(eq(shops.id, shopId)).for("no key update");
+    return row ?? null;
+  },
+
+  async shop(tx: Db, shopId: string): Promise<ShopRow | null> {
+    const [row] = await tx.select().from(shops).where(eq(shops.id, shopId));
+    return row ?? null;
   },
 
   async insertSubscription(

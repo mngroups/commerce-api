@@ -1,4 +1,5 @@
 import type { Db } from "../../db/client.js";
+import type { CurrentSubscriptionStatus } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import { reportsRepository as repo } from "./repository.js";
 import type { PlatformReport } from "./schema.js";
@@ -26,7 +27,7 @@ export function createReportsService(db: Db, now: () => Date = () => new Date())
             s.planCode && s.periodEnd
               ? {
                   plan_code: s.planCode,
-                  status: s.subscriptionStatus as "trial" | "active" | "past_due",
+                  status: s.subscriptionStatus as CurrentSubscriptionStatus,
                   monthly_price: s.monthlyPrice ?? 0,
                   period_end: s.periodEnd.toISOString(),
                   activated_at: iso(s.activatedAt),

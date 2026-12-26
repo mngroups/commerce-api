@@ -11,9 +11,10 @@ export const SUSPEND_DAYS = 30;
 const before = (now: Date, days: number) => new Date(now.getTime() - days * DAY_MS);
 
 /**
- * The daily overdue rules, idempotent: an issued invoice more than 7 days past due makes the
- * shop's trial/active subscription past_due (off the mall); more than 30 days suspends an
- * active shop. Each rule acts once per invoice, so an operator's lift is not undone.
+ * The daily overdue rules, idempotent, for monthly invoices only: an issued one more than 7 days
+ * past due makes the shop's trial/active subscription past_due (off the mall); more than 30 days
+ * suspends an active shop, unless it is in setup. Each rule acts once per invoice, so an
+ * operator's lift is not undone.
  */
 export async function applyOverdue(
   db: Db,
@@ -57,6 +58,7 @@ export async function attentionOf(db: Db, now: Date) {
         const dueAt = o.dueAt as Date;
         return {
           invoice_id: o.invoiceId,
+          kind: o.kind,
           number: o.number,
           shop_id: o.shopId,
           shop_name: o.shopName,

@@ -5,6 +5,7 @@ import { actorNameOf, shopCallerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
 import {
   changeSubscriptionBodySchema,
+  openShopBodySchema,
   planChangeListSchema,
   planCodeParamsSchema,
   planListSchema,
@@ -155,6 +156,26 @@ export const planRoutes: FastifyPluginAsyncZod<{
       reply.ok(await platform.change(request.params.id, request.body), {
         message: "Paket toko disimpan",
       });
+    }
+  );
+
+  app.post(
+    "/v1/platform/shops/:id/open",
+    {
+      ...operator,
+      schema: {
+        params: shopIdParamsSchema,
+        body: openShopBodySchema,
+        response: { 200: envelopeSchema(subscriptionViewSchema) },
+      },
+    },
+    async (request, reply) => {
+      const view = await platform.open(
+        request.params.id,
+        request.body,
+        actorNameOf(request.user as AuthUser)
+      );
+      reply.ok(view, { message: "Toko dibuka" });
     }
   );
 

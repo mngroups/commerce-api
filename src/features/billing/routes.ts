@@ -2,6 +2,7 @@ import { type AuthUser, envelopeSchema } from "@mono/server-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { actorNameOf, shopCallerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
+import { shopIdParamsSchema } from "../plans/schema.js";
 import {
   adjustmentBodySchema,
   attentionSchema,
@@ -13,6 +14,8 @@ import {
   platformInvoiceQuerySchema,
   runDraftsBodySchema,
   sellerInvoiceQuerySchema,
+  setupInvoiceBodySchema,
+  setupInvoiceResultSchema,
 } from "./schema.js";
 import type { BillingService } from "./service.js";
 
@@ -154,6 +157,34 @@ export const billingRoutes: FastifyPluginAsyncZod<{ service: BillingService }> =
     },
     async (request, reply) => {
       reply.ok(await service.void(request.params.id), { message: "Tagihan dibatalkan" });
+    }
+  );
+
+  app.post(
+    "/v1/platform/shops/:id/setup-invoice",
+    {
+      ...operator,
+      schema: {
+        params: shopIdParamsSchema,
+        body: setupInvoiceBodySchema,
+        response: {
+          // Nothing to bill: a free setup without extras.
+          200: envelopeSchema(setupInvoiceResultSchema),
+          201: envelopeSchema(setupInvoiceResultSchema),
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.billSetup(
+        request.params.id,
+        request.body,
+        actorNameOf(request.user as AuthUser)
+      );
+      if (result.items.length > 0) {
+        reply.ok(result, { code: 201, message: "Draf tagihan setup dibuat" });
+      } else {
+        reply.ok(result, { message: "Setup toko ini gratis, tidak ada tagihan" });
+      }
     }
   );
 

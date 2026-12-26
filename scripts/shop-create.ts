@@ -28,10 +28,11 @@ try {
   const service = createShopsService(db, createShopsRepository(), {
     syncStaff: syncsStaffLimits(env),
   });
-  const shop = await service.create(createShopsBodyParser(values), {
-    id: "shop:create",
-    name: "shop:create",
-  });
+  const shop = await service.create(
+    createShopsBodyParser(values),
+    { id: "shop:create", name: "shop:create" },
+    { trial: true }
+  );
   // A jual-putus client is a known client: it skips the trial ("masa awal").
   await db.update(shops).set({ trialGraduatedAt: new Date() }).where(eq(shops.id, shop.id));
   console.log(`Toko dibuat: ${shop.name} (${shop.id}, slug ${shop.slug})`);

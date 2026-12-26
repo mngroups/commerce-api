@@ -119,7 +119,7 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
   const { gateway, credentials } = deps;
   if (!gateway || !credentials) throw new AppError(503, MESSAGES_BILLING.noGateway);
   // system: operators issue any shop's invoice; the invoice names its shop.
-  const { inv, shop, addonName } = await withSystem(db, async (tx) => {
+  const { inv, shop, addonName, isSetup } = await withSystem(db, async (tx) => {
     let row = await repo.byId(tx, id, { lock: true });
     if (!row) throw new AppError(404, MESSAGES_BILLING.notFound);
     if (row.status === "draft") {
@@ -137,19 +137,19 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
     if (row.kind === "addon" && payWindowEnd(row) <= now) {
       throw new AppError(422, MESSAGES_BILLING.addonPayWindow);
     }
+    const lines = await repo.lines(tx, [row.id]);
     const addonName =
-      row.kind === "addon"
-        ? ((await repo.lines(tx, [row.id])).find((l) => l.kind === "addon")?.description ?? "")
-        : null;
-    return { inv: row, shop: await repo.shopBilling(tx, row.shopId), addonName };
+      row.kind === "addon" ? (lines.find((l) => l.kind === "addon")?.description ?? "") : null;
+    const isSetup = row.kind === "upfront" && lines.some((l) => l.kind === "setup");
+    return { inv: row, shop: await repo.shopBilling(tx, row.shopId), addonName, isSetup };
   });
   const linkExpired = Boolean(inv.paymentExpiresAt && inv.paymentExpiresAt <= now);
   if (inv.paymentUrl && !linkExpired) return inv.id;
 
   const payable = { kind: "platform_invoice" as const, id: inv.id, number: inv.number };
   const dueAt = inv.dueAt as Date;
-  // A monthly link outlives the due date until the suspension point; an add-on link lapses
-  // on its due date (a later "Bayar" makes a fresh one).
+  // A monthly or setup link outlives the due date until the suspension point; an add-on link
+  // lapses on its due date (a later "Bayar" makes a fresh one).
   const expiresAt =
     addonName !== null
       ? new Date(
@@ -195,21 +195,17 @@ export async function issueInvoice(db: Db, id: string, now: Date, deps: IssueDep
       paymentExpiresAt: payment.expiresAt ?? expiresAt,
     });
     if (payment.redirectUrl && shop.billingEmail) {
+      const url = payment.redirectUrl;
+      const mail =
+        addonName !== null
+          ? addonInvoiceMail(inv, shop, addonName, url)
+          : isSetup
+            ? setupInvoiceMail(inv, shop, url)
+            : invoiceMail(inv, shop, url);
       await enqueue(tx, {
         shopId: inv.shopId,
         topic: "notification.send",
-        payload:
-          addonName !== null
-            ? mailPayload(
-                shop.billingEmail,
-                `Tagihan add-on Omza ${inv.number}`,
-                addonInvoiceMail(inv, shop, addonName, payment.redirectUrl)
-              )
-            : mailPayload(
-                shop.billingEmail,
-                `Tagihan Omza ${inv.number}`,
-                invoiceMail(inv, shop, payment.redirectUrl)
-              ),
+        payload: mailPayload(shop.billingEmail, `${mail.title} ${inv.number}`, mail),
       });
     }
     return true;
@@ -243,6 +239,18 @@ function invoiceMail(
       { label: "Jatuh tempo", value: formatLocal(inv.dueAt as Date, shop.timezone) },
     ],
     action: { label: "Bayar tagihan", url },
+  };
+}
+
+function setupInvoiceMail(
+  inv: PlatformInvoiceRow,
+  shop: { name: string; timezone: ShopTimezone },
+  url: string
+): MailContent {
+  return {
+    ...invoiceMail(inv, shop, url),
+    title: "Tagihan setup Omza",
+    intro: `Halo ${shop.name}, ini tagihan setup toko Anda di Omza.`,
   };
 }
 

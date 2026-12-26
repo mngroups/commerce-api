@@ -17,10 +17,12 @@ import { createdAt, inList, money, shopId, updatedAt } from "./columns.js";
 export const PLAN_CODES = ["mulai", "tumbuh", "multichannel"] as const;
 export type PlanCode = (typeof PLAN_CODES)[number];
 
-export const SUBSCRIPTION_STATUSES = ["trial", "active", "past_due", "cancelled"] as const;
+/** `setup`: the shop is being prepared. Not billed by the month and off the mall until it opens. */
+export const SUBSCRIPTION_STATUSES = ["setup", "trial", "active", "past_due", "cancelled"] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 /** At most one subscription per shop is in one of these. */
-export const CURRENT_SUBSCRIPTION_STATUSES = ["trial", "active", "past_due"] as const;
+export const CURRENT_SUBSCRIPTION_STATUSES = ["setup", "trial", "active", "past_due"] as const;
+export type CurrentSubscriptionStatus = (typeof CURRENT_SUBSCRIPTION_STATUSES)[number];
 
 export const BILLING_CYCLES = ["monthly", "annual"] as const;
 export type BillingCycle = (typeof BILLING_CYCLES)[number];
@@ -81,7 +83,7 @@ export const plans = pgTable(
   ]
 );
 
-/** A shop's plan over time; exactly one row is current (trial, active or past_due). */
+/** A shop's plan over time; at most one row is current (setup, trial, active or past_due). */
 export const shopSubscriptions = pgTable(
   "shop_subscriptions",
   {
@@ -93,7 +95,7 @@ export const shopSubscriptions = pgTable(
     status: text("status", { enum: SUBSCRIPTION_STATUSES }).notNull(),
     currentPeriodStart: timestamp("current_period_start", { withTimezone: true }).notNull(),
     currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }).notNull(),
-    /** First time the status became `active`; the setup fee is billed from it. */
+    /** First time the status became `active`. */
     activatedAt: timestamp("activated_at", { withTimezone: true }),
     /**
      * The prices this shop agreed to, copied from the plan when the subscription starts, so
@@ -106,6 +108,16 @@ export const shopSubscriptions = pgTable(
     billingCycle: text("billing_cycle", { enum: BILLING_CYCLES }).notNull().default("monthly"),
     /** The end of what was paid ahead. */
     prepaidUntil: timestamp("prepaid_until", { withTimezone: true }),
+    /**
+     * Setup is billed on its own `upfront` invoices, never by the monthly job. False only for
+     * subscriptions from before that existed; the default is for them and the API version that
+     * still runs while the column is added.
+     */
+    setupBilledUpfront: boolean("setup_billed_upfront").notNull().default(false),
+    /** When an operator opened the shop (setup → trial), who, and whether setup was unpaid. */
+    openedAt: timestamp("opened_at", { withTimezone: true }),
+    openedBy: text("opened_by"),
+    openedUnpaid: boolean("opened_unpaid"),
     /** A negotiated mall fee; wins over the plan's rate, 0 included. */
     mallFeeBpsOverride: integer("mall_fee_bps_override"),
     createdBy: text("created_by").notNull(),
