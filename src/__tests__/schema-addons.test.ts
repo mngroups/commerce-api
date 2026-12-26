@@ -8,6 +8,8 @@ import {
   platformInvoices,
 } from "../db/schema/index.js";
 import { withShop } from "../db/with-shop.js";
+import { addonBodySchema } from "../features/addons/schema.js";
+import { toAddonView } from "../features/addons/service.js";
 import { createTestDb } from "./db.js";
 import { seedShop } from "./fixtures.js";
 import { SHOP_A, SHOP_B } from "./helpers.js";
@@ -108,11 +110,14 @@ describe("add-ons schema", () => {
     expect(seen).toHaveLength(0);
   });
 
-  it("seeds both ads-setup add-ons inactive", async () => {
+  it("seeds the add-ons inactive", async () => {
     const rows = await t.db.select().from(addons).orderBy(addons.position);
     expect(rows.map((r) => [r.code, r.active, r.position])).toEqual([
       ["ads-setup-meta", false, 1],
       ["ads-setup-tiktok", false, 2],
+      ["products-50", false, 3],
+      ["seo-products-50", false, 4],
+      ["revision-round", false, 5],
     ]);
     expect(rows[0]!.formFields).toEqual([
       "contact_whatsapp",
@@ -122,6 +127,15 @@ describe("add-ons schema", () => {
       "material_link",
       "notes",
     ]);
+  });
+
+  it("seeds the setup extras at the agreed prices, in a shape the operator form accepts", async () => {
+    const rows = (await t.db.select().from(addons).orderBy(addons.position)).slice(2);
+    expect(rows.map((r) => r.price)).toEqual([250_000, 150_000, 250_000]);
+    for (const r of rows) {
+      expect(addonBodySchema.safeParse(toAddonView(r)).error).toBeUndefined();
+      expect(r.highlights).toHaveLength(4);
+    }
   });
 });
 
