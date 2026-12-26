@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
-import type { SalesChannelRow, ShopRow } from "../../db/schema/index.js";
+import type { SalesChannelRow, ShopRow, ShopStatus } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { type AuthService, AuthServiceError } from "../../integrations/auth-service.js";
 import type { StorefrontDomains } from "../../integrations/vercel-domains.js";
@@ -20,9 +20,11 @@ import type {
   Channel,
   CreatedShop,
   CreateShopBody,
+  PlatformShop,
   SettingsPatch,
   ShopSettings,
 } from "./schema.js";
+import { setShopStatus } from "./status.js";
 
 export const MESSAGES_SHOPS = {
   revalidateUrl: "URL revalidasi harus https dan bukan alamat internal",
@@ -44,6 +46,8 @@ export const toSettings = (row: ShopRow): ShopSettings => ({
   name: row.name,
   domain: row.domain,
   status: row.status,
+  suspended_reason: row.suspendedReason,
+  suspended_at: row.suspendedAt?.toISOString() ?? null,
   order_expiry_hours: row.orderExpiryHours,
   bank_transfer: row.bankTransfer ?? null,
   flat_shipping_cost: row.flatShippingCost,
@@ -180,6 +184,12 @@ export function createShopsService(
     }
   }
 
+  async function platformView(tx: Db, id: string): Promise<PlatformShop> {
+    const row = await repo.findShop(tx, id);
+    if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
+    return { ...toSettings(row), has_transactions: await repo.hasTransactions(tx, id) };
+  }
+
   const owners = createOwnersService({
     db,
     auth: opts.auth,
@@ -276,11 +286,29 @@ export function createShopsService(
       return { items: rows.map(toSettings), total };
     },
 
-    async getPlatform(id: string): Promise<ShopSettings> {
-      // system: an operator reads any shop; the query names it.
-      const row = await withSystem(db, (tx) => repo.findShop(tx, id));
-      if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
-      return toSettings(row);
+    async getPlatform(id: string): Promise<PlatformShop> {
+      // system: an operator reads any shop; the queries name it.
+      return withSystem(db, (tx) => platformView(tx, id));
+    },
+
+    /**
+     * An operator closes or reopens a shop. A shop closed here is not billed for the closed
+     * days; reopening one the overdue rules closed does not close it again for that invoice.
+     */
+    async setStatus(id: string, status: ShopStatus, actor: { id: string }): Promise<PlatformShop> {
+      // system: an operator changes any shop; every query names it.
+      const { changed, shop } = await withSystem(db, async (tx) => {
+        const changed = await setShopStatus(tx, {
+          shopId: id,
+          status,
+          reason: status === "suspended" ? "operator" : null,
+          actorUserId: actor.id,
+          now: new Date(),
+        });
+        return { changed, shop: await platformView(tx, id) };
+      });
+      if (changed) await revalidateAfterCommit(id, opts);
+      return shop;
     },
 
     /**
