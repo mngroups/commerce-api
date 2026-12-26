@@ -44,16 +44,16 @@ describe("plans and subscriptions schema", () => {
   it("seeds the three plans with the spec's limits and fees", async () => {
     const rows = await t.db.select().from(plans).orderBy(plans.monthlyPrice);
     expect(rows.map((r) => [r.code, r.name, r.monthlyPrice, r.setupPrice, r.mallFeeBps])).toEqual([
-      ["mulai", "Omza Mulai", 199_000, 1_500_000, 300],
-      ["tumbuh", "Omza Tumbuh", 549_000, 5_000_000, 200],
-      ["multichannel", "Omza Multi-channel", 2_500_000, 7_000_000, 100],
+      ["mulai", "Omza Mulai", 179_000, 1_000_000, 300],
+      ["tumbuh", "Omza Tumbuh", 549_000, 3_500_000, 200],
+      ["multichannel", "Omza Multi-channel", 1_500_000, 5_000_000, 100],
     ]);
     expect(rows[0]?.limits).toEqual({
       max_products: 100,
       max_staff: 1,
       custom_domain: false,
       vouchers: false,
-      customer_export: false,
+      customer_export: true,
       custom_logo: false,
       themes: 1,
       analytics_advanced: false,

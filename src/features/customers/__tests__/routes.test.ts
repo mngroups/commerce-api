@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { seedProduct, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { storeClient } from "../../../__tests__/store.js";
-import { buyers, shopCustomers, shops } from "../../../db/schema/index.js";
+import { buyers, plans, shopCustomers, shops } from "../../../db/schema/index.js";
 import { withShop } from "../../../db/with-shop.js";
 import { createOrderFromChannel } from "../../orders/service.js";
 
@@ -146,8 +146,23 @@ describe("customers", () => {
     expect(lines[1]).toBe("Budi,budi@x.com,'+6281234567890,1,50000,2026-12-19 05:06,Tidak");
   });
 
+  it("mulai exports customers", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
+    const res = await h().app.inject({
+      url: "/v1/customers/export",
+      headers: await h().as(["shop.customer:export"]),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toBe("text/csv; charset=utf-8");
+  });
+
   it("refuses the export on a plan without it, but still lists customers", async () => {
     await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
+    // Every seeded plan has it, but the limit stays data: switch it off.
+    await h()
+      .db.update(plans)
+      .set({ limits: sql`${plans.limits} || '{"customer_export": false}'::jsonb` })
+      .where(eq(plans.code, "mulai"));
     const res = await h().app.inject({
       url: "/v1/customers/export",
       headers: await h().as(["shop.customer:export"]),

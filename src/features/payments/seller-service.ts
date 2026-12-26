@@ -1,10 +1,12 @@
 import { AppError } from "@mono/server-kit";
+import { eq } from "drizzle-orm";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
-import type { ShopPaymentAccountRow } from "../../db/schema/index.js";
+import { type ShopPaymentAccountRow, shops } from "../../db/schema/index.js";
 import { withShop } from "../../db/with-shop.js";
 import type { SecretBox } from "../../lib/secret-box.js";
 import type { GatewayRegistry } from "../../ports/payment.js";
+import { inTrial } from "../protection/trial.js";
 import { activeAccount, disconnectActive, insertAccount, sealCredentials } from "./accounts.js";
 import { MESSAGES_PAYMENTS } from "./ensure.js";
 import { assertKeyFitsShop, clientKeyMode, MESSAGES_KEY_MODE, paymentKeyMode } from "./key-mode.js";
@@ -29,6 +31,20 @@ const credentialsOfBody = (body: ConnectBody) =>
   body.provider === "midtrans"
     ? { secretKey: body.server_key, callbackToken: body.signature_key }
     : { secretKey: body.secret_key, callbackToken: body.callback_token };
+
+/**
+ * A new shop's buyers are refunded automatically, so while in masa awal it may only connect a
+ * gateway that can. Sandbox shops take no real money.
+ */
+async function assertNotInTrial(tx: Db, shopId: string): Promise<void> {
+  const [shop] = await tx
+    .select({ trialGraduatedAt: shops.trialGraduatedAt, isSandbox: shops.isSandbox })
+    .from(shops)
+    .where(eq(shops.id, shopId));
+  if (shop && inTrial(shop) && !shop.isSandbox) {
+    throw new AppError(422, MESSAGES_PAYMENTS.trialNeedsRefunds);
+  }
+}
 
 /** A seller connects, views and disconnects the shop's own gateway account (spec §5). */
 export function createPaymentAccountService(
@@ -70,9 +86,10 @@ export function createPaymentAccountService(
       if (clientKey && clientKeyMode(clientKey) !== paymentKeyMode(body.provider, credentials)) {
         throw new AppError(422, MESSAGES_KEY_MODE.clientKeyMismatch);
       }
-      await withShop(db, caller.shopId, (tx) =>
-        assertKeyFitsShop(tx, caller.shopId, paymentKeyMode(body.provider, credentials))
-      );
+      await withShop(db, caller.shopId, async (tx) => {
+        await assertKeyFitsShop(tx, caller.shopId, paymentKeyMode(body.provider, credentials));
+        if (!gateway.refund) await assertNotInTrial(tx, caller.shopId);
+      });
       await gateway.testCredentials?.(credentials);
       const row = await withShop(db, caller.shopId, async (tx) => {
         await disconnectActive(tx, caller.shopId);

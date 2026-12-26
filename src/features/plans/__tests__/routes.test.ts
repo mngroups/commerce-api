@@ -23,7 +23,7 @@ describe("GET /v1/shop/plan", () => {
     const res = await getPlan();
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toMatchObject({
-      plan: { code: "mulai", name: "Omza Mulai", monthly_price: 199000 },
+      plan: { code: "mulai", name: "Omza Mulai", monthly_price: 179000 },
       status: "trial",
       mall_fee_bps: 300,
       limits: { max_products: 100, max_staff: 1, custom_domain: false },
@@ -40,7 +40,7 @@ describe("GET /v1/shop/plan", () => {
       custom_domain: "Omza Tumbuh",
       more_staff: "Omza Tumbuh",
       vouchers: "Omza Tumbuh",
-      customer_export: "Omza Tumbuh",
+      customer_export: null,
       custom_logo: "Omza Multi-channel",
     });
   });
@@ -82,7 +82,6 @@ describe("GET /v1/shop/plan", () => {
     for (const key of [
       "custom_domain",
       "vouchers",
-      "customer_export",
       "analytics_advanced",
       "seo_overrides",
       "server_events",
@@ -92,6 +91,7 @@ describe("GET /v1/shop/plan", () => {
     ]) {
       expect(by[key]).toMatchObject({ has: false, unlocked_by: "Omza Tumbuh" });
     }
+    expect(by.customer_export).toMatchObject({ has: true, unlocked_by: null });
     expect(by.custom_logo).toMatchObject({ has: false, unlocked_by: "Omza Multi-channel" });
   });
 

@@ -17,6 +17,16 @@ const inA = <T>(fn: Parameters<typeof withShop<T>>[2]) => withShop(t.db, SHOP_A,
 const multi = { singleShop: false };
 
 describe("plan entitlements", () => {
+  it("plans hold the approved prices", async () => {
+    const rows = await t.db.select().from(plans).orderBy(plans.monthlyPrice);
+    expect(rows.map((r) => [r.code, r.monthlyPrice, r.setupPrice])).toEqual([
+      ["mulai", 179_000, 1_000_000],
+      ["tumbuh", 549_000, 3_500_000],
+      ["multichannel", 1_500_000, 5_000_000],
+    ]);
+    expect(rows.map((r) => r.limits.customer_export)).toEqual([true, true, true]);
+  });
+
   it("no subscription: no entitlement, and the cheapest active plan's limits", async () => {
     expect(await inA((tx) => entitlementOf(tx, SHOP_A))).toBeNull();
     expect(await inA((tx) => limitsFor(tx, SHOP_A, multi))).toMatchObject({

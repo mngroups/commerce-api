@@ -68,7 +68,7 @@ describe("buildDrafts", () => {
     await buildDrafts(t.db, NOW);
     expect((await invoiceOf())?.lines).toEqual([
       ["mall_fee", 1000],
-      ["setup", 5_000_000],
+      ["setup", 3_500_000],
     ]);
     await t.db.delete(platformInvoices);
     await activate("2026-11-15T03:00:00Z");

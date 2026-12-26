@@ -238,7 +238,8 @@ describe("GET /v1/analytics", () => {
 });
 
 describe("GET /v1/analytics/export.csv", () => {
-  it("answers 403 on Mulai", async () => {
+  it("analytics CSV still needs tumbuh", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
     const res = await csv();
     expect(res.statusCode).toBe(403);
     expect(JSON.stringify(res.json())).toContain("paket Tumbuh");

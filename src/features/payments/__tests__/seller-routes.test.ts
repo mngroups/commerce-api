@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { AppError } from "@mono/server-kit";
 import { eq } from "drizzle-orm";
-import { seedProduct, seedShop } from "../../../__tests__/fixtures.js";
+import { markSandbox, markTrial, seedProduct, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { storeClient } from "../../../__tests__/store.js";
+import { createMidtrans } from "../../../adapters/payment/midtrans.js";
+import { createXendit } from "../../../adapters/payment/xendit.js";
 import { orders, shopPaymentAccounts } from "../../../db/schema/index.js";
 import { purgeDisconnectedKeys, sweepExpired } from "../../../jobs/sweep.js";
 import type { PaymentGateway, WebhookEvent } from "../../../ports/payment.js";
@@ -171,6 +173,116 @@ describe("seller payment account without PAYMENT_CREDENTIALS_KEY", () => {
       expect(res.statusCode).toBe(503);
       expect(res.json().message).toBe("Pembayaran online belum tersedia");
     }
+  });
+});
+
+describe("a shop still in masa awal", () => {
+  const REFUSED =
+    "Toko baru perlu gateway yang bisa mengembalikan dana otomatis. Pakai Midtrans dulu.";
+  /** Every key check that left the API. */
+  const calls: string[] = [];
+  const fetchStub = (async (input: string | URL) => {
+    const { pathname } = new URL(String(input));
+    calls.push(pathname);
+    return pathname === "/balance"
+      ? Response.json({ balance: 0 })
+      : Response.json({ status_code: "404", status_message: "Transaction doesn't exist." });
+  }) as typeof fetch;
+  // The real adapters: Xendit cannot refund yet, Midtrans can.
+  const real = setupApp(
+    { PAYMENT_CREDENTIALS_KEY: KEY, PUBLIC_API_URL: "https://api.toko.test" },
+    {
+      gateways: {
+        xendit: createXendit({ fetch: fetchStub, baseUrl: "https://xnd.test" }),
+        midtrans: createMidtrans({ fetch: fetchStub, baseUrl: "https://mt.test" }),
+      },
+    }
+  );
+  beforeEach(async () => {
+    calls.length = 0;
+    await seedShop(real().db, SHOP_A);
+  });
+
+  const put = async (payload: object) =>
+    real().app.inject({
+      method: "PUT",
+      url: "/v1/shop/payment-account",
+      headers: await real().as(SETTINGS),
+      payload,
+    });
+  const xendit = (secret = "xnd_production_one") =>
+    put({ provider: "xendit", secret_key: secret, callback_token: "cb-secret-token" });
+  const midtrans = (prefix = "") =>
+    put({
+      provider: "midtrans",
+      server_key: `${prefix}Mid-server-SHOP`,
+      signature_key: "sig-secret-shop",
+      client_key: `${prefix}Mid-client-SHOP`,
+    });
+  const accounts = () => real().db.select().from(shopPaymentAccounts);
+
+  it("is refused a gateway that cannot refund, before the key is tried", async () => {
+    await markTrial(real().db);
+    const res = await xendit();
+    expect(res.statusCode).toBe(422);
+    expect(res.json().message).toBe(REFUSED);
+    expect(calls).toEqual([]);
+    expect(await accounts()).toHaveLength(0);
+  });
+
+  it("keeps the earlier account active when a new one is refused", async () => {
+    await midtrans();
+    const before = await accounts();
+    await markTrial(real().db);
+    calls.length = 0;
+    expect((await xendit()).statusCode).toBe(422);
+    expect(calls).toEqual([]);
+    expect(await accounts()).toEqual(before);
+  });
+
+  it("connects a gateway that can refund", async () => {
+    await markTrial(real().db);
+    const res = await midtrans();
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ provider: "midtrans", status: "active" });
+  });
+
+  it("is over once the shop graduates", async () => {
+    const res = await xendit();
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ provider: "xendit", status: "active" });
+  });
+
+  it("does not apply to a sandbox shop", async () => {
+    await markTrial(real().db);
+    await markSandbox(real().db);
+    expect((await xendit("xnd_development_one")).statusCode).toBe(200);
+    expect((await midtrans("SB-")).statusCode).toBe(200);
+  });
+});
+
+describe("an account connected before masa awal", () => {
+  it("keeps working: shown, and its orders are still confirmed", async () => {
+    await connect("xnd_one");
+    const order = await placeOrder();
+    await markTrial(h().db);
+    const get = await h().app.inject({
+      url: "/v1/shop/payment-account",
+      headers: await h().as(SETTINGS),
+    });
+    expect(get.json().data).toMatchObject({ provider: "xendit", status: "active" });
+    state.paid.set(`inv_${order.id}`, {
+      payableId: order.id,
+      externalRef: `inv_${order.id}`,
+      status: "paid",
+      amount: 50000,
+    });
+    const res = await h().app.inject({
+      method: "POST",
+      url: `/v1/orders/${order.id}/payment/check`,
+      headers: await h().as(MANAGE),
+    });
+    expect(res.json().data.status).toBe("paid");
   });
 });
 
