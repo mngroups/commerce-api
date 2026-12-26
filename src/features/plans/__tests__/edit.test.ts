@@ -3,6 +3,8 @@ import { seedProducts, seedShop, seedSubscription } from "../../../__tests__/fix
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { outbox, type PlanCode, planChanges, plans, products } from "../../../db/schema/index.js";
+import { withShop } from "../../../db/with-shop.js";
+import { plansRepository } from "../repository.js";
 
 const SHOP_C = "00000000-0000-4000-8000-00000000000c";
 
@@ -115,7 +117,8 @@ describe("editing a plan", () => {
     });
     const rows = await history();
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ planCode: "tumbuh", actor: expect.any(String) });
+    // The test token has no name, so the actor is its user id.
+    expect(rows[0]).toMatchObject({ planCode: "tumbuh", actor: "user-1" });
     expect(rows[0]?.before).toEqual({
       monthly_price: 549_000,
       mall_fee_bps: 200,
@@ -137,7 +140,7 @@ describe("editing a plan", () => {
     expect(res.json().data.items).toEqual([
       {
         id: expect.any(String),
-        actor: expect.any(String),
+        actor: "user-1",
         before: { annual_price: 1_790_000 },
         after: { annual_price: null },
         created_at: expect.any(String),
@@ -265,6 +268,30 @@ describe("editing a plan", () => {
     await seedProducts(h().db, SHOP_A, 5);
     expect((await save("tumbuh", { limits: { max_products: 1 } })).statusCode).toBe(200);
     expect(await h().db.select().from(products)).toHaveLength(5);
+  });
+});
+
+describe("what protects the plans and their history", () => {
+  // PGlite has one connection, so no test here can race two edits: the statement is checked.
+  it("locks every plan row, in code order", () => {
+    const query = plansRepository.lockPlans(h().db) as unknown as { toSQL(): { sql: string } };
+    expect(query.toSQL().sql).toMatch(/order by "plans"\."code" asc for update$/);
+  });
+
+  it("the shop role cannot write the history", async () => {
+    await save("mulai", { setup_price: 0 });
+    const row = { planCode: "mulai" as const, actor: "toko", before: {}, after: {} };
+    const writes = [
+      () => withShop(h().db, SHOP_A, (tx) => tx.insert(planChanges).values(row)),
+      () => withShop(h().db, SHOP_A, (tx) => tx.update(planChanges).set({ actor: "toko" })),
+      () => withShop(h().db, SHOP_A, (tx) => tx.delete(planChanges)),
+    ];
+    for (const write of writes) {
+      await expect(write()).rejects.toMatchObject({
+        cause: { message: "permission denied for table plan_changes" },
+      });
+    }
+    expect((await history()).map((r) => r.actor)).toEqual(["user-1"]);
   });
 });
 

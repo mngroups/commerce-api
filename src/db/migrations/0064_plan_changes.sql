@@ -8,4 +8,6 @@ CREATE TABLE "plan_changes" (
 );
 --> statement-breakpoint
 ALTER TABLE "plan_changes" ADD CONSTRAINT "plan_changes_plan_code_plans_code_fk" FOREIGN KEY ("plan_code") REFERENCES "public"."plans"("code") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "plan_changes_plan_created_idx" ON "plan_changes" USING btree ("plan_code","created_at" DESC NULLS LAST);
+CREATE INDEX "plan_changes_plan_created_idx" ON "plan_changes" USING btree ("plan_code","created_at" DESC NULLS LAST);--> statement-breakpoint
+-- History is written by operators only (without this role); the shop role may not change it.
+REVOKE INSERT, UPDATE, DELETE ON "plan_changes" FROM commerce_app;
