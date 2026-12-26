@@ -98,7 +98,7 @@ import {
   syncsStaffLimits,
 } from "./integrations/auth-service.js";
 import { storefrontDomainsFromEnv } from "./integrations/vercel-domains.js";
-import { createRevalidator } from "./jobs/revalidate.js";
+import { createRevalidator, type RevalidateNow } from "./jobs/revalidate.js";
 import { createJobs, notifierFromEnv } from "./jobs/runner.js";
 import { createSecretBox } from "./lib/secret-box.js";
 import type { NotificationSender } from "./ports/notifications.js";
@@ -243,7 +243,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     storefront: { url: env.STOREFRONT_REVALIDATE_URL, secret: env.STOREFRONT_REVALIDATE_SECRET },
   });
   // Short: the seller is waiting on the save.
-  const revalidateNow = (shopId: string) => revalidate(shopId, ["config"], { timeoutMs: 2000 });
+  const revalidateNow: RevalidateNow = (shopId, hook) =>
+    revalidate(shopId, ["config"], { timeoutMs: 2000, hook });
   const domains = storefrontDomainsFromEnv(env, opts.fetch);
   const shopsService = createShopsService(opts.db, createShopsRepository(), {
     singleShopId: env.SINGLE_SHOP_ID,

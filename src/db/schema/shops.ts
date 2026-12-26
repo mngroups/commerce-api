@@ -19,6 +19,10 @@ import { createdAt, inList, money, updatedAt } from "./columns.js";
 export const SHOP_STATUSES = ["active", "suspended"] as const;
 export type ShopStatus = (typeof SHOP_STATUSES)[number];
 
+/** Why a shop is suspended: the overdue rules closed it, or an operator did (not billed). */
+export const SUSPEND_REASONS = ["overdue", "operator"] as const;
+export type SuspendReason = (typeof SUSPEND_REASONS)[number];
+
 /** The shop's ad and analytics ids. Absent key = not set. */
 export type ShopMarketing = {
   ga4_id?: string | null;
@@ -53,6 +57,9 @@ export const shops = pgTable(
     name: varchar("name", { length: 120 }).notNull(),
     domain: varchar("domain", { length: 255 }).unique(),
     status: text("status", { enum: SHOP_STATUSES }).notNull().default("active"),
+    /** Both set while suspended, both null while active. */
+    suspendedReason: text("suspended_reason", { enum: SUSPEND_REASONS }),
+    suspendedAt: timestamp("suspended_at", { withTimezone: true }),
     /** The showcase shop: takes no orders, never in the mall. Set by the seed, not by sellers. */
     isDemo: boolean("is_demo").notNull().default(false),
     /**
@@ -103,6 +110,14 @@ export const shops = pgTable(
   },
   (t) => [
     check("shops_status_check", sql.raw(`status in (${inList(SHOP_STATUSES)})`)),
+    check(
+      "shops_suspended_reason_check",
+      sql.raw(`suspended_reason is null or suspended_reason in (${inList(SUSPEND_REASONS)})`)
+    ),
+    check(
+      "shops_suspension_check",
+      sql`(${t.status} = 'active' and ${t.suspendedReason} is null and ${t.suspendedAt} is null) or (${t.status} = 'suspended' and ${t.suspendedReason} is not null and ${t.suspendedAt} is not null)`
+    ),
     check("shops_expiry_check", sql`${t.orderExpiryHours} between 1 and 168`),
     check("shops_timezone_check", sql.raw(`timezone in (${inList(SHOP_TIMEZONES)})`)),
     check("shops_fee_check", sql`${t.platformFeeBps} between 0 and 10000`),

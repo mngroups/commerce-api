@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import { SUSPENDED, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import {
   orgWideMembers,
@@ -187,6 +187,24 @@ describe("GET /v1/platform/overview", () => {
     ]);
     expect(auth.listMembers).toHaveBeenCalledTimes(1);
     expect(auth.listMembers).toHaveBeenCalledWith(ORG);
+  });
+
+  it("leaves a shop an operator closed out of the work to do, not one closed as overdue", async () => {
+    const trial = { plan: "mulai", status: "trial", endsInDays: 2 } as const;
+    await shop("01", trial);
+    await shop("02", trial);
+    const close = (n: string, suspendedReason: "operator" | "overdue") =>
+      h()
+        .db.update(shops)
+        .set({ ...SUSPENDED, suspendedReason })
+        .where(eq(shops.id, id(n)));
+    await close("01", "operator");
+    await close("02", "overdue");
+    const body = await data();
+    expect(body.trials_ending.map((t: { id: string }) => t.id)).toEqual([id("02")]);
+    expect(body.shops_without_owner).toEqual([{ id: id("02"), name: "Toko toko-02" }]);
+    expect(body.shops_by_plan).toEqual([{ plan_code: "mulai", status: "trial", count: 2 }]);
+    expect(body.total_shops).toBe(2);
   });
 
   it("skips the shops of an org auth does not know", async () => {

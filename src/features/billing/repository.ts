@@ -27,6 +27,7 @@ import {
   platformInvoices,
   type ShopRow,
   type ShopSubscriptionRow,
+  shopStatusEvents,
   shopSubscriptions,
   shops,
 } from "../../db/schema/index.js";
@@ -132,18 +133,38 @@ export const billingRepository = {
     return rows.length;
   },
 
-  /** The active shops become suspended; returns how many changed. */
-  async suspendShops(tx: Db, shopIds: string[]): Promise<number> {
-    if (shopIds.length === 0) return 0;
+  /**
+   * The active shops become suspended for being overdue, each with its status event; returns
+   * the ones that changed. A shop an operator closed stays closed for that reason. `clock` is
+   * read once the shops are locked, so their events never run backwards.
+   */
+  async suspendShops(tx: Db, shopIds: string[], clock: () => Date): Promise<string[]> {
+    if (shopIds.length === 0) return [];
+    await tx
+      .select({ id: shops.id })
+      .from(shops)
+      .where(inArray(shops.id, shopIds))
+      .orderBy(shops.id)
+      .for("update");
+    const now = clock();
     const rows = await tx
       .update(shops)
-      .set({ status: "suspended" })
+      .set({ status: "suspended", suspendedReason: "overdue", suspendedAt: now })
       .where(and(inArray(shops.id, shopIds), eq(shops.status, "active")))
       .returning({ id: shops.id });
-    return rows.length;
+    if (rows.length === 0) return [];
+    await tx.insert(shopStatusEvents).values(
+      rows.map((r) => ({
+        shopId: r.id,
+        status: "suspended" as const,
+        reason: "overdue" as const,
+        at: now,
+      }))
+    );
+    return rows.map((r) => r.id);
   },
 
-  /** Trial subscriptions whose period ended before `now`, oldest first. */
+  /** Trials that ended before `now`, oldest first; not of shops an operator closed. */
   trialsEnded(tx: Db, now: Date) {
     return tx
       .select({
@@ -155,7 +176,11 @@ export const billingRepository = {
       .from(shopSubscriptions)
       .innerJoin(shops, eq(shops.id, shopSubscriptions.shopId))
       .where(
-        and(eq(shopSubscriptions.status, "trial"), lt(shopSubscriptions.currentPeriodEnd, now))
+        and(
+          eq(shopSubscriptions.status, "trial"),
+          lt(shopSubscriptions.currentPeriodEnd, now),
+          sql`${shops.suspendedReason} is distinct from 'operator'`
+        )
       )
       .orderBy(shopSubscriptions.currentPeriodEnd);
   },

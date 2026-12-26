@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AppError } from "@mono/server-kit";
 import type { ShopCaller } from "../../auth-context.js";
 import type { Db } from "../../db/client.js";
-import type { SalesChannelRow, ShopRow } from "../../db/schema/index.js";
+import type { SalesChannelRow, ShopRow, ShopStatus } from "../../db/schema/index.js";
 import { withShop, withSystem } from "../../db/with-shop.js";
 import { type AuthService, AuthServiceError } from "../../integrations/auth-service.js";
 import type { StorefrontDomains } from "../../integrations/vercel-domains.js";
@@ -14,15 +14,19 @@ import { inTrial } from "../protection/trial.js";
 import { grantShop, memberAccessIn } from "../shop-access/grants.js";
 import { assertMayHoldShop } from "../shop-access/multi-shop.js";
 import { OWNER_ROLE_NAME } from "../shop-access/owner-role.js";
+import { createShopDeleteService } from "./delete.js";
 import { createOwnersService } from "./owners.js";
 import type { ShopsRepository } from "./repository.js";
 import type {
   Channel,
   CreatedShop,
   CreateShopBody,
+  DeletedShop,
+  PlatformShop,
   SettingsPatch,
   ShopSettings,
 } from "./schema.js";
+import { setShopStatus } from "./status.js";
 
 export const MESSAGES_SHOPS = {
   revalidateUrl: "URL revalidasi harus https dan bukan alamat internal",
@@ -44,6 +48,8 @@ export const toSettings = (row: ShopRow): ShopSettings => ({
   name: row.name,
   domain: row.domain,
   status: row.status,
+  suspended_reason: row.suspendedReason,
+  suspended_at: row.suspendedAt?.toISOString() ?? null,
   order_expiry_hours: row.orderExpiryHours,
   bank_transfer: row.bankTransfer ?? null,
   flat_shipping_cost: row.flatShippingCost,
@@ -180,17 +186,40 @@ export function createShopsService(
     }
   }
 
+  async function platformView(tx: Db, id: string): Promise<PlatformShop> {
+    const row = await repo.findShop(tx, id);
+    if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
+    return {
+      ...toSettings(row),
+      has_transactions: await repo.hasTransactions(tx, id),
+      is_demo: row.isDemo,
+    };
+  }
+
+  async function anyShop(id: string): Promise<ShopRow> {
+    // system: an operator reads any shop; the query names it.
+    const row = await withSystem(db, (tx) => repo.findShop(tx, id));
+    if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
+    return row;
+  }
+
+  const limitStaff = Boolean(opts.syncStaff);
   const owners = createOwnersService({
     db,
     auth: opts.auth,
-    limitStaff: Boolean(opts.syncStaff),
+    limitStaff,
     ownerRole,
-    shop: async (id) => {
-      // system: an operator reads any shop; the query names it.
-      const row = await withSystem(db, (tx) => repo.findShop(tx, id));
-      if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
-      return row;
-    },
+    shop: anyShop,
+  });
+  const deletion = createShopDeleteService({
+    db,
+    repo,
+    auth: opts.auth,
+    limitStaff,
+    shop: anyShop,
+    revalidateNow: opts.revalidateNow,
+    log: opts.log,
+    notFound: MESSAGES_SHOPS.notFound,
   });
 
   return {
@@ -276,11 +305,34 @@ export function createShopsService(
       return { items: rows.map(toSettings), total };
     },
 
-    async getPlatform(id: string): Promise<ShopSettings> {
-      // system: an operator reads any shop; the query names it.
-      const row = await withSystem(db, (tx) => repo.findShop(tx, id));
-      if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
-      return toSettings(row);
+    async getPlatform(id: string): Promise<PlatformShop> {
+      // system: an operator reads any shop; the queries name it.
+      return withSystem(db, (tx) => platformView(tx, id));
+    },
+
+    /**
+     * An operator closes or reopens a shop. A shop closed here is not billed for the closed
+     * days; reopening one the overdue rules closed does not close it again for that invoice.
+     */
+    async setStatus(id: string, status: ShopStatus, actor: { id: string }): Promise<PlatformShop> {
+      // system: an operator changes any shop; every query names it.
+      const { changed, shop } = await withSystem(db, async (tx) => {
+        const changed = await setShopStatus(tx, {
+          shopId: id,
+          status,
+          reason: status === "suspended" ? "operator" : null,
+          actorUserId: actor.id,
+        });
+        return { changed, shop: await platformView(tx, id) };
+      });
+      if (changed) await revalidateAfterCommit(id, opts);
+      return shop;
+    },
+
+    /** Deletes a shop without transactions, for good; see `delete.ts`. */
+    async deleteShop(id: string, actor: { id: string }, confirmSlug: string): Promise<DeletedShop> {
+      if (opts.singleShopId) throw new AppError(403, MESSAGES_SHOPS.singleShop);
+      return deletion.deleteShop(id, actor, confirmSlug);
     },
 
     /**

@@ -1,6 +1,6 @@
 import { CHANNEL_TYPES, FREEZE_REASONS } from "@mono/commerce";
 import { z } from "zod";
-import { PLAN_CODES } from "../../db/schema/index.js";
+import { PLAN_CODES, SUSPEND_REASONS } from "../../db/schema/index.js";
 import { SHOP_TIMEZONES } from "../../lib/local-time.js";
 
 export const SLUG_RE = /^[a-z0-9](?:-?[a-z0-9])*$/;
@@ -67,6 +67,9 @@ export const shopSettingsSchema = z.object({
   name: z.string(),
   domain: z.string().nullable(),
   status: z.enum(["active", "suspended"]),
+  /** Both null while active. */
+  suspended_reason: z.enum(SUSPEND_REASONS).nullable(),
+  suspended_at: z.string().nullable(),
   order_expiry_hours: z.number(),
   bank_transfer: bankTransferSchema.nullable(),
   flat_shipping_cost: z.number(),
@@ -82,6 +85,28 @@ export const shopSettingsSchema = z.object({
   /** Set while the shop takes no new orders; null when it is open. */
   orders_frozen: z.object({ at: z.string(), reason: z.enum(FREEZE_REASONS) }).nullable(),
   created_at: z.string(),
+});
+
+/** What an operator sees of one shop. */
+export const platformShopSchema = shopSettingsSchema.extend({
+  /** An order or a platform invoice exists: the shop can be closed but not deleted. */
+  has_transactions: z.boolean(),
+  /** The showcase shop: it can never be deleted. */
+  is_demo: z.boolean(),
+});
+
+export const shopStatusBodySchema = z.object({ status: z.enum(["active", "suspended"]) });
+
+export const deleteShopBodySchema = z.object({
+  /** The shop's slug, typed by the operator. */
+  confirm_slug: z.string(),
+});
+export const deletedShopSchema = z.object({
+  deleted: z.literal(true),
+  /** People who held only this shop and so left the org. */
+  removed_members: z.number().int(),
+  /** The shop's own domain, still to be removed from Vercel by hand. */
+  domain: z.string().nullable(),
 });
 
 export const pageQuerySchema = z.object({
@@ -114,6 +139,8 @@ export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 export type CreatedShop = z.infer<typeof createdShopSchema>;
 export type SandboxBody = z.infer<typeof sandboxBodySchema>;
 export type ShopSettings = z.infer<typeof shopSettingsSchema>;
+export type PlatformShop = z.infer<typeof platformShopSchema>;
+export type DeletedShop = z.infer<typeof deletedShopSchema>;
 export type Channel = z.infer<typeof channelSchema>;
 
 export const shopOwnerSchema = z.object({

@@ -1,0 +1,2 @@
+ALTER TABLE "shops" ADD CONSTRAINT "shops_suspended_reason_check" CHECK (suspended_reason is null or suspended_reason in ('overdue', 'operator'));--> statement-breakpoint
+ALTER TABLE "shops" ADD CONSTRAINT "shops_suspension_check" CHECK (("shops"."status" = 'active' and "shops"."suspended_reason" is null and "shops"."suspended_at" is null) or ("shops"."status" = 'suspended' and "shops"."suspended_reason" is not null and "shops"."suspended_at" is not null));

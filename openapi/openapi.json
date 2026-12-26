@@ -777,6 +777,18 @@
                             "suspended"
                           ]
                         },
+                        "suspended_reason": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "overdue",
+                            "operator"
+                          ]
+                        },
+                        "suspended_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "order_expiry_hours": {
                           "type": "number"
                         },
@@ -871,6 +883,8 @@
                         "name",
                         "domain",
                         "status",
+                        "suspended_reason",
+                        "suspended_at",
                         "order_expiry_hours",
                         "bank_transfer",
                         "flat_shipping_cost",
@@ -990,6 +1004,18 @@
                                   "suspended"
                                 ]
                               },
+                              "suspended_reason": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "overdue",
+                                  "operator"
+                                ]
+                              },
+                              "suspended_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "order_expiry_hours": {
                                 "type": "number"
                               },
@@ -1081,6 +1107,8 @@
                               "name",
                               "domain",
                               "status",
+                              "suspended_reason",
+                              "suspended_at",
                               "order_expiry_hours",
                               "bank_transfer",
                               "flat_shipping_cost",
@@ -1186,6 +1214,18 @@
                             "suspended"
                           ]
                         },
+                        "suspended_reason": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "overdue",
+                            "operator"
+                          ]
+                        },
+                        "suspended_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "order_expiry_hours": {
                           "type": "number"
                         },
@@ -1268,6 +1308,12 @@
                         },
                         "created_at": {
                           "type": "string"
+                        },
+                        "has_transactions": {
+                          "type": "boolean"
+                        },
+                        "is_demo": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -1277,6 +1323,8 @@
                         "name",
                         "domain",
                         "status",
+                        "suspended_reason",
+                        "suspended_at",
                         "order_expiry_hours",
                         "bank_transfer",
                         "flat_shipping_cost",
@@ -1287,7 +1335,334 @@
                         "is_sandbox",
                         "in_trial",
                         "orders_frozen",
-                        "created_at"
+                        "created_at",
+                        "has_transactions",
+                        "is_demo"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirm_slug": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "confirm_slug"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "deleted": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "removed_members": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "domain": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "deleted",
+                        "removed_members",
+                        "domain"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/shops/{id}/status": {
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "suspended"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "org_id": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "domain": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active",
+                            "suspended"
+                          ]
+                        },
+                        "suspended_reason": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "overdue",
+                            "operator"
+                          ]
+                        },
+                        "suspended_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "order_expiry_hours": {
+                          "type": "number"
+                        },
+                        "bank_transfer": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "bank": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "account_number": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "account_name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            }
+                          },
+                          "required": [
+                            "bank",
+                            "account_number",
+                            "account_name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "flat_shipping_cost": {
+                          "type": "number"
+                        },
+                        "storefront_revalidate_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "has_revalidate_secret": {
+                          "type": "boolean"
+                        },
+                        "timezone": {
+                          "type": "string",
+                          "enum": [
+                            "Asia/Jakarta",
+                            "Asia/Makassar",
+                            "Asia/Jayapura"
+                          ]
+                        },
+                        "billing_email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "is_sandbox": {
+                          "type": "boolean"
+                        },
+                        "in_trial": {
+                          "type": "boolean"
+                        },
+                        "orders_frozen": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "at": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "missed_deadlines",
+                                "refund_failed",
+                                "operator"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "at",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "has_transactions": {
+                          "type": "boolean"
+                        },
+                        "is_demo": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "org_id",
+                        "slug",
+                        "name",
+                        "domain",
+                        "status",
+                        "suspended_reason",
+                        "suspended_at",
+                        "order_expiry_hours",
+                        "bank_transfer",
+                        "flat_shipping_cost",
+                        "storefront_revalidate_url",
+                        "has_revalidate_secret",
+                        "timezone",
+                        "billing_email",
+                        "is_sandbox",
+                        "in_trial",
+                        "orders_frozen",
+                        "created_at",
+                        "has_transactions",
+                        "is_demo"
                       ],
                       "additionalProperties": false
                     }
@@ -1389,6 +1764,18 @@
                             "suspended"
                           ]
                         },
+                        "suspended_reason": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "overdue",
+                            "operator"
+                          ]
+                        },
+                        "suspended_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "order_expiry_hours": {
                           "type": "number"
                         },
@@ -1480,6 +1867,8 @@
                         "name",
                         "domain",
                         "status",
+                        "suspended_reason",
+                        "suspended_at",
                         "order_expiry_hours",
                         "bank_transfer",
                         "flat_shipping_cost",
@@ -1562,6 +1951,18 @@
                             "suspended"
                           ]
                         },
+                        "suspended_reason": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "overdue",
+                            "operator"
+                          ]
+                        },
+                        "suspended_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "order_expiry_hours": {
                           "type": "number"
                         },
@@ -1653,6 +2054,8 @@
                         "name",
                         "domain",
                         "status",
+                        "suspended_reason",
+                        "suspended_at",
                         "order_expiry_hours",
                         "bank_transfer",
                         "flat_shipping_cost",
@@ -1817,6 +2220,18 @@
                             "suspended"
                           ]
                         },
+                        "suspended_reason": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "overdue",
+                            "operator"
+                          ]
+                        },
+                        "suspended_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "order_expiry_hours": {
                           "type": "number"
                         },
@@ -1908,6 +2323,8 @@
                         "name",
                         "domain",
                         "status",
+                        "suspended_reason",
+                        "suspended_at",
                         "order_expiry_hours",
                         "bank_transfer",
                         "flat_shipping_cost",

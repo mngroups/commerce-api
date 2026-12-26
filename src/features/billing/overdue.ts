@@ -1,5 +1,6 @@
 import type { Db } from "../../db/client.js";
 import { withSystem } from "../../db/with-shop.js";
+import { enqueue } from "../../jobs/outbox.js";
 import { PAST_DUE_DAYS } from "./paid.js";
 import { billingRepository as repo } from "./repository.js";
 
@@ -16,7 +17,9 @@ const before = (now: Date, days: number) => new Date(now.getTime() - days * DAY_
  */
 export async function applyOverdue(
   db: Db,
-  now: Date
+  now: Date,
+  /** When a suspension happens: later than `now`, which the job read before its other work. */
+  clock: () => Date = () => new Date()
 ): Promise<{ pastDue: number; suspended: number }> {
   // system: a cross-shop job; each update names the shops it found.
   return withSystem(db, async (tx) => {
@@ -26,9 +29,14 @@ export async function applyOverdue(
     );
     const suspended = await repo.suspendShops(
       tx,
-      await repo.claimOverdue(tx, before(now, SUSPEND_DAYS), "suspend", now)
+      await repo.claimOverdue(tx, before(now, SUSPEND_DAYS), "suspend", now),
+      clock
     );
-    return { pastDue, suspended };
+    // The storefront caches the shop view; without this a closed store stays open for a while.
+    for (const shopId of suspended) {
+      await enqueue(tx, { shopId, topic: "storefront.changed", payload: { tags: ["config"] } });
+    }
+    return { pastDue, suspended: suspended.length };
   });
 }
 

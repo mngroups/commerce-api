@@ -7,11 +7,15 @@ import {
   channelListSchema,
   createdShopSchema,
   createShopBodySchema,
+  deletedShopSchema,
+  deleteShopBodySchema,
+  platformShopSchema,
   sandboxBodySchema,
   settingsPatchSchema,
   shopListQuerySchema,
   shopListSchema,
   shopSettingsSchema,
+  shopStatusBodySchema,
 } from "./schema.js";
 import type { ShopsService } from "./service.js";
 
@@ -52,10 +56,53 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
     "/v1/platform/shops/:id",
     {
       preHandler: app.requirePermission(PERMISSIONS.platformShopManage),
-      schema: { params: shopIdParamsSchema, response: { 200: envelopeSchema(shopSettingsSchema) } },
+      schema: { params: shopIdParamsSchema, response: { 200: envelopeSchema(platformShopSchema) } },
     },
     async (request, reply) => {
       reply.ok(await service.getPlatform(request.params.id));
+    }
+  );
+
+  app.put(
+    "/v1/platform/shops/:id/status",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.platformShopManage),
+      schema: {
+        params: shopIdParamsSchema,
+        body: shopStatusBodySchema,
+        response: { 200: envelopeSchema(platformShopSchema) },
+      },
+    },
+    async (request, reply) => {
+      const shop = await service.setStatus(
+        request.params.id,
+        request.body.status,
+        request.user as AuthUser
+      );
+      reply.ok(shop, {
+        message: shop.status === "suspended" ? "Toko dinonaktifkan" : "Toko diaktifkan kembali",
+      });
+    }
+  );
+
+  app.delete(
+    "/v1/platform/shops/:id",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.platformShopManage),
+      schema: {
+        params: shopIdParamsSchema,
+        body: deleteShopBodySchema,
+        response: { 200: envelopeSchema(deletedShopSchema) },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.user as AuthUser;
+      const deleted = await service.deleteShop(
+        request.params.id,
+        { id },
+        request.body.confirm_slug
+      );
+      reply.ok(deleted, { message: "Toko dihapus" });
     }
   );
 

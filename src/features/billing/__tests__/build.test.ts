@@ -4,11 +4,14 @@ import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import {
   ledgerEntries,
+  plans,
   platformInvoiceLines,
   platformInvoices,
   shopSubscriptions,
   shops,
 } from "../../../db/schema/index.js";
+import { withSystem } from "../../../db/with-shop.js";
+import { setShopStatus } from "../../shops/status.js";
 import { buildDrafts } from "../build.js";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -208,5 +211,57 @@ describe("buildDrafts and add-on invoices", () => {
       ["addon", "issued", 750_000],
       ["monthly", "draft", 3000],
     ]);
+  });
+});
+
+describe("a shop an operator closed", () => {
+  beforeEach(async () => {
+    await t.db.update(shops).set({ timezone: "Asia/Jakarta" }).where(eq(shops.id, SHOP_A));
+    await seedSubscription(t.db, SHOP_A, { plan: "tumbuh" });
+    await activate("2026-08-15T03:00:00Z");
+    await t.db.update(plans).set({ monthlyPrice: 300_000 }).where(eq(plans.code, "tumbuh"));
+  });
+
+  const close = (at: string, reason: "operator" | "overdue" = "operator") =>
+    // system: test closes the shop.
+    withSystem(t.db, (tx) =>
+      setShopStatus(tx, {
+        shopId: SHOP_A,
+        status: "suspended",
+        reason,
+        actorUserId: null,
+        now: new Date(at),
+      })
+    );
+  const november = new Date("2026-12-03T03:00:00Z");
+  const descriptions = async () =>
+    (await t.db.select().from(platformInvoiceLines)).map((l) => l.description);
+
+  it("is billed up to the closure date in its own zone", async () => {
+    // 16 November 00:00 WIB.
+    await close("2026-11-15T17:00:00Z");
+    await buildDrafts(t.db, november);
+    expect((await invoiceOf())?.lines).toEqual([["subscription", 150_000]]);
+    expect(await descriptions()).toEqual([expect.stringMatching(/2026-11 \(15 hari\)$/)]);
+  });
+
+  it("closed all month with no mall fee gets no invoice", async () => {
+    await close("2026-10-20T00:00:00Z");
+    expect(await buildDrafts(t.db, november)).toMatchObject({ created: 0 });
+    expect(await invoiceOf()).toBeNull();
+  });
+
+  it("closed all month is still billed its mall fees", async () => {
+    await close("2026-10-20T00:00:00Z");
+    await fee(SHOP_A, -1000, "2026-11-05T03:00:00Z");
+    await buildDrafts(t.db, november);
+    expect((await invoiceOf())?.lines).toEqual([["mall_fee", 1000]]);
+  });
+
+  it("an overdue suspension is still billed in full", async () => {
+    await close("2026-10-20T00:00:00Z", "overdue");
+    await buildDrafts(t.db, november);
+    expect((await invoiceOf())?.lines).toEqual([["subscription", 300_000]]);
+    expect(await descriptions()).toEqual([expect.not.stringContaining("hari")]);
   });
 });

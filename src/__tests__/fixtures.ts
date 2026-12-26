@@ -39,6 +39,13 @@ export async function seedShop(db: Db, id = SHOP_A, slug = id === SHOP_B ? "toko
   return { shop: shop!, ownStore: ownStore!, mall: mall! };
 }
 
+/** The columns a suspended shop needs; a check constraint refuses `status` alone. */
+export const SUSPENDED = {
+  status: "suspended",
+  suspendedReason: "overdue",
+  suspendedAt: new Date("2026-01-01T00:00:00Z"),
+} as const;
+
 /** Puts a shop in (or out of) the trial; `seedShop` shops start graduated. */
 export async function markTrial(db: Db, shopId = SHOP_A, trial = true) {
   await db

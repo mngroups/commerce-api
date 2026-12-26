@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import {
+  SUSPENDED,
   seedPlatformCategory,
   seedProduct,
   seedShop,
@@ -76,10 +77,7 @@ describe("mall catalog", () => {
 
   it("hides every non-listed case", async () => {
     const cases: [string, (id: string, variantId: string) => Promise<unknown>][] = [
-      [
-        "suspended",
-        () => h().db.update(shops).set({ status: "suspended" }).where(eq(shops.id, SHOP_A)),
-      ],
+      ["suspended", () => h().db.update(shops).set(SUSPENDED).where(eq(shops.id, SHOP_A))],
       ["demo", () => h().db.update(shops).set({ isDemo: true }).where(eq(shops.id, SHOP_A))],
       ["sandbox", () => h().db.update(shops).set({ isSandbox: true }).where(eq(shops.id, SHOP_A))],
       [
@@ -139,7 +137,7 @@ describe("mall catalog", () => {
       await h().db.delete(products).where(eq(products.id, product.id));
       await h()
         .db.update(shops)
-        .set({ status: "active", isDemo: false })
+        .set({ status: "active", suspendedReason: null, suspendedAt: null, isDemo: false })
         .where(eq(shops.id, SHOP_A));
       await h().db.delete(shopSubscriptions).where(eq(shopSubscriptions.shopId, SHOP_A));
       await seedSubscription(h().db, SHOP_A, { plan: "mulai" });

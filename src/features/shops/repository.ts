@@ -1,6 +1,13 @@
-import { and, asc, between, count, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, between, count, desc, eq, exists, isNotNull, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { type SalesChannelRow, type ShopRow, salesChannels, shops } from "../../db/schema/index.js";
+import {
+  orders,
+  platformInvoices,
+  type SalesChannelRow,
+  type ShopRow,
+  salesChannels,
+  shops,
+} from "../../db/schema/index.js";
 import type { ShopTimezone } from "../../lib/local-time.js";
 
 /** Queries only. `shops` is not RLS-scoped; channels are (call inside withShop). */
@@ -56,6 +63,23 @@ export function createShopsRepository() {
     async findShop(tx: Db, id: string): Promise<ShopRow | null> {
       const [row] = await tx.select().from(shops).where(eq(shops.id, id));
       return row ?? null;
+    },
+
+    /** At least one order (any status) or platform invoice. Call inside withSystem. */
+    async hasTransactions(tx: Db, shopId: string): Promise<boolean> {
+      const rows = await tx
+        .select({ id: shops.id })
+        .from(shops)
+        .where(
+          and(
+            eq(shops.id, shopId),
+            or(
+              exists(tx.select().from(orders).where(eq(orders.shopId, shopId))),
+              exists(tx.select().from(platformInvoices).where(eq(platformInvoices.shopId, shopId)))
+            )
+          )
+        );
+      return rows.length > 0;
     },
 
     async updateShop(tx: Db, id: string, values: Partial<ShopRow>): Promise<ShopRow> {

@@ -188,7 +188,11 @@ export function createStaffService(auth: AuthService, deps: StaffDeps) {
       await ask(auth.removeMember(caller.orgId, caller.userId, userId));
       await forgetMember(db, caller.orgId, userId);
     } else {
-      await revokeShop(db, { shopId: caller.shopId, userId });
+      await revokeShop(db, {
+        shopId: caller.shopId,
+        userId,
+        singleShop: Boolean(singleShopId),
+      });
     }
     return { user_id: userId, removed_from_org: leavesOrg };
   }
