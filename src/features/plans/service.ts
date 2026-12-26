@@ -271,9 +271,12 @@ export async function startSubscription(
     now: Date;
     /** Whether monexa-auth enforces staff limits for this deployment. */
     syncStaff: boolean;
+    /** What the shop agreed to pay; each missing price is the plan's. `annual: null` = none. */
+    prices?: { monthly?: number; annual?: number | null; setup?: number };
   }
 ): Promise<ShopSubscriptionRow> {
-  if (!(await repo.byCode(tx, p.planCode))) throw new AppError(404, MESSAGES_PLANS.noPlan);
+  const plan = await repo.byCode(tx, p.planCode);
+  if (!plan) throw new AppError(404, MESSAGES_PLANS.noPlan);
   await repo.lockShop(tx, p.shopId);
   const current = await repo.current(tx, p.shopId);
   if (current) await repo.updateSubscription(tx, current.sub.id, { status: "cancelled" });
@@ -288,6 +291,9 @@ export async function startSubscription(
     // A plan change keeps the first activation, so setup is billed once.
     activatedAt: p.status === "active" ? (current?.sub.activatedAt ?? p.now) : null,
     mallFeeBpsOverride: p.override,
+    agreedMonthlyPrice: p.prices?.monthly ?? plan.monthlyPrice,
+    agreedAnnualPrice: p.prices?.annual === undefined ? plan.annualPrice : p.prices.annual,
+    agreedSetupPrice: p.prices?.setup ?? plan.setupPrice,
     createdBy: p.actor,
   });
 }
@@ -353,6 +359,11 @@ async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<Sub
     current_period_start: sub.currentPeriodStart.toISOString(),
     current_period_end: sub.currentPeriodEnd.toISOString(),
     activated_at: sub.activatedAt?.toISOString() ?? null,
+    agreed_monthly_price: sub.agreedMonthlyPrice,
+    agreed_annual_price: sub.agreedAnnualPrice,
+    agreed_setup_price: sub.agreedSetupPrice,
+    billing_cycle: sub.billingCycle,
+    prepaid_until: sub.prepaidUntil?.toISOString() ?? null,
     mall_fee_bps_override: sub.mallFeeBpsOverride,
     effective_mall_fee_bps: sub.mallFeeBpsOverride ?? plan.mallFeeBps,
     created_by: sub.createdBy,
@@ -441,6 +452,11 @@ export function createPlatformPlansService(
           planCode: body.plan_code,
           status: body.status,
           override: body.mall_fee_bps_override,
+          prices: {
+            monthly: body.agreed_monthly_price,
+            annual: body.agreed_annual_price,
+            setup: body.agreed_setup_price,
+          },
           actor,
           now: new Date(),
           syncStaff: opts.syncStaff,
@@ -485,7 +501,11 @@ export function createPlansService(
         const all = await repo.listPlans(tx);
         return {
           plan: ent
-            ? { code: ent.plan.code, name: ent.plan.name, monthly_price: ent.plan.monthlyPrice }
+            ? {
+                code: ent.plan.code,
+                name: ent.plan.name,
+                monthly_price: ent.sub.agreedMonthlyPrice,
+              }
             : null,
           status: ent?.sub.status ?? null,
           current_period_end: ent?.sub.currentPeriodEnd.toISOString() ?? null,

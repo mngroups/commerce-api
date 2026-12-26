@@ -214,12 +214,40 @@ describe("buildDrafts and add-on invoices", () => {
   });
 });
 
+describe("agreed prices", () => {
+  const november = new Date("2026-12-03T03:00:00Z");
+
+  it("a plan price change leaves an existing draft and subscription unchanged", async () => {
+    await seedSubscription(t.db, SHOP_A, { plan: "tumbuh" });
+    await activate("2026-10-15T03:00:00Z");
+    await buildDrafts(t.db, november);
+    await t.db.update(plans).set({ monthlyPrice: 999_000, setupPrice: 999_000 });
+    await buildDrafts(t.db, november);
+    expect((await invoiceOf())?.lines).toEqual([["subscription", 549_000]]);
+    const [sub] = await t.db.select().from(shopSubscriptions);
+    expect([sub?.agreedMonthlyPrice, sub?.agreedSetupPrice]).toEqual([549_000, 3_500_000]);
+  });
+
+  it("bills the shop's own setup and monthly price, and no line for a free one", async () => {
+    await seedSubscription(t.db, SHOP_A, { plan: "tumbuh" });
+    await t.db.update(shopSubscriptions).set({ agreedSetupPrice: 750_000 });
+    await activate("2026-12-15T03:00:00Z");
+    await buildDrafts(t.db, NOW);
+    expect((await invoiceOf())?.lines).toEqual([["setup", 750_000]]);
+    await t.db.delete(platformInvoices);
+    await t.db.update(shopSubscriptions).set({ agreedSetupPrice: 0 });
+    await fee(SHOP_A, -1000, "2026-12-16T03:00:00Z");
+    await buildDrafts(t.db, NOW);
+    expect((await invoiceOf())?.lines).toEqual([["mall_fee", 1000]]);
+  });
+});
+
 describe("a shop an operator closed", () => {
   beforeEach(async () => {
     await t.db.update(shops).set({ timezone: "Asia/Jakarta" }).where(eq(shops.id, SHOP_A));
     await seedSubscription(t.db, SHOP_A, { plan: "tumbuh" });
     await activate("2026-08-15T03:00:00Z");
-    await t.db.update(plans).set({ monthlyPrice: 300_000 }).where(eq(plans.code, "tumbuh"));
+    await t.db.update(shopSubscriptions).set({ agreedMonthlyPrice: 300_000 });
   });
 
   const close = (at: string, reason: "operator" | "overdue" = "operator") =>

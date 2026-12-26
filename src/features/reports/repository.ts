@@ -2,7 +2,6 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   CURRENT_SUBSCRIPTION_STATUSES,
-  plans,
   platformInvoices,
   shopSubscriptions,
   shops,
@@ -24,7 +23,7 @@ export const reportsRepository = {
           createdAt: shops.createdAt,
           planCode: shopSubscriptions.planCode,
           subscriptionStatus: shopSubscriptions.status,
-          monthlyPrice: plans.monthlyPrice,
+          monthlyPrice: shopSubscriptions.agreedMonthlyPrice,
           periodEnd: shopSubscriptions.currentPeriodEnd,
           activatedAt: shopSubscriptions.activatedAt,
         })
@@ -36,7 +35,6 @@ export const reportsRepository = {
             inArray(shopSubscriptions.status, [...CURRENT_SUBSCRIPTION_STATUSES])
           )
         )
-        .leftJoin(plans, eq(plans.code, shopSubscriptions.planCode))
         // Sandbox shops (mode uji) are tests, not revenue.
         .where(and(eq(shops.isDemo, false), eq(shops.isSandbox, false)))
         .orderBy(asc(shops.createdAt), asc(shops.id))

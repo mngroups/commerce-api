@@ -22,6 +22,9 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 /** At most one subscription per shop is in one of these. */
 export const CURRENT_SUBSCRIPTION_STATUSES = ["trial", "active", "past_due"] as const;
 
+export const BILLING_CYCLES = ["monthly", "annual"] as const;
+export type BillingCycle = (typeof BILLING_CYCLES)[number];
+
 /** `null` = unlimited. `marketplace_channels` is enforced once that feature exists. */
 export type PlanLimits = {
   max_products: number | null;
@@ -54,14 +57,28 @@ export const plans = pgTable(
     code: varchar("code", { length: 20, enum: PLAN_CODES }).primaryKey(),
     name: varchar("name", { length: 80 }).notNull(),
     monthlyPrice: money("monthly_price").notNull(),
+    /** A year's price; null = not sold by the year. */
+    annualPrice: money("annual_price"),
     setupPrice: money("setup_price").notNull(),
+    /** The price is a starting price ("mulai Rp…"). */
+    priceFrom: boolean("price_from").notNull().default(false),
+    setupFrom: boolean("setup_from").notNull().default(false),
+    /** The plan the pricing page recommends; one at most. */
+    recommended: boolean("recommended").notNull().default(false),
     mallFeeBps: integer("mall_fee_bps").notNull(),
     limits: jsonb("limits").$type<PlanLimits>().notNull(),
     active: boolean("active").notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [check("plans_fee_check", sql`${t.mallFeeBps} between 0 and 10000`)]
+  (t) => [
+    check("plans_fee_check", sql`${t.mallFeeBps} between 0 and 10000`),
+    check(
+      "plans_price_check",
+      sql`${t.monthlyPrice} >= 0 and ${t.setupPrice} >= 0 and (${t.annualPrice} is null or ${t.annualPrice} >= 0)`
+    ),
+    uniqueIndex("plans_one_recommended").on(t.recommended).where(sql`${t.recommended}`),
+  ]
 );
 
 /** A shop's plan over time; exactly one row is current (trial, active or past_due). */
@@ -78,6 +95,17 @@ export const shopSubscriptions = pgTable(
     currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }).notNull(),
     /** First time the status became `active`; the setup fee is billed from it. */
     activatedAt: timestamp("activated_at", { withTimezone: true }),
+    /**
+     * The prices this shop agreed to, copied from the plan when the subscription starts, so
+     * editing a plan never changes what a current client pays. No default: a row without a
+     * price must fail, never bill 0.
+     */
+    agreedMonthlyPrice: money("agreed_monthly_price").notNull(),
+    agreedAnnualPrice: money("agreed_annual_price"),
+    agreedSetupPrice: money("agreed_setup_price").notNull(),
+    billingCycle: text("billing_cycle", { enum: BILLING_CYCLES }).notNull().default("monthly"),
+    /** The end of what was paid ahead. */
+    prepaidUntil: timestamp("prepaid_until", { withTimezone: true }),
     /** A negotiated mall fee; wins over the plan's rate, 0 included. */
     mallFeeBpsOverride: integer("mall_fee_bps_override"),
     createdBy: text("created_by").notNull(),
@@ -92,6 +120,14 @@ export const shopSubscriptions = pgTable(
     check(
       "shop_subscriptions_override_check",
       sql`${t.mallFeeBpsOverride} is null or ${t.mallFeeBpsOverride} between 0 and 10000`
+    ),
+    check(
+      "shop_subscriptions_price_check",
+      sql`${t.agreedMonthlyPrice} >= 0 and ${t.agreedSetupPrice} >= 0 and (${t.agreedAnnualPrice} is null or ${t.agreedAnnualPrice} >= 0)`
+    ),
+    check(
+      "shop_subscriptions_cycle_check",
+      sql.raw(`billing_cycle in (${inList(BILLING_CYCLES)})`)
     ),
     uniqueIndex("shop_subscriptions_one_current")
       .on(t.shopId)

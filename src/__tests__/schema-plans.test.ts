@@ -1,6 +1,8 @@
-import { readdirSync, readFileSync } from "node:fs";
-import type { PGlite } from "@electric-sql/pglite";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
 import {
   type PlanLimits,
   plans,
@@ -12,6 +14,7 @@ import { withShop } from "../db/with-shop.js";
 import { createTestDb } from "./db.js";
 import { seedOrder, seedShop } from "./fixtures.js";
 import { SHOP_A, SHOP_B } from "./helpers.js";
+import { MIGRATIONS, migrationsBefore } from "./migrations.js";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
@@ -28,11 +31,17 @@ const sub = (status: "trial" | "active" | "past_due" | "cancelled") => ({
   status,
   currentPeriodStart: now,
   currentPeriodEnd: now,
+  agreedMonthlyPrice: 549_000,
+  agreedAnnualPrice: 5_490_000,
+  agreedSetupPrice: 3_500_000,
   createdBy: "test",
 });
 
 /** Re-runs the backfill section of the plans migration (seeded shops come after migrations). */
 async function runBackfill(client: PGlite) {
+  // The backfill ran before subscriptions had agreed prices, which a later migration fills.
+  await client.exec(`alter table shop_subscriptions
+    alter column agreed_monthly_price drop not null, alter column agreed_setup_price drop not null`);
   const dir = new URL("../db/migrations", import.meta.url).pathname;
   const file = readdirSync(dir).find((f) => f.endsWith("_plans_seed_rls.sql"));
   const text = readFileSync(`${dir}/${file}`, "utf8");
@@ -173,5 +182,69 @@ describe("plans and subscriptions schema", () => {
 
   it("defaults an order's fee snapshot to 0", async () => {
     expect((await seedOrder(t.db, SHOP_A)).platformFeeBps).toBe(0);
+  });
+});
+
+describe("agreed prices", () => {
+  it("a subscription cannot be stored without its prices, or with a negative one", async () => {
+    const { agreedMonthlyPrice: _, ...unpriced } = sub("trial");
+    await expect(t.db.insert(shopSubscriptions).values(unpriced as never)).rejects.toThrow();
+    for (const key of ["agreedMonthlyPrice", "agreedAnnualPrice", "agreedSetupPrice"] as const) {
+      await expect(
+        t.db.insert(shopSubscriptions).values({ ...sub("trial"), [key]: -1 })
+      ).rejects.toThrow();
+    }
+  });
+
+  it("a plan cannot have a negative price or a second recommendation", async () => {
+    for (const values of [{ monthlyPrice: -1 }, { annualPrice: -1 }, { setupPrice: -1 }]) {
+      await expect(t.db.update(plans).set(values)).rejects.toThrow();
+    }
+    await expect(
+      t.db.update(plans).set({ recommended: true }).where(eq(plans.code, "mulai"))
+    ).rejects.toThrow();
+  });
+
+  it("seeds the yearly prices, the 'mulai' flags and the recommendation", async () => {
+    const rows = await t.db.select().from(plans).orderBy(plans.monthlyPrice);
+    expect(rows.map((r) => [r.annualPrice, r.priceFrom, r.setupFrom, r.recommended])).toEqual([
+      [1_790_000, false, false, false],
+      [5_490_000, false, true, true],
+      [null, true, true, false],
+    ]);
+  });
+
+  it("existing subscriptions, cancelled ones too, take their plan's prices of that moment", async () => {
+    const client = new PGlite();
+    const db = drizzle(client);
+    const old = migrationsBefore(63);
+    try {
+      await migrate(db, { migrationsFolder: old });
+      // Prices that only this database has, to see where the filled values come from.
+      await client.exec(`
+        update plans set monthly_price = 111, setup_price = 222 where code = 'tumbuh';
+        insert into shops (id, org_id, slug, name) values
+          ('${SHOP_A}', gen_random_uuid(), 'a', 'A');
+        insert into shop_subscriptions
+          (shop_id, plan_code, status, current_period_start, current_period_end, created_by)
+        values
+          ('${SHOP_A}', 'tumbuh', 'trial', now(), now(), 'x'),
+          ('${SHOP_A}', 'multichannel', 'cancelled', now(), now(), 'x');
+      `);
+      await migrate(db, { migrationsFolder: MIGRATIONS });
+      const rows = await client.query(
+        `select plan_code, agreed_monthly_price::int as monthly, agreed_annual_price::int as annual,
+           agreed_setup_price::int as setup, billing_cycle, prepaid_until
+         from shop_subscriptions order by plan_code`
+      );
+      const rest = { billing_cycle: "monthly", prepaid_until: null };
+      expect(rows.rows).toEqual([
+        { plan_code: "multichannel", monthly: 1_500_000, annual: null, setup: 5_000_000, ...rest },
+        { plan_code: "tumbuh", monthly: 111, annual: null, setup: 222, ...rest },
+      ]);
+    } finally {
+      await client.close();
+      rmSync(old, { recursive: true, force: true });
+    }
   });
 });

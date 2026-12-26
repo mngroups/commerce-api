@@ -3633,6 +3633,27 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "agreed_monthly_price": {
+                          "type": "number"
+                        },
+                        "agreed_annual_price": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "agreed_setup_price": {
+                          "type": "number"
+                        },
+                        "billing_cycle": {
+                          "type": "string",
+                          "enum": [
+                            "monthly",
+                            "annual"
+                          ]
+                        },
+                        "prepaid_until": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "mall_fee_bps_override": {
                           "nullable": true,
                           "type": "number"
@@ -3654,6 +3675,11 @@
                         "current_period_start",
                         "current_period_end",
                         "activated_at",
+                        "agreed_monthly_price",
+                        "agreed_annual_price",
+                        "agreed_setup_price",
+                        "billing_cycle",
+                        "prepaid_until",
                         "mall_fee_bps_override",
                         "effective_mall_fee_bps",
                         "created_by",
@@ -3703,6 +3729,22 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 10000
+                  },
+                  "agreed_monthly_price": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "agreed_annual_price": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "agreed_setup_price": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -3784,6 +3826,27 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "agreed_monthly_price": {
+                          "type": "number"
+                        },
+                        "agreed_annual_price": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "agreed_setup_price": {
+                          "type": "number"
+                        },
+                        "billing_cycle": {
+                          "type": "string",
+                          "enum": [
+                            "monthly",
+                            "annual"
+                          ]
+                        },
+                        "prepaid_until": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "mall_fee_bps_override": {
                           "nullable": true,
                           "type": "number"
@@ -3805,6 +3868,11 @@
                         "current_period_start",
                         "current_period_end",
                         "activated_at",
+                        "agreed_monthly_price",
+                        "agreed_annual_price",
+                        "agreed_setup_price",
+                        "billing_cycle",
+                        "prepaid_until",
                         "mall_fee_bps_override",
                         "effective_mall_fee_bps",
                         "created_by",
@@ -3922,6 +3990,27 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "agreed_monthly_price": {
+                          "type": "number"
+                        },
+                        "agreed_annual_price": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "agreed_setup_price": {
+                          "type": "number"
+                        },
+                        "billing_cycle": {
+                          "type": "string",
+                          "enum": [
+                            "monthly",
+                            "annual"
+                          ]
+                        },
+                        "prepaid_until": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "mall_fee_bps_override": {
                           "nullable": true,
                           "type": "number"
@@ -3943,6 +4032,11 @@
                         "current_period_start",
                         "current_period_end",
                         "activated_at",
+                        "agreed_monthly_price",
+                        "agreed_annual_price",
+                        "agreed_setup_price",
+                        "billing_cycle",
+                        "prepaid_until",
                         "mall_fee_bps_override",
                         "effective_mall_fee_bps",
                         "created_by",

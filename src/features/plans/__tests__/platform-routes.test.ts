@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
-import { shopAccess, shopSubscriptions } from "../../../db/schema/index.js";
+import { plans, shopAccess, shopSubscriptions } from "../../../db/schema/index.js";
 import { addLocalMonths } from "../../../lib/local-time.js";
 
 const h = setupApp();
@@ -121,6 +121,58 @@ describe("operator subscriptions", () => {
     expect(zero.json().data.effective_mall_fee_bps).toBe(0);
     const back = await req("PATCH", subUrl, { mall_fee_bps_override: null });
     expect(back.json().data.effective_mall_fee_bps).toBe(200);
+  });
+
+  const start = (body: object = {}) =>
+    req("POST", subUrl, {
+      plan_code: "tumbuh",
+      status: "active",
+      mall_fee_bps_override: null,
+      ...body,
+    });
+
+  it("a new subscription copies the plan's prices", async () => {
+    await createShop({ plan_code: "tumbuh" });
+    const prices = {
+      agreed_monthly_price: 549_000,
+      agreed_annual_price: 5_490_000,
+      agreed_setup_price: 3_500_000,
+      billing_cycle: "monthly",
+      prepaid_until: null,
+    };
+    // The trial that shop creation starts, and one an operator starts.
+    expect((await req("GET", subUrl)).json().data).toMatchObject(prices);
+    await h().db.update(plans).set({ monthlyPrice: 600_000 }).where(eq(plans.code, "tumbuh"));
+    expect((await req("GET", subUrl)).json().data).toMatchObject(prices);
+    expect((await start()).json().data).toMatchObject({
+      ...prices,
+      agreed_monthly_price: 600_000,
+    });
+  });
+
+  it("an operator's own price wins, 0 included", async () => {
+    await createShop();
+    const res = await start({ agreed_monthly_price: 0, agreed_setup_price: 0 });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data).toMatchObject({
+      agreed_monthly_price: 0,
+      agreed_annual_price: 5_490_000,
+      agreed_setup_price: 0,
+    });
+    const none = await start({ agreed_annual_price: null });
+    expect(none.json().data).toMatchObject({
+      agreed_monthly_price: 549_000,
+      agreed_annual_price: null,
+    });
+    expect((await start({ agreed_annual_price: 1 })).json().data.agreed_annual_price).toBe(1);
+  });
+
+  it("refuses a negative or fractional agreed price", async () => {
+    await createShop();
+    for (const key of ["agreed_monthly_price", "agreed_annual_price", "agreed_setup_price"]) {
+      expect((await start({ [key]: -1 })).statusCode, key).toBe(422);
+      expect((await start({ [key]: 1.5 })).statusCode, key).toBe(422);
+    }
   });
 
   it("lists plans", async () => {

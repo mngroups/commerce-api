@@ -1,6 +1,6 @@
 import { shopPlanFeatureSchema } from "@mono/commerce";
 import { z } from "zod";
-import { PLAN_CODES, SUBSCRIPTION_STATUSES } from "../../db/schema/index.js";
+import { BILLING_CYCLES, PLAN_CODES, SUBSCRIPTION_STATUSES } from "../../db/schema/index.js";
 
 export const planLimitsSchema = z.object({
   max_products: z.number().nullable(),
@@ -97,6 +97,12 @@ export const subscriptionViewSchema = z.object({
   current_period_start: z.string(),
   current_period_end: z.string(),
   activated_at: z.string().nullable(),
+  /** What this shop pays, whatever the plan's price is now. */
+  agreed_monthly_price: z.number(),
+  agreed_annual_price: z.number().nullable(),
+  agreed_setup_price: z.number(),
+  billing_cycle: z.enum(BILLING_CYCLES),
+  prepaid_until: z.string().nullable(),
   mall_fee_bps_override: z.number().nullable(),
   effective_mall_fee_bps: z.number(),
   created_by: z.string(),
@@ -104,10 +110,15 @@ export const subscriptionViewSchema = z.object({
 });
 
 const bps = z.number().int().min(0).max(10_000);
+const price = z.number().int().min(0);
 export const startSubscriptionBodySchema = z.object({
   plan_code: z.enum(PLAN_CODES),
   status: z.enum(["trial", "active"]),
   mall_fee_bps_override: bps.nullable(),
+  // Each one left out is the plan's price.
+  agreed_monthly_price: price.optional(),
+  agreed_annual_price: price.nullable().optional(),
+  agreed_setup_price: price.optional(),
 });
 export const changeSubscriptionBodySchema = z.object({
   status: z.enum(["active", "cancelled"]).optional(),

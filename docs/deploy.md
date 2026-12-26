@@ -66,6 +66,7 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 - Point `DATABASE_URL` at a pooler and keep `DB_POOL_MAX` at 1–3. Set `MIGRATION_DATABASE_URL` to a direct connection.
 - Migrations run in the production build only (`scripts/vercel-build.sh`).
   - They run **before** the new deployment is promoted, so the old one briefly serves against the new schema. Migration `0014` (Akun Omza) drops `otp_codes.email`: buyer sign-in on the old deployment fails until the new one is live, typically a minute or two. Deploy it at a quiet hour.
+  - Migration `0063` (agreed prices) makes every new subscription carry its prices: until the new deployment is live, creating a shop and starting a plan on the old one fail. Do neither while it deploys.
 
 ## 4. Environment
 
