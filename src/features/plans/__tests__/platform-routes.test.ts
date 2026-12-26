@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
-import { plans, shopAccess, shopSubscriptions } from "../../../db/schema/index.js";
+import { outbox, plans, shopAccess, shopSubscriptions, shops } from "../../../db/schema/index.js";
 import { addLocalMonths } from "../../../lib/local-time.js";
 
 const h = setupApp();
@@ -173,6 +173,50 @@ describe("operator subscriptions", () => {
       expect((await start({ [key]: -1 })).statusCode, key).toBe(422);
       expect((await start({ [key]: 1.5 })).statusCode, key).toBe(422);
     }
+  });
+
+  describe("a plan taken off sale", () => {
+    const offSale = (code: "mulai" | "tumbuh") =>
+      h().db.update(plans).set({ active: false }).where(eq(plans.code, code));
+    const refused = { statusCode: 422, message: "Paket ini sudah tidak dijual" };
+    const outcome = (res: Awaited<ReturnType<typeof req>>) => ({
+      statusCode: res.statusCode,
+      message: res.json().message,
+    });
+    const rows = () => h().db.select().from(shopSubscriptions);
+
+    it("cannot be started, or changed to", async () => {
+      await createShop();
+      await offSale("tumbuh");
+      // A change from the current plan, then a start for a shop whose subscription ended.
+      expect(outcome(await start())).toEqual(refused);
+      expect((await rows()).map((r) => [r.planCode, r.status])).toEqual([["mulai", "trial"]]);
+      await req("PATCH", subUrl, { status: "cancelled" });
+      expect(outcome(await start())).toEqual(refused);
+      expect((await rows()).map((r) => r.status)).toEqual(["cancelled"]);
+    });
+
+    it("stays with a shop that has it, which may activate and restart it", async () => {
+      await createShop({ plan_code: "tumbuh" });
+      await offSale("tumbuh");
+      expect((await req("PATCH", subUrl, { status: "active" })).statusCode).toBe(200);
+      const res = await start({ agreed_monthly_price: 500_000 });
+      expect(res.statusCode).toBe(201);
+      expect(res.json().data).toMatchObject({ plan_code: "tumbuh", agreed_monthly_price: 500_000 });
+    });
+
+    it("is not sold to a new shop, and nothing of the shop is left", async () => {
+      await offSale("mulai");
+      const res = await req("POST", "/v1/platform/shops", {
+        org_id: SHOP_A,
+        slug: "toko-a",
+        name: "Toko A",
+      });
+      expect(outcome(res)).toEqual(refused);
+      expect(await h().db.select().from(shops)).toEqual([]);
+      expect(await rows()).toEqual([]);
+      expect(await h().db.select().from(outbox)).toEqual([]);
+    });
   });
 
   it("lists plans", async () => {

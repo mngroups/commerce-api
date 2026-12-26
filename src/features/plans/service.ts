@@ -46,6 +46,7 @@ export const MESSAGES_PLANS = {
   aiVisibility: "Info toko dan visibilitas AI tersedia mulai paket Tumbuh",
   adsReport: "Laporan iklan tersedia mulai paket Tumbuh",
   noPlan: "Paket tidak ditemukan",
+  offSale: "Paket ini sudah tidak dijual",
   badTransition: "Status langganan tidak bisa diubah ke sini",
 } as const;
 
@@ -259,7 +260,10 @@ async function queuePlanRefresh(
   });
 }
 
-/** Cancels the current subscription (if any) and starts a new one-period subscription. */
+/**
+ * Cancels the current subscription (if any) and starts a new one-period subscription. A plan
+ * off sale is refused, except to the shop that is on it now.
+ */
 export async function startSubscription(
   tx: Db,
   p: {
@@ -279,6 +283,9 @@ export async function startSubscription(
   if (!plan) throw new AppError(404, MESSAGES_PLANS.noPlan);
   await repo.lockShop(tx, p.shopId);
   const current = await repo.current(tx, p.shopId);
+  if (!plan.active && current?.plan.code !== p.planCode) {
+    throw new AppError(422, MESSAGES_PLANS.offSale);
+  }
   if (current) await repo.updateSubscription(tx, current.sub.id, { status: "cancelled" });
   if (p.syncStaff) await queueStaffLimit(tx, p.shopId);
   const before = current?.plan.code ?? (await fallbackPlan(tx))?.code ?? null;
