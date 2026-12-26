@@ -1,5 +1,6 @@
 import type { Db } from "../../db/client.js";
 import { withSystem } from "../../db/with-shop.js";
+import { enqueue } from "../../jobs/outbox.js";
 import { PAST_DUE_DAYS } from "./paid.js";
 import { billingRepository as repo } from "./repository.js";
 
@@ -26,9 +27,14 @@ export async function applyOverdue(
     );
     const suspended = await repo.suspendShops(
       tx,
-      await repo.claimOverdue(tx, before(now, SUSPEND_DAYS), "suspend", now)
+      await repo.claimOverdue(tx, before(now, SUSPEND_DAYS), "suspend", now),
+      now
     );
-    return { pastDue, suspended };
+    // The storefront caches the shop view; without this a closed store stays open for a while.
+    for (const shopId of suspended) {
+      await enqueue(tx, { shopId, topic: "storefront.changed", payload: { tags: ["config"] } });
+    }
+    return { pastDue, suspended: suspended.length };
   });
 }
 

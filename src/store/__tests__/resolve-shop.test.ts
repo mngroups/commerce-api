@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { createTestDb } from "../../__tests__/db.js";
-import { seedShop } from "../../__tests__/fixtures.js";
+import { SUSPENDED, seedShop } from "../../__tests__/fixtures.js";
 import { SHOP_A, SHOP_B } from "../../__tests__/helpers.js";
 import { shops } from "../../db/schema/index.js";
 import { resolveShop } from "../resolve-shop.js";
@@ -46,7 +46,7 @@ describe("resolveShop", () => {
         resolveShop(t.db, {}, { SINGLE_SHOP_ID: undefined, PLATFORM_HOST_SUFFIX: undefined })
       )
     ).toBe(404);
-    await t.db.update(shops).set({ status: "suspended" }).where(eq(shops.id, SHOP_A));
+    await t.db.update(shops).set(SUSPENDED).where(eq(shops.id, SHOP_A));
     expect(await code(resolveShop(t.db, { slug: "contoh" }, env))).toBe(404);
   });
 });

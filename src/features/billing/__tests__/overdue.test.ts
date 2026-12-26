@@ -2,14 +2,18 @@ import { eq } from "drizzle-orm";
 import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
+import type { Db } from "../../../db/client.js";
 import {
+  outbox,
   type PlatformInvoiceRow,
   platformInvoices,
+  shopStatusEvents,
   shopSubscriptions,
   shops,
 } from "../../../db/schema/index.js";
 import { withSystem } from "../../../db/with-shop.js";
 import { isMallEligible } from "../../plans/eligibility.js";
+import { setShopStatus } from "../../shops/status.js";
 import { applyOverdue } from "../overdue.js";
 
 const h = setupApp();
@@ -40,7 +44,58 @@ const subStatus = async (id: string) =>
 const shopStatus = async () =>
   (await h().db.select().from(shops).where(eq(shops.id, SHOP_A)))[0]!.status;
 
+const reopen = (tx: Db, now: Date) =>
+  setShopStatus(tx, {
+    shopId: SHOP_A,
+    status: "active",
+    reason: null,
+    actorUserId: null,
+    now,
+  });
+const shopRow = async () => (await h().db.select().from(shops).where(eq(shops.id, SHOP_A)))[0]!;
+const configEvents = () =>
+  h().db.select().from(outbox).where(eq(outbox.topic, "storefront.changed"));
+
 describe("applyOverdue", () => {
+  it("suspends with reason overdue and records an event", async () => {
+    await invoice(31);
+    await applyOverdue(h().db, NOW);
+    expect(await shopRow()).toMatchObject({ suspendedReason: "overdue", suspendedAt: NOW });
+    expect(await h().db.select().from(shopStatusEvents)).toMatchObject([
+      { shopId: SHOP_A, status: "suspended", reason: "overdue", at: NOW, actorUserId: null },
+    ]);
+    expect(await configEvents()).toMatchObject([{ shopId: SHOP_A, payload: { tags: ["config"] } }]);
+  });
+
+  it("leaves an operator-closed shop as it is, with no event", async () => {
+    // system: test closes the shop the way an operator does.
+    await withSystem(h().db, (tx) =>
+      setShopStatus(tx, {
+        shopId: SHOP_A,
+        status: "suspended",
+        reason: "operator",
+        actorUserId: null,
+        now: NOW,
+      })
+    );
+    await invoice(31);
+    expect(await applyOverdue(h().db, NOW)).toMatchObject({ suspended: 0 });
+    expect(await shopRow()).toMatchObject({ suspendedReason: "operator" });
+    expect(await h().db.select().from(shopStatusEvents)).toHaveLength(1);
+    expect(await configEvents()).toHaveLength(1);
+  });
+
+  it("operator lift survives the next overdue run", async () => {
+    await invoice(31);
+    await applyOverdue(h().db, NOW);
+    // system: test reopens the shop the way an operator does.
+    await withSystem(h().db, (tx) => reopen(tx, NOW));
+    expect(await applyOverdue(h().db, new Date(NOW.getTime() + DAY))).toMatchObject({
+      suspended: 0,
+    });
+    expect(await shopStatus()).toBe("active");
+  });
+
   it("leaves an invoice 6 days past due alone", async () => {
     const sub = await seedSubscription(h().db, SHOP_A, { status: "active" });
     await invoice(6);
@@ -75,7 +130,8 @@ describe("applyOverdue", () => {
       .db.update(shopSubscriptions)
       .set({ status: "active" })
       .where(eq(shopSubscriptions.id, sub.id));
-    await h().db.update(shops).set({ status: "active" }).where(eq(shops.id, SHOP_A));
+    // system: test reopens the shop the way an operator does.
+    await withSystem(h().db, (tx) => reopen(tx, NOW));
     expect(await applyOverdue(h().db, new Date(NOW.getTime() + DAY))).toEqual({
       pastDue: 0,
       suspended: 0,

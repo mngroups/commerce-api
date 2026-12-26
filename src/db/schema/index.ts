@@ -17,6 +17,7 @@ export * from "./protection.js";
 export * from "./refunds.js";
 export * from "./shipping.js";
 export * from "./shop-access.js";
+export * from "./shop-status-events.js";
 export * from "./shops.js";
 export * from "./stock.js";
 export * from "./storefront.js";

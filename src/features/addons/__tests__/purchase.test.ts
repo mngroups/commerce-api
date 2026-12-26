@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import {
   markSandbox,
+  SUSPENDED,
   seedProduct,
   seedShop,
   seedSubscription,
@@ -94,7 +95,7 @@ describe("buying an add-on", () => {
     expect((await buy()).statusCode).toBe(403);
     await h()
       .db.update(shops)
-      .set({ isDemo: false, status: "suspended" })
+      .set({ isDemo: false, ...SUSPENDED })
       .where(eq(shops.id, SHOP_A));
     const suspended = await buy();
     expect(suspended.statusCode).toBe(403);
@@ -103,7 +104,10 @@ describe("buying an add-on", () => {
     );
     const catalog = await h().app.inject({ url: "/v1/shop/addons", headers: await h().as(SELLER) });
     expect(catalog.json().data).toMatchObject({ buyable: false });
-    await h().db.update(shops).set({ status: "active" }).where(eq(shops.id, SHOP_A));
+    await h()
+      .db.update(shops)
+      .set({ status: "active", suspendedReason: null, suspendedAt: null })
+      .where(eq(shops.id, SHOP_A));
     await seedSubscription(h().db, SHOP_A, { status: "past_due" });
     expect((await buy()).statusCode).toBe(200);
   });

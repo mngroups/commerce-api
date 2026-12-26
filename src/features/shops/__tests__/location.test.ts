@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { seedShop } from "../../../__tests__/fixtures.js";
+import { SUSPENDED, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import { shops } from "../../../db/schema/index.js";
@@ -111,7 +111,7 @@ describe("shops near a point", () => {
     await at(SHOP_A, -8.65, 115.216);
     await at(ids.b, -8.632, 115.216); // ~2 km north
     await at(ids.c, -8.569, 115.216); // ~9 km north
-    await at(ids.e, -8.65, 115.216, { status: "suspended" });
+    await at(ids.e, -8.65, 115.216, SUSPENDED);
     await at(ids.f, -8.65, 115.216, { isDemo: true });
     await at(ids.h, -8.65, 115.216, { isSandbox: true });
   });

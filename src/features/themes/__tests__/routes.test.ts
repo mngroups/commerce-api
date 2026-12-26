@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { defaultStorefrontConfig, type ThemeManifest } from "@mono/commerce";
 import { eq } from "drizzle-orm";
-import { seedShop } from "../../../__tests__/fixtures.js";
+import { SUSPENDED, seedShop } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
 import {
@@ -119,7 +119,7 @@ describe("checking a manifest", () => {
   it("leaves suspended stores out: no buyer can open them", async () => {
     await save();
     await configure(SHOP_A, ID, ID);
-    await h().db.update(shops).set({ status: "suspended" }).where(eq(shops.id, SHOP_A));
+    await h().db.update(shops).set(SUSPENDED).where(eq(shops.id, SHOP_A));
     expect((await check(EXAMPLE)).live_shops).toEqual([]);
   });
 

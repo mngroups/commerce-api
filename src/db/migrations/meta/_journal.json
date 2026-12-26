@@ -414,6 +414,27 @@
       "when": 1798261527540,
       "tag": "0058_plan_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798264684765,
+      "tag": "0059_shop_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798264685238,
+      "tag": "0060_shop_status_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798264685818,
+      "tag": "0061_shop_suspension_check",
+      "breakpoints": true
     }
   ]
 }

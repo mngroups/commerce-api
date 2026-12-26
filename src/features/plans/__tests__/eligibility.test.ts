@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { createTestDb } from "../../../__tests__/db.js";
 import {
+  SUSPENDED,
   seedPlatformCategory,
   seedProduct,
   seedShop,
@@ -68,7 +69,7 @@ describe("mall eligibility", () => {
   it("is false for a suspended shop", async () => {
     await seedSubscription(t.db, SHOP_A, { status: "active" });
     await categorised();
-    await t.db.update(shops).set({ status: "suspended" }).where(eq(shops.id, SHOP_A));
+    await t.db.update(shops).set(SUSPENDED).where(eq(shops.id, SHOP_A));
     expect(await eligible()).toBe(false);
   });
 });
