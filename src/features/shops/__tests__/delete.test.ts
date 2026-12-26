@@ -20,6 +20,7 @@ import {
 import { MESSAGE_BUSY } from "../../../db/with-shop.js";
 import { MESSAGES_AUTH } from "../../../integrations/auth-errors.js";
 import { type AuthService, AuthServiceError } from "../../../integrations/auth-service.js";
+import { revokeShop } from "../../shop-access/grants.js";
 import { MESSAGES_SHOP_DELETE, SHOP_DELETE_ORDER, SHOP_MUST_BE_EMPTY } from "../delete.js";
 import { MESSAGES_SHOPS } from "../service.js";
 
@@ -45,6 +46,8 @@ const COPY = {
   hasTransactions: "Toko ini sudah punya transaksi, jadi tidak bisa dihapus. Nonaktifkan saja.",
   isDemo: "Toko etalase tidak bisa dihapus",
   confirmMismatch: "Ketik slug toko dengan benar untuk menghapus",
+  accessChanged: "Akses toko ini baru saja berubah. Coba hapus lagi.",
+  self: "Anda tidak bisa dikeluarkan dari toko: minta operator lain menghapusnya. Toko belum dihapus.",
 };
 
 async function remove(
@@ -374,6 +377,92 @@ describe("DELETE /v1/platform/shops/:id", () => {
     expect(res.json().data.removed_members).toBe(0);
     expect(auth.removeMember).not.toHaveBeenCalled();
     expect(await held(h(), "o1")).toEqual([]);
+  });
+
+  describe("when access changes while auth is asked", () => {
+    /** o1 holds only A. `change` runs while auth removes them; auth forgets who it removed. */
+    async function during(change: () => Promise<unknown>, ...others: string[]) {
+      let members = ["o1", ...others].map((id) => person(id));
+      let changed = false;
+      await grant(h(), "o1", SHOP_A);
+      auth.listMembers.mockImplementation(async () => members);
+      auth.removeMember.mockImplementation(async (_org, _actor, userId) => {
+        members = members.filter((m) => m.user_id !== userId);
+        if (!changed) {
+          changed = true;
+          await change();
+        }
+      });
+    }
+    const removedIds = () => auth.removeMember.mock.calls.map((c) => c[2]);
+
+    async function refusedThenRetried(who: string) {
+      const first = await remove(h());
+      expect(first.statusCode).toBe(409);
+      expect(first.json().message).toBe(COPY.accessChanged);
+      expect(await shopExists(h())).toBe(true);
+      expect(await countOf(h(), "sales_channels", SHOP_A)).toBe(2);
+      expect(await held(h(), who)).toEqual([SHOP_A]);
+      expect(removedIds()).toEqual(["o1"]);
+
+      const retry = await remove(h());
+      expect(retry.statusCode).toBe(200);
+      expect(retry.json().data.removed_members).toBe(1);
+      expect(removedIds()).toEqual(["o1", who]);
+      expect(await shopExists(h())).toBe(false);
+      expect(await held(h(), who)).toEqual([]);
+    }
+
+    it("a new grant of the shop refuses; the retry removes that person too", async () => {
+      await during(() => grant(h(), "new", SHOP_A), "new");
+      await refusedThenRetried("new");
+    });
+
+    it("a member who lost their other shop refuses; the retry removes them", async () => {
+      await grant(h(), "both", SHOP_A, SHOP_B);
+      await during(() => revokeShop(h().db, { shopId: SHOP_B, userId: "both" }), "both");
+      await refusedThenRetried("both");
+    });
+
+    it("a member who stopped being org-wide refuses; the retry removes them", async () => {
+      await grant(h(), "wide", SHOP_A);
+      await h().db.insert(orgWideMembers).values({ orgId: ORG, userId: "wide" });
+      await during(
+        async () => h().db.delete(orgWideMembers).where(eq(orgWideMembers.userId, "wide")),
+        "wide"
+      );
+      await refusedThenRetried("wide");
+    });
+
+    it("deleting a sibling shop meanwhile strands nobody who held both", async () => {
+      await grant(h(), "both", SHOP_A, SHOP_B);
+      await during(async () => {
+        expect((await remove(h(), { id: SHOP_B, slug: "toko-b" })).statusCode).toBe(200);
+      }, "both");
+      await refusedThenRetried("both");
+    });
+
+    it("a member who gained another shop is left alone", async () => {
+      await grant(h(), "o2", SHOP_A);
+      await during(() => grant(h(), "o2", SHOP_B), "o2");
+      const res = await remove(h());
+      expect(res.statusCode).toBe(200);
+      expect(res.json().data.removed_members).toBe(1);
+      expect(removedIds()).toEqual(["o1"]);
+      expect(await held(h(), "o2")).toEqual([SHOP_B]);
+    });
+  });
+
+  it("refuses when the operator would be removed, before anyone is", async () => {
+    await grant(h(), "o1", SHOP_A);
+    await grant(h(), OPERATOR, SHOP_A);
+    auth.listMembers.mockResolvedValue([person("o1"), person(OPERATOR)]);
+    const res = await remove(h());
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe(COPY.self);
+    expect(auth.removeMember).not.toHaveBeenCalled();
+    expect(await shopExists(h())).toBe(true);
+    expect(await held(h(), "o1")).toEqual([SHOP_A]);
   });
 
   it("names the person auth refuses to remove and keeps the shop", async () => {

@@ -22,6 +22,44 @@ export function orgShops(tx: Db, orgId: string): Promise<ShopRow[]> {
 }
 
 /**
+ * `orgShops`, locked in id order until the transaction ends. Deletes of two shops of one org
+ * wait for each other here, and so does a new grant for any of them (its foreign key).
+ */
+export function lockOrgShops(tx: Db, orgId: string): Promise<ShopRow[]> {
+  return tx.select().from(shops).where(eq(shops.orgId, orgId)).orderBy(asc(shops.id)).for("update");
+}
+
+/**
+ * Waits for changes to the org's access under way, then holds off new ones: taking access away
+ * locks no shop, so `lockOrgShops` alone does not stop it. Read the access after this.
+ */
+export async function lockOrgAccess(tx: Db, orgId: string): Promise<void> {
+  await tx
+    .select({ userId: orgWideMembers.userId })
+    .from(orgWideMembers)
+    .where(eq(orgWideMembers.orgId, orgId))
+    .orderBy(asc(orgWideMembers.userId))
+    .for("update");
+  await tx
+    .select({ userId: shopAccess.userId })
+    .from(shopAccess)
+    .where(eq(shopAccess.orgId, orgId))
+    .orderBy(asc(shopAccess.userId), asc(shopAccess.shopId))
+    .for("update");
+}
+
+/** Locks the grants `userId` holds in `orgId` and returns their shops, as they are once locked. */
+export async function lockGrants(tx: Db, orgId: string, userId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ shopId: shopAccess.shopId })
+    .from(shopAccess)
+    .where(and(eq(shopAccess.orgId, orgId), eq(shopAccess.userId, userId)))
+    .orderBy(asc(shopAccess.shopId))
+    .for("update");
+  return rows.map((r) => r.shopId);
+}
+
+/**
  * The shops of `orgId` that `userId` may use: all of them when the user is org-wide there,
  * otherwise the granted ones (a grant only counts while its shop still belongs to the org).
  */

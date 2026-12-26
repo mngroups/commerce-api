@@ -9,7 +9,7 @@ import {
   grantedShopIds,
   insertShopAccess,
   isOrgWide,
-  orgShops,
+  lockOrgShops,
 } from "./repository.js";
 
 export const TIDY_ACTOR = "owner-tidy";
@@ -46,7 +46,8 @@ export async function narrowOwners(
     if (owners.length === 0) continue;
     // system: org-wide membership is not RLS-scoped; every query names the org.
     const done = await withSystem(db, async (tx) => {
-      const owned = await orgShops(tx, orgId);
+      // Locked: a shop being deleted right now is not one to leave an owner with.
+      const owned = await lockOrgShops(tx, orgId);
       const [first] = owned;
       const wide: Ref[] = [];
       const lost: Ref[] = [];

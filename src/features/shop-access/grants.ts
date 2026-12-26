@@ -9,11 +9,17 @@ import {
   deleteShopAccess,
   insertOrgWide,
   insertShopAccess,
+  isOrgWide,
+  lockGrants,
   orgMemberAccess,
   orgOfShop,
   orgShops,
   shopRestrictedCount,
 } from "./repository.js";
+
+export const MESSAGES_GRANTS = {
+  accessChanged: "Akses orang ini baru saja berubah. Muat ulang, lalu coba lagi.",
+} as const;
 
 /** What a member of an org may use there: every shop, or the granted ones. */
 export type MemberAccess = { orgWide: boolean; shopIds: string[] };
@@ -45,9 +51,27 @@ export function grantShop(
   });
 }
 
-export function revokeShop(db: Db, p: { shopId: string; userId: string }): Promise<void> {
-  // system: shop access is not RLS-scoped; the query names the shop and the member.
-  return withSystem(db, (tx) => deleteShopAccess(tx, p.userId, p.shopId));
+/**
+ * Takes one shop from someone who keeps other access. The caller saw that other access before
+ * this ran: if it is gone by now (their other shop was just deleted or revoked), refuses (409),
+ * so nobody stays in the org with no shop. `singleShop`: access there does not need a grant.
+ */
+export function revokeShop(
+  db: Db,
+  p: { shopId: string; userId: string; singleShop?: boolean }
+): Promise<void> {
+  // system: shop access is not RLS-scoped; the queries name the shop, its org and the member.
+  return withSystem(db, async (tx) => {
+    const orgId = await orgOfShop(tx, p.shopId);
+    if (orgId && !p.singleShop) {
+      const held = await lockGrants(tx, orgId, p.userId);
+      const last = held.length === 1 && held[0] === p.shopId;
+      if (last && !(await isOrgWide(tx, orgId, p.userId))) {
+        throw new AppError(409, MESSAGES_GRANTS.accessChanged);
+      }
+    }
+    await deleteShopAccess(tx, p.userId, p.shopId);
+  });
 }
 
 /**

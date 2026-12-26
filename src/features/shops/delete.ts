@@ -6,8 +6,13 @@ import { MESSAGE_BUSY, withSystem } from "../../db/with-shop.js";
 import { askAuth, MESSAGES_AUTH } from "../../integrations/auth-errors.js";
 import type { AuthService } from "../../integrations/auth-service.js";
 import { queueStaffLimit } from "../plans/service.js";
-import { forgetMember, memberAccessIn } from "../shop-access/grants.js";
-import { orgShops } from "../shop-access/repository.js";
+import { forgetMember, type MemberAccess, memberAccessIn } from "../shop-access/grants.js";
+import {
+  lockOrgAccess,
+  lockOrgShops,
+  orgMemberAccess,
+  orgShops,
+} from "../shop-access/repository.js";
 import type { ShopsRepository } from "./repository.js";
 import type { DeletedShop } from "./schema.js";
 
@@ -17,6 +22,8 @@ export const MESSAGES_SHOP_DELETE = {
   confirmMismatch: "Ketik slug toko dengan benar untuk menghapus",
   memberRefused: (name: string, why: string) =>
     `${name} tidak bisa dikeluarkan dari toko: ${why}. Toko belum dihapus.`,
+  self: "Anda tidak bisa dikeluarkan dari toko: minta operator lain menghapusnya. Toko belum dihapus.",
+  accessChanged: "Akses toko ini baru saja berubah. Coba hapus lagi.",
 } as const;
 
 /**
@@ -92,6 +99,12 @@ async function hasLeftovers(tx: Db, shopId: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/** The people who hold this shop and nothing else: without it they have no place in the org. */
+const onlyHere = (access: Map<string, MemberAccess>, shopId: string): string[] =>
+  [...access]
+    .filter(([, a]) => !a.orgWide && a.shopIds.length === 1 && a.shopIds[0] === shopId)
+    .map(([userId]) => userId);
+
 /** Waiting for a lock took longer than `lock_timeout`. */
 const isLockTimeout = (err: unknown) =>
   [err, (err as { cause?: unknown })?.cause].some(
@@ -125,32 +138,39 @@ export function createShopDeleteService(deps: ShopDeleteDeps) {
    * was removed by an earlier try that stopped halfway. Returns how many auth removed now.
    */
   async function removeMembers(shop: ShopRow, actor: { id: string }): Promise<number> {
-    const only = [...(await memberAccessIn(db, shop.orgId))]
-      .filter(([, a]) => !a.orgWide && a.shopIds.length === 1 && a.shopIds[0] === shop.id)
-      .map(([userId]) => userId);
+    const readOnly = async () => onlyHere(await memberAccessIn(db, shop.orgId), shop.id);
+    const only = await readOnly();
     if (only.length === 0) return 0;
     if (!deps.auth) throw new AppError(503, MESSAGES_AUTH.unavailable);
     const members = await askAuth(deps.auth.listMembers(shop.orgId));
-    let removed = 0;
+    const known = members.filter((m) => only.includes(m.user_id));
+    if (known.some((m) => m.user_id === actor.id)) {
+      throw new AppError(409, MESSAGES_SHOP_DELETE.self);
+    }
+    // First, while the list is fresh: someone added back later must not lose the new access.
     for (const userId of only) {
-      const member = members.find((m) => m.user_id === userId);
-      if (member) {
-        await askAuth(deps.auth.removeMember(shop.orgId, actor.id, userId)).catch((err) => {
-          if (!(err instanceof AppError) || err.code === 503) throw err;
-          const name = member.name || member.email || userId;
-          throw new AppError(409, MESSAGES_SHOP_DELETE.memberRefused(name, err.message), {
-            cause: err,
-          });
+      if (!known.some((m) => m.user_id === userId)) await forgetMember(db, shop.orgId, userId);
+    }
+    let removed = 0;
+    for (const member of known) {
+      const userId = member.user_id;
+      // Earlier removals take a while: this one may have been given another shop since.
+      if (!(await readOnly()).includes(userId)) continue;
+      await askAuth(deps.auth.removeMember(shop.orgId, actor.id, userId)).catch((err) => {
+        if (!(err instanceof AppError) || err.code === 503) throw err;
+        const name = member.name || member.email || userId;
+        throw new AppError(409, MESSAGES_SHOP_DELETE.memberRefused(name, err.message), {
+          cause: err,
         });
-        removed += 1;
-      }
+      });
+      removed += 1;
       await forgetMember(db, shop.orgId, userId);
     }
     return removed;
   }
 
   /** The deleted shop, or null when it went away meanwhile. */
-  async function deleteRows(id: string): Promise<ShopRow | null> {
+  async function deleteRows({ id, orgId }: ShopRow): Promise<ShopRow | null> {
     // system: deleting a whole shop; every statement names it.
     return withSystem(db, async (tx) => {
       // The outbox drain holds this shop's events while a handler may wait for the shop's row on
@@ -158,9 +178,16 @@ export function createShopDeleteService(deps: ShopDeleteDeps) {
       await tx.execute(sql`set local lock_timeout = '5s'`);
       // From here a new order or invoice waits (its foreign key), then fails, or Postgres stops
       // this delete as the deadlock's victim. One made while auth was asked is seen below.
-      const [shop] = await tx.select().from(shops).where(eq(shops.id, id)).for("update");
+      // All the org's shops, so a delete of a sibling shop has finished or not begun.
+      const shop = (await lockOrgShops(tx, orgId)).find((row) => row.id === id);
       if (!shop) return null;
       await assertDeletable(tx, shop);
+      // Access may have changed while auth was asked. Whoever holds only this shop now has to
+      // leave the org first, which the next try does.
+      await lockOrgAccess(tx, orgId);
+      if (onlyHere(await orgMemberAccess(tx, orgId), id).length > 0) {
+        throw new AppError(409, MESSAGES_SHOP_DELETE.accessChanged);
+      }
       for (const table of SHOP_DELETE_ORDER) {
         await tx.execute(sql`delete ${rowsOf(table, id)}`);
       }
@@ -172,7 +199,7 @@ export function createShopDeleteService(deps: ShopDeleteDeps) {
       await tx.delete(shops).where(eq(shops.id, id));
       if (deps.limitStaff) {
         // One shop fewer changes the org's limit. The event needs a shop that still exists.
-        const [remaining] = await orgShops(tx, shop.orgId);
+        const [remaining] = await orgShops(tx, orgId);
         if (remaining) await queueStaffLimit(tx, remaining.id);
       }
       return shop;
@@ -192,7 +219,7 @@ export function createShopDeleteService(deps: ShopDeleteDeps) {
       // system: an operator checks any shop; every query names it.
       await withSystem(db, (tx) => assertDeletable(tx, shop));
       const removed = await removeMembers(shop, actor);
-      const deleted = await deleteRows(id).catch((err) => {
+      const deleted = await deleteRows(shop).catch((err) => {
         throw isLockTimeout(err) ? new AppError(503, MESSAGE_BUSY, { cause: err }) : err;
       });
       if (!deleted) throw new AppError(404, deps.notFound);

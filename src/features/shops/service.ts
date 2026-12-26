@@ -320,7 +320,6 @@ export function createShopsService(
           status,
           reason: status === "suspended" ? "operator" : null,
           actorUserId: actor.id,
-          now: new Date(),
         });
         return { changed, shop: await platformView(tx, id) };
       });

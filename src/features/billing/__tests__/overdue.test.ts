@@ -59,7 +59,7 @@ const configEvents = () =>
 describe("applyOverdue", () => {
   it("suspends with reason overdue and records an event", async () => {
     await invoice(31);
-    await applyOverdue(h().db, NOW);
+    await applyOverdue(h().db, NOW, () => NOW);
     expect(await shopRow()).toMatchObject({ suspendedReason: "overdue", suspendedAt: NOW });
     expect(await h().db.select().from(shopStatusEvents)).toMatchObject([
       { shopId: SHOP_A, status: "suspended", reason: "overdue", at: NOW, actorUserId: null },

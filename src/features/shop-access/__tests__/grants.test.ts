@@ -63,6 +63,25 @@ describe("shop grants", () => {
     expect(await rows()).toMatchObject([{ shopId: SHOP_B }]);
   });
 
+  it("refuses to revoke the last shop of a restricted member", async () => {
+    await grantShop(db, { shopId: SHOP_A, userId: USER, by: BY });
+    await expect(revokeShop(db, { shopId: SHOP_A, userId: USER })).rejects.toMatchObject({
+      code: 409,
+      message: "Akses orang ini baru saja berubah. Muat ulang, lalu coba lagi.",
+    });
+    expect(await rows()).toMatchObject([{ shopId: SHOP_A }]);
+  });
+
+  it("revokes the last shop where access does not depend on grants", async () => {
+    await grantShop(db, { shopId: SHOP_A, userId: USER, by: BY });
+    await revokeShop(db, { shopId: SHOP_A, userId: USER, singleShop: true });
+    expect(await rows()).toEqual([]);
+    await grantShop(db, { shopId: SHOP_A, userId: USER, by: BY });
+    await setOrgWide(db, { orgId: ORG, userId: USER, shopId: SHOP_A, by: BY, orgWide: true });
+    await revokeShop(db, { shopId: SHOP_A, userId: USER });
+    expect(await rows()).toEqual([]);
+  });
+
   it("makes a member org-wide, then restricts them to the given shop only", async () => {
     await grantShop(db, { shopId: SHOP_A, userId: USER, by: BY });
     const p = { orgId: ORG, userId: USER, shopId: SHOP_B, by: BY };

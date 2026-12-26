@@ -2,8 +2,10 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "../../../__tests__/db.js";
 import { seedShop } from "../../../__tests__/fixtures.js";
 import { SHOP_A, SHOP_B } from "../../../__tests__/helpers.js";
+import type { Db } from "../../../db/client.js";
 import { outbox, shopStatusEvents, shops } from "../../../db/schema/index.js";
 import { withSystem } from "../../../db/with-shop.js";
+import { billingRepository } from "../../billing/repository.js";
 import { setShopStatus, statusEventsFor } from "../status.js";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -77,6 +79,44 @@ describe("setShopStatus", () => {
     expect(await activate(day(3))).toBe(false);
     expect(await events()).toHaveLength(2);
     expect(await queued()).toHaveLength(2);
+  });
+});
+
+describe("the time of a change", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The clock moves on while the first query (the one that locks the shop) runs. */
+  const slowLock = (tx: Db): Db =>
+    new Proxy(tx, {
+      get(target, key) {
+        if (key === "select") vi.setSystemTime(day(5));
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+  it("is read once the shop is locked, for an operator and for the overdue job", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: day(1) });
+    // system: test changes a shop as an operator does.
+    await withSystem(t.db, (tx) =>
+      setShopStatus(slowLock(tx), {
+        shopId: SHOP_A,
+        status: "suspended",
+        reason: "operator",
+        actorUserId: ACTOR,
+      })
+    );
+    expect((await events()).map((e) => e.at)).toEqual([day(5)]);
+
+    await seedShop(t.db, SHOP_B);
+    vi.setSystemTime(day(1));
+    // system: test closes a shop as the overdue job does.
+    await withSystem(t.db, (tx) =>
+      billingRepository.suspendShops(slowLock(tx), [SHOP_B], () => new Date())
+    );
+    expect((await events()).map((e) => e.at)).toEqual([day(5), day(5)]);
   });
 });
 

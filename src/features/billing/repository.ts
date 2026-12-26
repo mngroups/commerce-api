@@ -135,10 +135,18 @@ export const billingRepository = {
 
   /**
    * The active shops become suspended for being overdue, each with its status event; returns
-   * the ones that changed. A shop an operator closed stays closed for that reason.
+   * the ones that changed. A shop an operator closed stays closed for that reason. `clock` is
+   * read once the shops are locked, so their events never run backwards.
    */
-  async suspendShops(tx: Db, shopIds: string[], now: Date): Promise<string[]> {
+  async suspendShops(tx: Db, shopIds: string[], clock: () => Date): Promise<string[]> {
     if (shopIds.length === 0) return [];
+    await tx
+      .select({ id: shops.id })
+      .from(shops)
+      .where(inArray(shops.id, shopIds))
+      .orderBy(shops.id)
+      .for("update");
+    const now = clock();
     const rows = await tx
       .update(shops)
       .set({ status: "suspended", suspendedReason: "overdue", suspendedAt: now })

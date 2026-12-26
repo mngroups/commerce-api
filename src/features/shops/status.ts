@@ -21,7 +21,8 @@ export async function setShopStatus(
     status: ShopStatus;
     reason: SuspendReason | null;
     actorUserId: string | null;
-    now: Date;
+    /** Tests fix the time. By default it is read once the shop is locked, so events never run backwards. */
+    now?: Date;
   }
 ): Promise<boolean> {
   // Locked, so two changes at once cannot both record one.
@@ -31,19 +32,20 @@ export async function setShopStatus(
     .where(eq(shops.id, p.shopId))
     .for("update");
   if (!shop || (shop.status === p.status && shop.reason === p.reason)) return false;
+  const now = p.now ?? new Date();
   await tx
     .update(shops)
     .set({
       status: p.status,
       suspendedReason: p.reason,
-      suspendedAt: p.status === "suspended" ? p.now : null,
+      suspendedAt: p.status === "suspended" ? now : null,
     })
     .where(eq(shops.id, p.shopId));
   await tx.insert(shopStatusEvents).values({
     shopId: p.shopId,
     status: p.status,
     reason: p.reason,
-    at: p.now,
+    at: now,
     actorUserId: p.actorUserId,
   });
   // The storefront caches the shop view; without this a closed store stays open for a while.
