@@ -264,10 +264,15 @@ async function queuePlanRefresh(
   });
 }
 
+/** Cancelled before "Buka toko". A subscription from before setup existed counts as opened. */
+const neverOpened = (sub: ShopSubscriptionRow | null) =>
+  Boolean(sub?.setupBilledUpfront && !sub.openedAt && !sub.activatedAt);
+
 /**
  * Cancels the current subscription (if any) and starts a new one-period subscription. A plan
- * off sale is refused, except to the shop that is on it now. A shop in setup stays in setup:
- * only `openSubscription` starts its trial. The opening and the way setup is billed carry over.
+ * off sale is refused, except to the shop that is on it now. A shop in setup stays in setup, also
+ * when it was cancelled there: only `openSubscription` starts its trial. The opening and the way
+ * setup is billed carry over; a start outside setup is itself an opening.
  */
 export async function startSubscription(
   tx: Db,
@@ -291,16 +296,24 @@ export async function startSubscription(
   if (!plan.active && current?.plan.code !== p.planCode) {
     throw new AppError(422, MESSAGES_PLANS.offSale);
   }
-  const inSetup = current?.sub.status === "setup";
+  const inSetup = current
+    ? current.sub.status === "setup"
+    : neverOpened(await repo.newest(tx, p.shopId));
   if (inSetup && p.status === "active") throw new AppError(422, MESSAGES_PLANS.notOpen);
   if (current) await repo.updateSubscription(tx, current.sub.id, { status: "cancelled" });
   if (p.syncStaff) await queueStaffLimit(tx, p.shopId);
+  const status = inSetup ? "setup" : p.status;
+  const opening = current?.sub ?? {
+    setupBilledUpfront: true,
+    // Always set on a start outside setup: `neverOpened` relies on it.
+    ...(status === "setup" ? {} : { openedAt: p.now, openedBy: p.actor, openedUnpaid: false }),
+  };
   const before = current?.plan.code ?? (await fallbackPlan(tx))?.code ?? null;
   await queuePlanRefresh(tx, p.shopId, before, p.planCode);
   return repo.insertSubscription(tx, {
     shopId: p.shopId,
     planCode: p.planCode,
-    status: inSetup ? "setup" : p.status,
+    status,
     ...(await periodFrom(tx, p.shopId, p.now)),
     // A plan change keeps the first activation, so an older shop's setup is billed once.
     activatedAt: p.status === "active" ? (current?.sub.activatedAt ?? p.now) : null,
@@ -308,10 +321,10 @@ export async function startSubscription(
     agreedMonthlyPrice: p.prices?.monthly ?? plan.monthlyPrice,
     agreedAnnualPrice: p.prices?.annual === undefined ? plan.annualPrice : p.prices.annual,
     agreedSetupPrice: p.prices?.setup ?? plan.setupPrice,
-    setupBilledUpfront: current?.sub.setupBilledUpfront ?? true,
-    openedAt: current?.sub.openedAt,
-    openedBy: current?.sub.openedBy,
-    openedUnpaid: current?.sub.openedUnpaid,
+    setupBilledUpfront: opening.setupBilledUpfront,
+    openedAt: opening.openedAt,
+    openedBy: opening.openedBy,
+    openedUnpaid: opening.openedUnpaid,
     createdBy: p.actor,
   });
 }

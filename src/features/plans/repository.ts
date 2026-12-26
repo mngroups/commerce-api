@@ -56,6 +56,17 @@ export const plansRepository = {
     return row ?? null;
   },
 
+  /** The shop's last subscription, cancelled ones included. */
+  async newest(tx: Db, shopId: string): Promise<ShopSubscriptionRow | null> {
+    const [row] = await tx
+      .select()
+      .from(shopSubscriptions)
+      .where(eq(shopSubscriptions.shopId, shopId))
+      .orderBy(desc(shopSubscriptions.createdAt))
+      .limit(1);
+    return row ?? null;
+  },
+
   async byCode(tx: Db, code: PlanCode): Promise<PlanRow | null> {
     const [row] = await tx.select().from(plans).where(eq(plans.code, code));
     return row ?? null;

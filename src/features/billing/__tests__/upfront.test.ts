@@ -23,6 +23,8 @@ import {
 import { withSystem } from "../../../db/with-shop.js";
 import { addLocalMonths, periodOf } from "../../../lib/local-time.js";
 import { isMallEligible } from "../../plans/eligibility.js";
+import { createShopsRepository } from "../../shops/repository.js";
+import { createShopsService } from "../../shops/service.js";
 import { buildDrafts } from "../build.js";
 import { applyOverdue, attentionOf } from "../overdue.js";
 import { createSetupDrafts, setupState } from "../upfront.js";
@@ -677,4 +679,110 @@ describe("changing the plan of a shop in setup", () => {
     expect((await change(SHOP_A, { status: "trial" })).json().data.status).toBe("trial");
     expect((await flags(SHOP_A)).filter(([, upfront]) => upfront)).toEqual([["trial", true]]);
   });
+});
+
+describe("starting again after a cancel", () => {
+  const NOT_OPEN = [422, "Toko masih disiapkan. Buka toko dulu."];
+  const start = (id: string, status: "trial" | "active") =>
+    call("POST", subUrl(id), { plan_code: "tumbuh", mall_fee_bps_override: null, status });
+  const cancel = async (id: string) =>
+    expect((await call("PATCH", subUrl(id), { status: "cancelled" })).statusCode).toBe(200);
+  const current = async (id: string) => {
+    const rows = await h()
+      .db.select()
+      .from(shopSubscriptions)
+      .where(eq(shopSubscriptions.shopId, id));
+    const [row, ...more] = rows.filter((r) => r.status !== "cancelled");
+    expect(more).toEqual([]);
+    return row;
+  };
+  /** Starts as asked, and is recorded as opened by the operator who did it. */
+  const startsAs = async (id: string, status: "trial" | "active") => {
+    const before = Date.now();
+    const res = await start(id, status);
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data).toMatchObject({ status, opened_unpaid: false });
+    const row = await current(id);
+    expect(row?.openedAt?.getTime()).toBeGreaterThanOrEqual(before);
+    expect(row?.openedBy).toBe(row?.createdBy);
+    expect(row?.setupBilledUpfront).toBe(true);
+  };
+
+  it("a shop cancelled in setup is back in setup, and still has to be paid and opened", async () => {
+    const id = await newShop();
+    // Twice, so a restarted setup row is itself not taken for an opened one.
+    for (let i = 0; i < 2; i++) {
+      await cancel(id);
+      expect(outcome(await start(id, "active"))).toEqual(NOT_OPEN);
+      expect(await view(id)).toBeNull();
+      const res = await start(id, "trial");
+      expect(res.statusCode).toBe(201);
+      expect(res.json().data).toMatchObject({
+        status: "setup",
+        setup_state: "none",
+        opened_at: null,
+        opened_unpaid: null,
+      });
+    }
+    expect(outcome(await open(id))).toEqual([409, "Setup belum lunas"]);
+    const [draft] = await billed(id);
+    await setInvoice(draft!.id, "issued");
+    expect(outcome(await open(id))).toEqual([409, "Setup belum lunas"]);
+    await setInvoice(draft!.id, "paid");
+    expect((await open(id)).json().data).toMatchObject({ status: "trial", opened_unpaid: false });
+  });
+
+  it("does not forget an unopened shop after a plan change in setup", async () => {
+    const id = await newShop("mulai");
+    expect((await start(id, "trial")).json().data.status).toBe("setup");
+    await cancel(id);
+    expect(outcome(await start(id, "active"))).toEqual(NOT_OPEN);
+    expect((await start(id, "trial")).json().data.status).toBe("setup");
+  });
+
+  it.each(["trial", "active"] as const)(
+    "an opened shop restarts as %s, again and again",
+    async (status) => {
+      const id = await newShop();
+      expect((await open(id, { accept_unpaid: true })).statusCode).toBe(200);
+      await cancel(id);
+      await startsAs(id, status);
+      await cancel(id);
+      await startsAs(id, status);
+    }
+  );
+
+  it.each(["trial", "active"] as const)(
+    "a shop from before this release restarts as %s",
+    async (status) => {
+      await seedShop(h().db, SHOP_A);
+      await seedSubscription(h().db, SHOP_A, { status: "cancelled" });
+      await startsAs(SHOP_A, status);
+      await cancel(SHOP_A);
+      await startsAs(SHOP_A, status);
+    }
+  );
+
+  it.each(["trial", "active"] as const)(
+    "a shop a script opened at once restarts as %s",
+    async (status) => {
+      const shopsService = createShopsService(h().db, createShopsRepository(), {});
+      const { id } = await shopsService.create(
+        {
+          org_id: SHOP_A,
+          slug: "toko-skrip",
+          name: "Toko Skrip",
+          timezone: "Asia/Jakarta",
+          plan_code: "tumbuh",
+        },
+        { id: "script", name: "Skrip" },
+        { trial: true }
+      );
+      const row = await current(id);
+      expect(row).toMatchObject({ status: "trial", openedBy: row?.createdBy, openedUnpaid: false });
+      expect(row?.openedAt).toBeInstanceOf(Date);
+      await cancel(id);
+      await startsAs(id, status);
+    }
+  );
 });

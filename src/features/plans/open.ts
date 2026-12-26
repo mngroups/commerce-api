@@ -15,8 +15,8 @@ export const MESSAGES_OPEN = {
 } as const;
 
 /**
- * "Buka toko": setup → trial, the only way out of setup but cancelling. The free month runs from
- * now. An unpaid setup is refused unless the operator accepts it, which is recorded.
+ * "Buka toko": setup → trial, the only way out of setup, also after a cancel. The free month runs
+ * from now. An unpaid setup is refused unless the operator accepts it, which is recorded.
  */
 export async function openSubscription(
   tx: Db,

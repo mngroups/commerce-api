@@ -114,7 +114,10 @@ export const shopSubscriptions = pgTable(
      * still runs while the column is added.
      */
     setupBilledUpfront: boolean("setup_billed_upfront").notNull().default(false),
-    /** When an operator opened the shop (setup → trial), who, and whether setup was unpaid. */
+    /**
+     * When the shop was opened (setup → trial, or a start without setup), by whom, and whether
+     * setup was unpaid. Null while in setup and on rows from before setup existed.
+     */
     openedAt: timestamp("opened_at", { withTimezone: true }),
     openedBy: text("opened_by"),
     openedUnpaid: boolean("opened_unpaid"),
