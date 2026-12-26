@@ -56,7 +56,7 @@ describe("the add-on catalog", () => {
     });
     expect((await send("POST", "/v1/platform/addons", body)).statusCode).toBe(409);
     const all = await get("/v1/platform/addons", OPERATOR);
-    expect(all.json().data.items).toHaveLength(3);
+    expect(all.json().data.items).toHaveLength(6);
   });
 
   it("refuses a zero price, a bad code and a repeated field", async () => {
