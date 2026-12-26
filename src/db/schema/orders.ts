@@ -24,6 +24,7 @@ import { buyers } from "./buyers.js";
 import { salesChannels } from "./channels.js";
 import { createdAt, inList, money, shopId, updatedAt } from "./columns.js";
 import { shopPaymentAccounts } from "./money.js";
+import { shops } from "./shops.js";
 
 /** `cod` and `seller_credit` are prepared (F7): no checkout path offers them yet. */
 export const PAYMENT_METHODS = [
@@ -67,7 +68,8 @@ export const orders = pgTable(
   "orders",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    shopId: shopId(),
+    /** The key also makes a checkout wait for a delete of its shop, then fail (`shops/delete.ts`). */
+    shopId: shopId().references(() => shops.id),
     channelId: uuid("channel_id")
       .notNull()
       .references(() => salesChannels.id),

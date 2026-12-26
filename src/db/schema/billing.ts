@@ -11,6 +11,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { createdAt, inList, money, shopId, updatedAt } from "./columns.js";
+import { shops } from "./shops.js";
 
 export const INVOICE_STATUSES = ["draft", "issued", "paid", "void"] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
@@ -34,7 +35,8 @@ export const platformInvoices = pgTable(
   "platform_invoices",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    shopId: shopId(),
+    /** Like `orders`: a shop that was billed can never be deleted. */
+    shopId: shopId().references(() => shops.id),
     period: varchar("period", { length: 7 }).notNull(),
     kind: text("kind", { enum: INVOICE_KINDS }).notNull().default("monthly"),
     number: varchar("number", { length: 20 }).notNull().unique(),

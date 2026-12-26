@@ -435,6 +435,13 @@
       "when": 1798264685818,
       "tag": "0061_shop_suspension_check",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798265355199,
+      "tag": "0062_shop_transaction_keys",
+      "breakpoints": true
     }
   ]
 }
