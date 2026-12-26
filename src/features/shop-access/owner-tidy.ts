@@ -9,6 +9,7 @@ import {
   grantedShopIds,
   insertShopAccess,
   isOrgWide,
+  lockOrgAccess,
   lockOrgShops,
 } from "./repository.js";
 
@@ -48,6 +49,8 @@ export async function narrowOwners(
     const done = await withSystem(db, async (tx) => {
       // Locked: a shop being deleted right now is not one to leave an owner with.
       const owned = await lockOrgShops(tx, orgId);
+      // And a grant being revoked right now does not count as theirs.
+      await lockOrgAccess(tx, orgId);
       const [first] = owned;
       const wide: Ref[] = [];
       const lost: Ref[] = [];

@@ -540,6 +540,62 @@ describe("with staff limits on", () => {
   });
 });
 
+describe("the storefront's cached pages", () => {
+  const state = { status: 200, calls: [] as { url: string; auth: unknown; body: unknown }[] };
+  const fakeFetch = (async (url: string | URL, init: RequestInit = {}) => {
+    state.calls.push({
+      url: String(url),
+      auth: (init.headers as Record<string, string>).authorization,
+      body: JSON.parse(String(init.body)),
+    });
+    return new Response("{}", { status: state.status });
+  }) as typeof fetch;
+  const h = setupApp(
+    {
+      STOREFRONT_REVALIDATE_URL: "https://store.test/api/revalidate",
+      STOREFRONT_REVALIDATE_SECRET: "s".repeat(32),
+    },
+    { authService, fetch: fakeFetch }
+  );
+  beforeEach(async () => {
+    Object.assign(state, { status: 200, calls: [] });
+    await seedShops(h());
+  });
+  const body = { shop_id: SHOP_A, tags: ["config"] };
+
+  it("are refreshed once the shop is gone", async () => {
+    expect((await remove(h())).statusCode).toBe(200);
+    expect(state.calls).toEqual([
+      { url: "https://store.test/api/revalidate", auth: `Bearer ${"s".repeat(32)}`, body },
+    ]);
+  });
+
+  it("are refreshed at the shop's own url", async () => {
+    await h()
+      .db.update(shops)
+      .set({
+        storefrontRevalidateUrl: "https://own.test/hook",
+        storefrontRevalidateSecret: "rahasia",
+      })
+      .where(eq(shops.id, SHOP_A));
+    expect((await remove(h())).statusCode).toBe(200);
+    expect(state.calls).toEqual([{ url: "https://own.test/hook", auth: "Bearer rahasia", body }]);
+  });
+
+  it("do not fail the delete when the storefront refuses", async () => {
+    state.status = 500;
+    expect((await remove(h())).statusCode).toBe(200);
+    expect(state.calls).toHaveLength(1);
+    expect(await shopExists(h())).toBe(false);
+  });
+
+  it("are left alone when the delete is refused", async () => {
+    await seedOrder(h().db, SHOP_A);
+    expect((await remove(h())).statusCode).toBe(409);
+    expect(state.calls).toEqual([]);
+  });
+});
+
 describe("in single-shop mode", () => {
   const h = setupApp({ SINGLE_SHOP_ID: SHOP_A }, { authService });
   beforeEach(() => seedShops(h()));

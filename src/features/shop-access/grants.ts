@@ -11,6 +11,7 @@ import {
   insertShopAccess,
   isOrgWide,
   lockGrants,
+  lockOrgShops,
   orgMemberAccess,
   orgOfShop,
   orgShops,
@@ -88,10 +89,11 @@ export function setOrgWide(
       await insertOrgWide(tx, { orgId: p.orgId, userId: p.userId, createdBy: p.by });
       return;
     }
+    const owned = await lockOrgShops(tx, p.orgId);
     await deleteOrgWide(tx, p.orgId, p.userId);
     await deleteOrgShopAccess(tx, p.orgId, p.userId);
-    const shopOrg = await orgOfShop(tx, p.shopId);
-    if (shopOrg !== p.orgId) throw new Error(`setOrgWide: shop ${p.shopId} not in org`);
+    if (!owned.some((shop) => shop.id === p.shopId))
+      throw new Error(`setOrgWide: shop ${p.shopId} not in org`);
     await insertShopAccess(tx, {
       orgId: p.orgId,
       userId: p.userId,

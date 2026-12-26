@@ -217,6 +217,8 @@ export function createShopsService(
     auth: opts.auth,
     limitStaff,
     shop: anyShop,
+    revalidateNow: opts.revalidateNow,
+    log: opts.log,
     notFound: MESSAGES_SHOPS.notFound,
   });
 

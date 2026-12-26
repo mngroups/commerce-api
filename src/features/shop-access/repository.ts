@@ -22,11 +22,17 @@ export function orgShops(tx: Db, orgId: string): Promise<ShopRow[]> {
 }
 
 /**
- * `orgShops`, locked in id order until the transaction ends. Deletes of two shops of one org
- * wait for each other here, and so does a new grant for any of them (its foreign key).
+ * `orgShops`, locked in id order until the transaction ends, so deletes in one org wait for each
+ * other here. `no key update`: orders and grants, which only need the shop to exist, go on. Take
+ * it before `lockOrgAccess` or any change to the access, so nobody waits in the other order.
  */
 export function lockOrgShops(tx: Db, orgId: string): Promise<ShopRow[]> {
-  return tx.select().from(shops).where(eq(shops.orgId, orgId)).orderBy(asc(shops.id)).for("update");
+  return tx
+    .select()
+    .from(shops)
+    .where(eq(shops.orgId, orgId))
+    .orderBy(asc(shops.id))
+    .for("no key update");
 }
 
 /**

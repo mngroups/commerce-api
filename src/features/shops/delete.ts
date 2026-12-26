@@ -5,6 +5,7 @@ import { buyerBusinesses, type ShopRow, shops } from "../../db/schema/index.js";
 import { MESSAGE_BUSY, withSystem } from "../../db/with-shop.js";
 import { askAuth, MESSAGES_AUTH } from "../../integrations/auth-errors.js";
 import type { AuthService } from "../../integrations/auth-service.js";
+import { type RevalidateNow, revalidateAfterCommit } from "../../jobs/revalidate.js";
 import { queueStaffLimit } from "../plans/service.js";
 import { forgetMember, type MemberAccess, memberAccessIn } from "../shop-access/grants.js";
 import {
@@ -119,6 +120,8 @@ export type ShopDeleteDeps = {
   limitStaff: boolean;
   /** The shop, or 404. */
   shop: (id: string) => Promise<ShopRow>;
+  revalidateNow?: RevalidateNow;
+  log?: { warn(obj: object, msg: string): void };
   /** What that 404 says. */
   notFound: string;
 };
@@ -176,11 +179,13 @@ export function createShopDeleteService(deps: ShopDeleteDeps) {
       // The outbox drain holds this shop's events while a handler may wait for the shop's row on
       // another connection. Postgres cannot see that deadlock, so do not wait forever.
       await tx.execute(sql`set local lock_timeout = '5s'`);
-      // From here a new order or invoice waits (its foreign key), then fails, or Postgres stops
-      // this delete as the deadlock's victim. One made while auth was asked is seen below.
-      // All the org's shops, so a delete of a sibling shop has finished or not begun.
+      // First all the org's shops, so a delete of a sibling shop has finished or not begun.
       const shop = (await lockOrgShops(tx, orgId)).find((row) => row.id === id);
       if (!shop) return null;
+      // Then this one fully: from here a new order or invoice waits (its foreign key), then
+      // fails, or Postgres stops this delete as the deadlock's victim. One made while auth was
+      // asked is seen below.
+      await tx.select({ id: shops.id }).from(shops).where(eq(shops.id, id)).for("update");
       await assertDeletable(tx, shop);
       // Access may have changed while auth was asked. Whoever holds only this shop now has to
       // leave the org first, which the next try does.
@@ -223,6 +228,10 @@ export function createShopDeleteService(deps: ShopDeleteDeps) {
         throw isLockTimeout(err) ? new AppError(503, MESSAGE_BUSY, { cause: err }) : err;
       });
       if (!deleted) throw new AppError(404, deps.notFound);
+      await revalidateAfterCommit(id, deps, {
+        url: deleted.storefrontRevalidateUrl,
+        secret: deleted.storefrontRevalidateSecret,
+      });
       return { deleted: true, removed_members: removed, domain: deleted.domain };
     },
   };
