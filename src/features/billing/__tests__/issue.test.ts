@@ -82,6 +82,14 @@ const post = async (url: string, app = h) =>
   app().app.inject({ method: "POST", url, headers: await app().as(OPERATOR) });
 
 describe("issuing an invoice", () => {
+  it("pays as billing@mngroup.id when the shop has no billing email", async () => {
+    await h().db.update(shops).set({ billingEmail: null }).where(eq(shops.id, SHOP_A));
+    const inv = await draft();
+    const res = await post(`/v1/platform/billing/invoices/${inv.id}/issue`);
+    expect(res.statusCode).toBe(200);
+    expect(x.state.creates.map((c) => c.email)).toEqual(["billing@mngroup.id"]);
+  });
+
   it("issues a positive draft on MN's account, due in 14 days, and mails the link", async () => {
     const inv = await draft();
     const before = Date.now();

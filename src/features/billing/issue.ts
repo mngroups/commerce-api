@@ -20,7 +20,7 @@ export const ADDON_PAY_DAYS = 14;
 /** The payment link outlives the due date until the suspension point. */
 const LINK_DAYS_AFTER_DUE = 30;
 /** Gateways want a payer email; used when the shop has no billing email yet. */
-const FALLBACK_PAYER = "billing@monexa.id";
+const FALLBACK_PAYER = "billing@mngroup.id";
 
 /**
  * MN's own gateway for invoices to shops (`PLATFORM_PAYMENT_PROVIDER`) and its keys (env);
