@@ -129,6 +129,14 @@ describe("what operators see", () => {
     expect((await detail()).has_transactions).toBe(true);
   });
 
+  it("says which shop is the showcase, in the detail and after a status change", async () => {
+    expect((await detail()).is_demo).toBe(false);
+    expect((await put("suspended")).json().data.is_demo).toBe(false);
+    await h().db.update(shops).set({ isDemo: true }).where(eq(shops.id, SHOP_A));
+    expect((await detail()).is_demo).toBe(true);
+    expect((await put("active")).json().data.is_demo).toBe(true);
+  });
+
   it("the list says why a shop is closed", async () => {
     await put("suspended");
     const res = await h().app.inject({ url: "/v1/platform/shops", headers: await as() });

@@ -91,6 +91,8 @@ export const shopSettingsSchema = z.object({
 export const platformShopSchema = shopSettingsSchema.extend({
   /** An order or a platform invoice exists: the shop can be closed but not deleted. */
   has_transactions: z.boolean(),
+  /** The showcase shop: it can never be deleted. */
+  is_demo: z.boolean(),
 });
 
 export const shopStatusBodySchema = z.object({ status: z.enum(["active", "suspended"]) });

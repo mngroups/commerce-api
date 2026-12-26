@@ -1311,6 +1311,9 @@
                         },
                         "has_transactions": {
                           "type": "boolean"
+                        },
+                        "is_demo": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -1333,7 +1336,8 @@
                         "in_trial",
                         "orders_frozen",
                         "created_at",
-                        "has_transactions"
+                        "has_transactions",
+                        "is_demo"
                       ],
                       "additionalProperties": false
                     }
@@ -1632,6 +1636,9 @@
                         },
                         "has_transactions": {
                           "type": "boolean"
+                        },
+                        "is_demo": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -1654,7 +1661,8 @@
                         "in_trial",
                         "orders_frozen",
                         "created_at",
-                        "has_transactions"
+                        "has_transactions",
+                        "is_demo"
                       ],
                       "additionalProperties": false
                     }

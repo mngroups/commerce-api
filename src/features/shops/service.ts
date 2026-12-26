@@ -189,7 +189,11 @@ export function createShopsService(
   async function platformView(tx: Db, id: string): Promise<PlatformShop> {
     const row = await repo.findShop(tx, id);
     if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
-    return { ...toSettings(row), has_transactions: await repo.hasTransactions(tx, id) };
+    return {
+      ...toSettings(row),
+      has_transactions: await repo.hasTransactions(tx, id),
+      is_demo: row.isDemo,
+    };
   }
 
   async function anyShop(id: string): Promise<ShopRow> {
