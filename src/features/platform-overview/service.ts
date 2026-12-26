@@ -77,12 +77,17 @@ export function createPlatformOverviewService(db: Db, { auth, log }: Options = {
       const monthStart = localMonthStart(now, "Asia/Jakarta");
       const byPlan = new Map<string, PlatformOverview["shops_by_plan"][number]>();
       const trials: (PlatformOverview["trials_ending"][number] & { end: number })[] = [];
-      for (const { id, name, planCode, status, periodEnd } of shops) {
+      // An operator closed the others on purpose: nothing to follow up there.
+      const open = shops.filter((s) => s.suspendedReason !== "operator");
+      for (const { planCode, status, periodEnd } of shops) {
         if (!planCode || !status || !periodEnd) continue;
         const key = `${planCode}:${status}`;
         const entry = byPlan.get(key) ?? { plan_code: planCode, status, count: 0 };
         entry.count += 1;
         byPlan.set(key, entry);
+      }
+      for (const { id, name, planCode, status, periodEnd } of open) {
+        if (!planCode || !periodEnd) continue;
         const end = periodEnd.getTime();
         const left = end - now.getTime();
         if (status === "trial" && left >= 0 && left <= TRIAL_WINDOW_MS) {
@@ -99,7 +104,7 @@ export function createPlatformOverviewService(db: Db, { auth, log }: Options = {
           count: overdue.length,
           total: overdue.reduce((sum, invoice) => sum + invoice.total, 0),
         },
-        shops_without_owner: await shopsWithoutOwner(shops),
+        shops_without_owner: await shopsWithoutOwner(open),
       };
     },
   };

@@ -164,7 +164,7 @@ export const billingRepository = {
     return rows.map((r) => r.id);
   },
 
-  /** Trial subscriptions whose period ended before `now`, oldest first. */
+  /** Trials that ended before `now`, oldest first; not of shops an operator closed. */
   trialsEnded(tx: Db, now: Date) {
     return tx
       .select({
@@ -176,7 +176,11 @@ export const billingRepository = {
       .from(shopSubscriptions)
       .innerJoin(shops, eq(shops.id, shopSubscriptions.shopId))
       .where(
-        and(eq(shopSubscriptions.status, "trial"), lt(shopSubscriptions.currentPeriodEnd, now))
+        and(
+          eq(shopSubscriptions.status, "trial"),
+          lt(shopSubscriptions.currentPeriodEnd, now),
+          sql`${shops.suspendedReason} is distinct from 'operator'`
+        )
       )
       .orderBy(shopSubscriptions.currentPeriodEnd);
   },

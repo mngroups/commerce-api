@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
+import { SUSPENDED, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
 import type { Db } from "../../../db/client.js";
@@ -14,7 +14,7 @@ import {
 import { withSystem } from "../../../db/with-shop.js";
 import { isMallEligible } from "../../plans/eligibility.js";
 import { setShopStatus } from "../../shops/status.js";
-import { applyOverdue } from "../overdue.js";
+import { applyOverdue, attentionOf } from "../overdue.js";
 
 const h = setupApp();
 const DAY = 24 * 3600_000;
@@ -206,6 +206,22 @@ describe("GET /v1/platform/billing/attention", () => {
         days_overdue: 3,
       },
     ]);
+  });
+
+  it("lists the ended trial of an overdue shop, not of one an operator closed", async () => {
+    const sub = await seedSubscription(h().db, SHOP_A, { status: "trial" });
+    await h()
+      .db.update(shopSubscriptions)
+      .set({ currentPeriodEnd: new Date(Date.now() - DAY) })
+      .where(eq(shopSubscriptions.id, sub.id));
+    const endedWhen = async (suspendedReason: "operator" | "overdue") => {
+      await h()
+        .db.update(shops)
+        .set({ ...SUSPENDED, suspendedReason });
+      return (await attentionOf(h().db, new Date())).trials_ended.map((t) => t.shop_id);
+    };
+    expect(await endedWhen("overdue")).toEqual([SHOP_A]);
+    expect(await endedWhen("operator")).toEqual([]);
   });
 
   it("needs platform.billing:manage", async () => {

@@ -12,6 +12,7 @@ export const platformOverviewRepository = {
         orgId: shops.orgId,
         name: shops.name,
         createdAt: shops.createdAt,
+        suspendedReason: shops.suspendedReason,
         planCode: shopSubscriptions.planCode,
         status: shopSubscriptions.status,
         periodEnd: shopSubscriptions.currentPeriodEnd,
