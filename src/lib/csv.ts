@@ -12,7 +12,8 @@ export type CsvValue = string | number | null;
 export function csvCell(value: CsvValue): string {
   let s = value === null ? "" : String(value);
   if (typeof value === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+  // `;` too: a spreadsheet splitting on it would start a new, unguarded cell there.
+  return /[",;\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
 }
 
 export const csvRow = (cells: CsvValue[]): string => `${cells.map(csvCell).join(",")}\r\n`;

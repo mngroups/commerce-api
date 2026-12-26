@@ -102,7 +102,9 @@ export function createShopExportService(db: Db, opts: { mediaBaseUrl?: string } 
   return {
     /** One row per variant. */
     async *products(caller: ShopCaller): AsyncGenerator<string> {
-      yield `${CSV_BOM}${csvRow(PRODUCT_CSV_HEADER)}`;
+      // The header goes out with the first page read: a failing database answers an error,
+      // not a 200 with a cut file.
+      let header = `${CSV_BOM}${csvRow(PRODUCT_CSV_HEADER)}`;
       for (let offset = 0; ; offset += EXPORT_PAGE) {
         const page = await scoped(caller, async (tx) => {
           const rows = await repo.products(tx, { offset, limit: EXPORT_PAGE });
@@ -137,6 +139,8 @@ export function createShopExportService(db: Db, opts: { mediaBaseUrl?: string } 
             );
           })
           .join("");
+        if (header) yield header;
+        header = "";
         if (csv) yield csv;
         if (page.rows.length < EXPORT_PAGE) return;
       }
@@ -145,7 +149,8 @@ export function createShopExportService(db: Db, opts: { mediaBaseUrl?: string } 
     /** One row per order line; the order's amounts repeat on each of its lines. */
     async *orders(caller: ShopCaller): AsyncGenerator<string> {
       const tz = await scoped(caller, (tx) => shopTimezone(tx, caller.shopId));
-      yield `${CSV_BOM}${csvRow(orderCsvHeader(tz))}`;
+      // Sent with the first page read, as for products.
+      let header = `${CSV_BOM}${csvRow(orderCsvHeader(tz))}`;
       for (let offset = 0; ; offset += EXPORT_PAGE) {
         const page = await scoped(caller, async (tx) => {
           const rows = await repo.orders(tx, { offset, limit: EXPORT_PAGE });
@@ -173,6 +178,8 @@ export function createShopExportService(db: Db, opts: { mediaBaseUrl?: string } 
             );
           })
           .join("");
+        if (header) yield header;
+        header = "";
         if (csv) yield csv;
         if (page.rows.length < EXPORT_PAGE) return;
       }

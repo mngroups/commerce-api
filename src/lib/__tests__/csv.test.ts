@@ -13,6 +13,10 @@ describe("the CSV writer", () => {
     expect(csvRow(['a,"b"', "c\nd", null, "e"])).toBe('"a,""b""","c\nd",,e\r\n');
   });
 
+  it("quotes a semicolon, the list separator of many Indonesian spreadsheets", () => {
+    expect(csvRow(["x;=1+1", "y"])).toBe('"x;=1+1",y\r\n');
+  });
+
   it("has a UTF-8 byte order mark", () => {
     expect([...Buffer.from(CSV_BOM, "utf8")]).toEqual([0xef, 0xbb, 0xbf]);
   });

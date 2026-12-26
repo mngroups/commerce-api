@@ -17,6 +17,7 @@ import {
   shops,
   variants,
 } from "../../../db/schema/index.js";
+import { shopExportRepository } from "../repository.js";
 import { createShopExportService, EXPORT_PAGE } from "../service.js";
 
 const MEDIA = "https://media.example.com";
@@ -98,6 +99,10 @@ beforeEach(async () => {
   await seedShop(h().db, SHOP_B);
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe.each([PRODUCTS, ORDERS] as const)("GET %s", (url) => {
   it("is a CSV download with a BOM, header only for an empty shop", async () => {
     const res = await download(url);
@@ -117,6 +122,18 @@ describe.each([PRODUCTS, ORDERS] as const)("GET %s", (url) => {
     });
     expect(res.statusCode).toBe(403);
     expect(res.headers["content-disposition"]).toBeUndefined();
+  });
+
+  it("answers an error, not a cut file, when the first read fails", async () => {
+    const read = url === PRODUCTS ? "products" : "orders";
+    const spy = vi.spyOn(shopExportRepository, read).mockImplementation(() => {
+      throw new Error("database down");
+    });
+    const res = await h().app.inject({ url, headers: await h().as([PERMISSION[url]]) });
+    expect(spy).toHaveBeenCalled();
+    expect(res.statusCode).toBe(500);
+    expect(res.headers["content-type"]).toContain("application/json");
+    expect(res.body).not.toContain("Nama");
   });
 
   it("needs a signed-in seller", async () => {
