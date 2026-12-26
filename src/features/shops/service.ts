@@ -14,12 +14,14 @@ import { inTrial } from "../protection/trial.js";
 import { grantShop, memberAccessIn } from "../shop-access/grants.js";
 import { assertMayHoldShop } from "../shop-access/multi-shop.js";
 import { OWNER_ROLE_NAME } from "../shop-access/owner-role.js";
+import { createShopDeleteService } from "./delete.js";
 import { createOwnersService } from "./owners.js";
 import type { ShopsRepository } from "./repository.js";
 import type {
   Channel,
   CreatedShop,
   CreateShopBody,
+  DeletedShop,
   PlatformShop,
   SettingsPatch,
   ShopSettings,
@@ -190,17 +192,28 @@ export function createShopsService(
     return { ...toSettings(row), has_transactions: await repo.hasTransactions(tx, id) };
   }
 
+  async function anyShop(id: string): Promise<ShopRow> {
+    // system: an operator reads any shop; the query names it.
+    const row = await withSystem(db, (tx) => repo.findShop(tx, id));
+    if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
+    return row;
+  }
+
+  const limitStaff = Boolean(opts.syncStaff);
   const owners = createOwnersService({
     db,
     auth: opts.auth,
-    limitStaff: Boolean(opts.syncStaff),
+    limitStaff,
     ownerRole,
-    shop: async (id) => {
-      // system: an operator reads any shop; the query names it.
-      const row = await withSystem(db, (tx) => repo.findShop(tx, id));
-      if (!row) throw new AppError(404, MESSAGES_SHOPS.notFound);
-      return row;
-    },
+    shop: anyShop,
+  });
+  const deletion = createShopDeleteService({
+    db,
+    repo,
+    auth: opts.auth,
+    limitStaff,
+    shop: anyShop,
+    notFound: MESSAGES_SHOPS.notFound,
   });
 
   return {
@@ -309,6 +322,12 @@ export function createShopsService(
       });
       if (changed) await revalidateAfterCommit(id, opts);
       return shop;
+    },
+
+    /** Deletes a shop without transactions, for good; see `delete.ts`. */
+    async deleteShop(id: string, actor: { id: string }, confirmSlug: string): Promise<DeletedShop> {
+      if (opts.singleShopId) throw new AppError(403, MESSAGES_SHOPS.singleShop);
+      return deletion.deleteShop(id, actor, confirmSlug);
     },
 
     /**

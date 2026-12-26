@@ -95,6 +95,18 @@ export const platformShopSchema = shopSettingsSchema.extend({
 
 export const shopStatusBodySchema = z.object({ status: z.enum(["active", "suspended"]) });
 
+export const deleteShopBodySchema = z.object({
+  /** The shop's slug, typed by the operator. */
+  confirm_slug: z.string(),
+});
+export const deletedShopSchema = z.object({
+  deleted: z.literal(true),
+  /** People who held only this shop and so left the org. */
+  removed_members: z.number().int(),
+  /** The shop's own domain, still to be removed from Vercel by hand. */
+  domain: z.string().nullable(),
+});
+
 export const pageQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(100).default(20),
@@ -126,6 +138,7 @@ export type CreatedShop = z.infer<typeof createdShopSchema>;
 export type SandboxBody = z.infer<typeof sandboxBodySchema>;
 export type ShopSettings = z.infer<typeof shopSettingsSchema>;
 export type PlatformShop = z.infer<typeof platformShopSchema>;
+export type DeletedShop = z.infer<typeof deletedShopSchema>;
 export type Channel = z.infer<typeof channelSchema>;
 
 export const shopOwnerSchema = z.object({

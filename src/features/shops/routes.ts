@@ -7,6 +7,8 @@ import {
   channelListSchema,
   createdShopSchema,
   createShopBodySchema,
+  deletedShopSchema,
+  deleteShopBodySchema,
   platformShopSchema,
   sandboxBodySchema,
   settingsPatchSchema,
@@ -80,6 +82,27 @@ export const shopRoutes: FastifyPluginAsyncZod<{ service: ShopsService }> = asyn
       reply.ok(shop, {
         message: shop.status === "suspended" ? "Toko dinonaktifkan" : "Toko diaktifkan kembali",
       });
+    }
+  );
+
+  app.delete(
+    "/v1/platform/shops/:id",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.platformShopManage),
+      schema: {
+        params: shopIdParamsSchema,
+        body: deleteShopBodySchema,
+        response: { 200: envelopeSchema(deletedShopSchema) },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.user as AuthUser;
+      const deleted = await service.deleteShop(
+        request.params.id,
+        { id },
+        request.body.confirm_slug
+      );
+      reply.ok(deleted, { message: "Toko dihapus" });
     }
   );
 

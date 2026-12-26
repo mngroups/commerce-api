@@ -7,7 +7,7 @@ export type ConsentKind = (typeof CONSENT_KINDS)[number];
 
 /**
  * What a seller agreed to, who agreed and when. Rows are never deleted or edited, except to set
- * the `withdrawn_*` fields once.
+ * the `withdrawn_*` fields once. They go only with their whole shop, which had no transaction.
  */
 export const shopConsents = pgTable(
   "shop_consents",
