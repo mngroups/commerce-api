@@ -407,6 +407,13 @@
       "when": 1798187437809,
       "tag": "0057_addons_showcase_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798261527540,
+      "tag": "0058_plan_prices",
+      "breakpoints": true
     }
   ]
 }
