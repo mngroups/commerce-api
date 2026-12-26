@@ -68,6 +68,10 @@ docker run -d --env-file .env commerce-api node dist/jobs/worker.js    # worker
 - Migrations run in the production build only (`scripts/vercel-build.sh`).
   - They run **before** the new deployment is promoted, so the old one briefly serves against the new schema. Migration `0014` (Akun Omza) drops `otp_codes.email`: buyer sign-in on the old deployment fails until the new one is live, typically a minute or two. Deploy it at a quiet hour.
   - Migration `0063` (agreed prices) makes every new subscription carry its prices: until the new deployment is live, creating a shop and starting a plan on the old one fail. Do neither while it deploys. Rolling the app back after `0063` leaves both failing until it is rolled forward again. The old build also bills the plan's list price, so after a price edit it would redraft current shops at the new price: issue no invoices until rolled forward.
+  - Migration `0066` (setup first): **once a `setup` subscription or an `upfront` invoice exists, never go back to the version before this release.** No Vercel instant rollback past it: fix forward. The older build does not know either value, so:
+    - its response schemas answer 500 on `upfront` in the invoice lists and in the platform report;
+    - a shop in setup reads as having no plan;
+    - a plan change writes `setup_billed_upfront = false` and drops who opened the shop, so setup that was billed up front can be billed again on a monthly invoice, also after rolling forward.
 
 ## 4. Environment
 

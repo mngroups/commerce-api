@@ -58,14 +58,16 @@ export async function onAddonInvoicePaid(
   }
 }
 
-/** A payment on a void add-on invoice: the purchase stays cancelled; the team refunds it. */
-export async function onAddonLatePayment(
+/** A payment on a void add-on or setup invoice: it stays void; the team refunds it. */
+export async function onLatePayment(
   tx: Db,
   inv: PlatformInvoiceRow,
   amount: number,
   notify: readonly string[]
 ): Promise<void> {
   if (notify.length === 0) return;
+  const [subject, bill] =
+    inv.kind === "upfront" ? ["tagihan setup", "tagihan setup"] : ["add-on", "tagihan add-on"];
   const shop = await shopOf(tx, inv.shopId);
   for (const to of notify) {
     await enqueue(tx, {
@@ -73,11 +75,11 @@ export async function onAddonLatePayment(
       topic: "notification.send",
       payload: mailPayload(
         to,
-        "Pembayaran masuk untuk add-on yang sudah dibatalkan — perlu refund",
+        `Pembayaran masuk untuk ${subject} yang sudah dibatalkan — perlu refund`,
         {
           from: "omza",
           title: "Perlu refund",
-          intro: `${shop.name} membayar tagihan add-on yang sudah dibatalkan. Kembalikan dananya lewat Midtrans.`,
+          intro: `${shop.name} membayar ${bill} yang sudah dibatalkan. Kembalikan dananya lewat Midtrans.`,
           rows: [
             { label: "Toko", value: shop.name },
             { label: "Nomor tagihan", value: inv.number },

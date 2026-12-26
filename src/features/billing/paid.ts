@@ -4,7 +4,7 @@ import { paymentEvents } from "../../db/schema/index.js";
 import { withSystem } from "../../db/with-shop.js";
 import { isUniqueViolation } from "../../lib/db-errors.js";
 import type { WebhookEvent } from "../../ports/payment.js";
-import { onAddonInvoicePaid, onAddonLatePayment } from "../addons/paid.js";
+import { onAddonInvoicePaid, onLatePayment } from "../addons/paid.js";
 import { billingRepository as repo } from "./repository.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -17,9 +17,9 @@ const IGNORED: PaidOutcome = { duplicate: false, ignored: true };
 /**
  * One verified gateway event for MN's invoices, first-write-wins on
  * `(provider, external_ref, event)`; an event on a void invoice is kept on record (and a
- * payment logged for a refund). A paid event for the full total marks the invoice paid
- * and lifts `past_due` when no other invoice of the shop is overdue (a suspension on the
- * shop stays until an operator lifts it).
+ * payment logged for a refund, with a mail to the team for an add-on or setup). A paid event for
+ * the full total marks the invoice paid and lifts `past_due` when no other invoice of the shop
+ * is overdue (a suspension on the shop stays until an operator lifts it).
  */
 export async function applyBillingEvent(
   db: Db,
@@ -58,7 +58,9 @@ export async function applyBillingEvent(
           { invoiceId: inv.id, externalRef: event.externalRef, amount: event.amount },
           "billing payment on a void invoice; refund needed"
         );
-        if (inv.kind === "addon") await onAddonLatePayment(tx, inv, event.amount, notify);
+        if (inv.kind === "addon" || inv.kind === "upfront") {
+          await onLatePayment(tx, inv, event.amount, notify);
+        }
       }
       return IGNORED;
     }

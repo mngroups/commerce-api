@@ -32,7 +32,8 @@ export type BuildResult = { created: number; updated: number; skipped: number };
  * - `subscription`: only when the plan was active for the whole period, less the time an
  *   operator kept the shop closed (`openShare`);
  * - `setup`: only for a subscription from before setup had its own invoices, when it became
- *   active in the period and no `upfront` invoice bills it.
+ *   active in the period and no `upfront` or other month's invoice bills it (a shop put back on
+ *   trial becomes active a second time).
  * Both prices are the ones the shop agreed to, not the plan's of today.
  * A draft is recomputed (adjustments kept); anything issued or later is left alone.
  * A shop with nothing to bill and no invoice yet is skipped.
@@ -84,10 +85,11 @@ export async function buildDrafts(
         if (activatedNow && !sub.setupBilledUpfront && sub.agreedSetupPrice !== 0) {
           // The lock createSetupDrafts takes: setup is never on both invoices.
           await plansRepository.lockShop(tx, shop.id);
-          const upfront = (await repo.setupInvoices(tx, shop.id)).some(
-            (i) => i.kind === "upfront" && i.status !== "void"
+          // A draft counts too: it can still be issued. This period's own is being recomputed.
+          const billed = (await repo.setupInvoices(tx, shop.id)).some(
+            (i) => i.status !== "void" && (i.kind === "upfront" || i.period !== period)
           );
-          if (!upfront) {
+          if (!billed) {
             lines.push({
               kind: "setup",
               description: `Biaya setup ${plan.name}`,

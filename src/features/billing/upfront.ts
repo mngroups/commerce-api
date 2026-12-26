@@ -13,7 +13,12 @@ export const MESSAGES_SETUP = {
   noSubscription: "Toko belum punya paket",
   noSplit: "Setup paket Mulai ditagih sekaligus, tidak bisa dibagi dua",
   tooSmall: "Biaya setup terlalu kecil untuk dibagi dua",
-  exists: "Tagihan setup toko ini sudah ada. Batalkan dulu untuk membuat yang baru.",
+  /** A paid invoice cannot be voided, so only `unpaid` may ask for that. */
+  exists: {
+    unpaid: "Tagihan setup toko ini sudah ada. Batalkan dulu untuk membuat yang baru.",
+    partial: "Sebagian setup toko ini sudah dibayar, jadi tagihannya tidak bisa dibuat ulang.",
+    paid: "Setup toko ini sudah dibayar. Tagih tambahannya lewat penyesuaian di tagihan bulanan.",
+  },
 } as const;
 
 /**
@@ -82,7 +87,9 @@ export function createSetupDrafts(
     // Before the state is read: a monthly draft with setup may be being issued right now.
     const monthlyDrafts = await repo.lockMonthlyDrafts(tx, shop.id);
     const state = await setupState(tx, shop.id);
-    if (state !== "none" && state !== "waived") throw new AppError(409, MESSAGES_SETUP.exists);
+    if (state !== "none" && state !== "waived") {
+      throw new AppError(409, MESSAGES_SETUP.exists[state]);
+    }
 
     const price = current.sub.agreedSetupPrice;
     const base = { description: `Biaya setup ${current.plan.name}`, amount: price };

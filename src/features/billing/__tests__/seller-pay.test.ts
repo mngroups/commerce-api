@@ -110,6 +110,22 @@ describe("seller pays an MN invoice", () => {
     });
   });
 
+  it("lists an issued setup invoice and pays it like any other", async () => {
+    const inv = await invoice(SHOP_A, {
+      kind: "upfront",
+      paymentRef: null,
+      paymentUrl: null,
+      paymentExpiresAt: null,
+    });
+    await invoice(SHOP_A, { kind: "upfront", status: "draft", number: "D-2" });
+    const { items } = (await get("/v1/shop/billing/invoices")).json().data;
+    expect(items.map((i: { id: string }) => i.id)).toEqual([inv.id]);
+    expect(items[0]).toMatchObject({ kind: "upfront", status: "issued", total: 549_000 });
+    const res = await pay(inv.id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ kind: "upfront", payment_url: snapUrl("tok1") });
+  });
+
   it("pay refuses paid and void", async () => {
     const paid = await invoice(SHOP_A, { status: "paid", paidAt: new Date() });
     const res = await pay(paid.id);

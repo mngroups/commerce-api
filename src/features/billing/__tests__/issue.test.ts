@@ -371,6 +371,71 @@ describe("issuing a setup invoice", () => {
     expect(await mails()).toHaveLength(1);
   });
 
+  const paidEvent = (inv: { id: string; total: number }, amount = inv.total) => ({
+    payableId: inv.id,
+    externalRef: "inv_1",
+    status: "paid" as const,
+    amount,
+  });
+  const invoiceRow = async (id: string) =>
+    (await h().db.select().from(platformInvoices).where(eq(platformInvoices.id, id)))[0]!;
+
+  it("one half can be voided, its link expires, and a late payment asks for a refund", async () => {
+    const [first, second] = await setupDrafts();
+    await post(`/v1/platform/billing/invoices/${first!.id}/issue`);
+    const res = await post(`/v1/platform/billing/invoices/${first!.id}/void`);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ kind: "upfront", status: "void" });
+    expect(x.state.expired).toEqual(["inv_1"]);
+    expect((await invoiceRow(second!.id)).status).toBe("draft");
+
+    await h().db.delete(outbox);
+    const opts = { provider: "xendit", notify: ["tim@mn.test", "ops@mn.test"] };
+    const pay = () => applyBillingEvent(h().db, paidEvent(first!), {}, new Date(), opts);
+    expect(await pay()).toEqual({ duplicate: false, ignored: true });
+    expect((await pay()).duplicate).toBe(true);
+    expect((await invoiceRow(first!.id)).status).toBe("void");
+    const sent = (await mails()).map((m) => m.payload);
+    expect(sent.map((m) => m.to).sort()).toEqual(["ops@mn.test", "tim@mn.test"]);
+    expect(sent[0]).toMatchObject({
+      subject: "Pembayaran masuk untuk tagihan setup yang sudah dibatalkan — perlu refund",
+      content: {
+        title: "Perlu refund",
+        intro:
+          "Toko toko-a membayar tagihan setup yang sudah dibatalkan. Kembalikan dananya lewat Midtrans.",
+        rows: [
+          { label: "Toko", value: "Toko toko-a" },
+          { label: "Nomor tagihan", value: first!.number },
+          { label: "Dibayar", value: "Rp1.750.000" },
+        ],
+      },
+    });
+  });
+
+  it("a payment of another amount leaves it unpaid", async () => {
+    const [first] = await setupDrafts();
+    await post(`/v1/platform/billing/invoices/${first!.id}/issue`);
+    const event = paidEvent(first!, first!.total - 1);
+    const outcome = await applyBillingEvent(h().db, event, {}, new Date(), { provider: "xendit" });
+    expect(outcome).toEqual({ duplicate: false, ignored: true });
+    expect(await invoiceRow(first!.id)).toMatchObject({ status: "issued", paidAt: null });
+  });
+
+  it("an adjustment on the draft changes what is billed, on that half only", async () => {
+    const [first, second] = await setupDrafts();
+    const res = await h().app.inject({
+      method: "POST",
+      url: `/v1/platform/billing/invoices/${first!.id}/lines`,
+      headers: await h().as(OPERATOR),
+      payload: { description: "Potongan", amount: -250_000 },
+    });
+    expect(res.statusCode).toBeLessThan(300);
+    expect(res.json().data).toMatchObject({ kind: "upfront", total: 1_500_000 });
+    await post(`/v1/platform/billing/invoices/${first!.id}/issue`);
+    expect(x.state.creates.map((c) => c.amount)).toEqual([1_500_000]);
+    expect((await invoiceRow(second!.id)).total).toBe(1_750_000);
+  });
+
   it("opens the shop only when the gateway has confirmed both halves", async () => {
     const open = () =>
       h()

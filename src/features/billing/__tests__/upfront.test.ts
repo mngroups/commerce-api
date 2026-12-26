@@ -241,11 +241,25 @@ describe("POST /v1/platform/shops/:id/setup-invoice", () => {
   it("answers 409 while a setup invoice stands, and works again once all are void", async () => {
     const id = await newShop("tumbuh");
     const [a, b] = await billed(id, { split: true });
-    expect((await bill(id)).statusCode).toBe(409);
+    expect(outcome(await bill(id))).toEqual([
+      409,
+      "Tagihan setup toko ini sudah ada. Batalkan dulu untuk membuat yang baru.",
+    ]);
+    // A paid invoice cannot be voided, so the message must not ask for it.
+    const partial = [
+      409,
+      "Sebagian setup toko ini sudah dibayar, jadi tagihannya tidak bisa dibuat ulang.",
+    ];
     await setInvoice(a!.id, "paid");
-    expect((await bill(id)).statusCode).toBe(409);
+    expect(outcome(await bill(id))).toEqual(partial);
     await setInvoice(b!.id, "void");
-    expect((await bill(id)).statusCode).toBe(409);
+    expect(outcome(await bill(id))).toEqual(partial);
+    await setInvoice(b!.id, "paid");
+    expect(outcome(await bill(id))).toEqual([
+      409,
+      "Setup toko ini sudah dibayar. Tagih tambahannya lewat penyesuaian di tagihan bulanan.",
+    ]);
+    await setInvoice(b!.id, "void");
     await setInvoice(a!.id, "void");
     expect(await stateOf(id)).toBe("none");
     expect((await bill(id)).statusCode).toBe(201);
@@ -529,6 +543,37 @@ describe("the monthly draft", () => {
     await buildDrafts(h().db, NOW);
     expect(await linesOf("monthly")).toEqual([["setup", 3_500_000]]);
   });
+
+  it.each([
+    ["paid", false],
+    ["issued", false],
+    ["draft", false],
+    ["void", true],
+  ] as const)(
+    "a shop activated again: setup on an older %s invoice, billed again: %s",
+    async (status, again) => {
+      await trialShop();
+      await buildDrafts(h().db, NOW);
+      // Recomputing the same draft keeps its own line.
+      await buildDrafts(h().db, NOW);
+      expect(await linesOf("monthly")).toEqual([["setup", 3_500_000]]);
+      await h().db.update(platformInvoices).set({ status });
+
+      for (const to of ["trial", "active"]) {
+        const body = { plan_code: "tumbuh", mall_fee_bps_override: null, status: to };
+        expect((await call("POST", subUrl(SHOP_A), body)).statusCode).toBe(201);
+      }
+      const inJanuary = new Date("2027-01-10T03:00:00Z");
+      await setSub(SHOP_A, { activatedAt: inJanuary });
+      await h()
+        .db.insert(ledgerEntries)
+        .values({ shopId: SHOP_A, type: "platform_fee", amount: -2000, occurredAt: inJanuary });
+      // Twice: the new period's own draft is recomputed the same way.
+      for (let i = 0; i < 2; i++) await buildDrafts(h().db, new Date("2027-02-03T03:00:00Z"));
+      const january = (await invoices(SHOP_A)).find((i) => i.period === "2027-01");
+      expect(january).toMatchObject({ status: "draft", total: again ? 3_502_000 : 2000 });
+    }
+  );
 
   it("an issued monthly invoice with setup stops a second bill", async () => {
     await trialShop();
