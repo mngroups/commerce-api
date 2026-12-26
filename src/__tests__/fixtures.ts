@@ -6,6 +6,7 @@ import {
   orders,
   orgWideMembers,
   type PlanCode,
+  plans,
   platformCategories,
   products,
   type ShopSubscriptionRow,
@@ -117,11 +118,16 @@ export async function seedSubscription(
   opts: { plan?: PlanCode; status?: SubscriptionStatus; override?: number | null } = {}
 ): Promise<ShopSubscriptionRow> {
   const now = new Date();
+  const planCode = opts.plan ?? "tumbuh";
+  const [plan] = await db.select().from(plans).where(eq(plans.code, planCode));
   const [row] = await db
     .insert(shopSubscriptions)
     .values({
       shopId,
-      planCode: opts.plan ?? "tumbuh",
+      planCode,
+      agreedMonthlyPrice: plan!.monthlyPrice,
+      agreedAnnualPrice: plan!.annualPrice,
+      agreedSetupPrice: plan!.setupPrice,
       status: opts.status ?? "trial",
       currentPeriodStart: now,
       currentPeriodEnd: new Date(now.getTime() + 30 * 24 * 3600_000),

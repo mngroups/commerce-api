@@ -131,6 +131,13 @@ describe("GET /internal/reports/platform", () => {
     });
   });
 
+  it("the platform report uses the agreed price", async () => {
+    await seedSubscription(h().db, SHOP_A, { status: "active" });
+    await h().db.update(shopSubscriptions).set({ agreedMonthlyPrice: 450_000 });
+    const { data } = (await report()).json();
+    expect(data.shops[0].subscription.monthly_price).toBe(450_000);
+  });
+
   it("has no personal fields", async () => {
     await h()
       .db.update(shops)

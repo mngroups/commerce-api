@@ -5,7 +5,11 @@ import { actorNameOf, shopCallerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
 import {
   changeSubscriptionBodySchema,
+  planChangeListSchema,
+  planCodeParamsSchema,
   planListSchema,
+  planPatchBodySchema,
+  planViewSchema,
   publicPlanListSchema,
   shopBrandSchema,
   shopIdParamsSchema,
@@ -38,11 +42,68 @@ export const planRoutes: FastifyPluginAsyncZod<{
     }
   );
 
+  const planManager = { preHandler: app.requirePermission(PERMISSIONS.platformPlanManage) };
+
+  // Also read by whoever changes a shop's plan.
   app.get(
     "/v1/platform/plans",
-    { ...operator, schema: { response: { 200: envelopeSchema(planListSchema) } } },
+    {
+      preHandler: app.requirePermission(
+        PERMISSIONS.platformShopManage,
+        PERMISSIONS.platformPlanManage
+      ),
+      schema: { response: { 200: envelopeSchema(planListSchema) } },
+    },
     async (_request, reply) => {
       reply.ok(await platform.listPlans());
+    }
+  );
+
+  app.get(
+    "/v1/platform/plans/:code",
+    {
+      ...planManager,
+      schema: {
+        params: planCodeParamsSchema,
+        response: { 200: envelopeSchema(planViewSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await platform.getPlan(request.params.code));
+    }
+  );
+
+  app.get(
+    "/v1/platform/plans/:code/changes",
+    {
+      ...planManager,
+      schema: {
+        params: planCodeParamsSchema,
+        response: { 200: envelopeSchema(planChangeListSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await platform.planChanges(request.params.code));
+    }
+  );
+
+  app.patch(
+    "/v1/platform/plans/:code",
+    {
+      ...planManager,
+      schema: {
+        params: planCodeParamsSchema,
+        body: planPatchBodySchema,
+        response: { 200: envelopeSchema(planViewSchema) },
+      },
+    },
+    async (request, reply) => {
+      const view = await platform.updatePlan(
+        request.params.code,
+        request.body,
+        actorNameOf(request.user as AuthUser)
+      );
+      reply.ok(view, { message: "Paket disimpan" });
     }
   );
 

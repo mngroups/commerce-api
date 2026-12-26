@@ -183,6 +183,7 @@ describe("buildApp", () => {
       platformShopManage: "platform.shop:manage",
       platformBillingManage: "platform.billing:manage",
       platformAddonManage: "platform.addon:manage",
+      platformPlanManage: "platform.plan:manage",
     });
   });
 });

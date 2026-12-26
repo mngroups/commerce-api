@@ -7,6 +7,12 @@ const h = setupApp();
 
 const getPublic = () => h().app.inject({ method: "GET", url: "/v1/public/plans" });
 
+/** Every object key anywhere in `value`. */
+const keysOf = (value: unknown): string[] =>
+  value && typeof value === "object"
+    ? Object.entries(value).flatMap(([key, child]) => [key, ...keysOf(child)])
+    : [];
+
 describe("GET /v1/public/plans", () => {
   it("lists active plans by price without auth, cacheable", async () => {
     const res = await getPublic();
@@ -24,10 +30,42 @@ describe("GET /v1/public/plans", () => {
     expect(data[2]).toMatchObject({ max_products: null, themes: null });
   });
 
-  it("returns no prices, fees or subscription data", async () => {
-    const [plan] = (await getPublic()).json().data;
-    expect(Object.keys(plan).sort()).toEqual(
-      ["code", "features", "max_products", "max_staff", "name", "themes"].sort()
+  it("returns the list prices, without a yearly one while it is not on sale", async () => {
+    const data = (await getPublic()).json().data;
+    expect(data[1]).toMatchObject({
+      monthly_price: 549_000,
+      annual_price: null,
+      setup_price: 3_500_000,
+      price_from: false,
+      setup_from: true,
+      recommended: true,
+    });
+    expect(data.map((p: { annual_price: number | null }) => p.annual_price)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    expect(data[2]).toMatchObject({ price_from: true, recommended: false });
+  });
+
+  it("never returns agreed prices, mall fees, shop counts or updated_at", async () => {
+    const data = (await getPublic()).json().data;
+    expect(keysOf(data).filter((k) => /agreed|mall_fee|shop_count|updated_at/.test(k))).toEqual([]);
+    expect(Object.keys(data[0]).sort()).toEqual(
+      [
+        "annual_price",
+        "code",
+        "features",
+        "max_products",
+        "max_staff",
+        "monthly_price",
+        "name",
+        "price_from",
+        "recommended",
+        "setup_from",
+        "setup_price",
+        "themes",
+      ].sort()
     );
   });
 
@@ -63,5 +101,18 @@ describe("GET /v1/public/plans", () => {
     await h().db.update(plans).set({ active: false }).where(eq(plans.code, "tumbuh"));
     const codes = (await getPublic()).json().data.map((p: { code: string }) => p.code);
     expect(codes).toEqual(["mulai", "multichannel"]);
+  });
+});
+
+describe("GET /v1/public/plans with yearly prices on sale", () => {
+  const on = setupApp({ PUBLIC_ANNUAL_PRICES: "on" });
+
+  it("returns each plan's yearly price, null where there is none", async () => {
+    const res = await on().app.inject({ method: "GET", url: "/v1/public/plans" });
+    expect(res.json().data.map((p: { annual_price: number | null }) => p.annual_price)).toEqual([
+      1_790_000,
+      5_490_000,
+      null,
+    ]);
   });
 });

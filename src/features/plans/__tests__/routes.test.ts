@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { seedProducts, seedShop, seedSubscription } from "../../../__tests__/fixtures.js";
 import { setupApp } from "../../../__tests__/harness.js";
 import { SHOP_A } from "../../../__tests__/helpers.js";
-import { orgWideMembers, outbox, shopAccess, shops } from "../../../db/schema/index.js";
+import { orgWideMembers, outbox, plans, shopAccess, shops } from "../../../db/schema/index.js";
 import { type AuthService, AuthServiceError } from "../../../integrations/auth-service.js";
 
 const h = setupApp();
@@ -31,6 +31,12 @@ describe("GET /v1/shop/plan", () => {
       single_shop: false,
     });
     expect(typeof res.json().data.current_period_end).toBe("string");
+  });
+
+  it("shows the monthly price the shop agreed to, not the plan's new one", async () => {
+    await seedSubscription(h().db, SHOP_A, { plan: "mulai" });
+    await h().db.update(plans).set({ monthlyPrice: 250_000 }).where(eq(plans.code, "mulai"));
+    expect((await getPlan()).json().data.plan.monthly_price).toBe(179_000);
   });
 
   it("names the plan that unlocks each limited feature", async () => {

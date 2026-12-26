@@ -1,10 +1,27 @@
-import { and, asc, count, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNull,
+  ne,
+  not,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   CURRENT_SUBSCRIPTION_STATUSES,
   outbox,
+  type PlanChangeRow,
   type PlanCode,
   type PlanRow,
+  planChanges,
   plans,
   products,
   type ShopSubscriptionRow,
@@ -13,6 +30,9 @@ import {
 } from "../../db/schema/index.js";
 import type { OutboxTopic } from "../../jobs/outbox.js";
 import type { ShopTimezone } from "../../lib/local-time.js";
+
+/** The storefront's cache tags that follow the plan. */
+export const PLAN_REFRESH_TAGS = ["config", "products"];
 
 /** Queries only. `plans` is a platform table; `shop_subscriptions` is RLS-scoped. */
 export const plansRepository = {
@@ -41,7 +61,77 @@ export const plansRepository = {
   },
 
   listPlans(tx: Db): Promise<PlanRow[]> {
-    return tx.select().from(plans).orderBy(asc(plans.monthlyPrice));
+    // By code too: the cheapest active plan is the fallback, so a tie must not be random.
+    return tx.select().from(plans).orderBy(asc(plans.monthlyPrice), asc(plans.code));
+  },
+
+  /**
+   * Every plan, locked until the transaction ends. Always in code order, so two edits of
+   * different plans wait for each other instead of deadlocking or breaking a rule that spans
+   * rows (one plan stays on sale, one is recommended).
+   */
+  lockPlans(tx: Db): Promise<PlanRow[]> {
+    return tx.select().from(plans).orderBy(asc(plans.code)).for("update");
+  },
+
+  async updatePlan(tx: Db, code: PlanCode, values: Partial<PlanRow>): Promise<void> {
+    await tx.update(plans).set(values).where(eq(plans.code, code));
+  },
+
+  /** How many shops have a current subscription on each plan. */
+  async shopCounts(tx: Db): Promise<Map<PlanCode, number>> {
+    const rows = await tx
+      .select({ code: shopSubscriptions.planCode, n: count() })
+      .from(shopSubscriptions)
+      .where(inArray(shopSubscriptions.status, [...CURRENT_SUBSCRIPTION_STATUSES]))
+      .groupBy(shopSubscriptions.planCode);
+    return new Map(rows.map((r) => [r.code, r.n]));
+  },
+
+  async insertChange(tx: Db, values: typeof planChanges.$inferInsert): Promise<void> {
+    await tx.insert(planChanges).values(values);
+  },
+
+  listChanges(tx: Db, code: PlanCode): Promise<PlanChangeRow[]> {
+    return tx
+      .select()
+      .from(planChanges)
+      .where(eq(planChanges.planCode, code))
+      .orderBy(desc(planChanges.createdAt), desc(planChanges.id));
+  },
+
+  /**
+   * One event per shop and topic, in one statement each: for the shops whose current
+   * subscription is on a plan in `planCodes`, and, when `unsubscribed`, the shops without one.
+   */
+  async queuePlanEvents(
+    tx: Db,
+    p: { planCodes: PlanCode[]; unsubscribed: boolean; staffLimit: boolean }
+  ): Promise<void> {
+    const current = (extra?: SQL) =>
+      exists(
+        tx
+          .select({ one: sql`1` })
+          .from(shopSubscriptions)
+          .where(
+            and(
+              eq(shopSubscriptions.shopId, shops.id),
+              inArray(shopSubscriptions.status, [...CURRENT_SUBSCRIPTION_STATUSES]),
+              extra
+            )
+          )
+      );
+    const reached = or(
+      p.planCodes.length ? current(inArray(shopSubscriptions.planCode, p.planCodes)) : sql`false`,
+      p.unsubscribed ? not(current()) : sql`false`
+    );
+    const queue = (topic: OutboxTopic, payload: SQL) =>
+      tx.execute(sql`insert into ${outbox} (shop_id, topic, payload)
+        select ${shops.id}, ${topic}::text, ${payload} from ${shops} where ${reached}`);
+    if (p.staffLimit) {
+      await queue("staff_limit.changed", sql`jsonb_build_object('org_id', ${shops.orgId})`);
+    }
+    await queue("storefront.changed", sql`${JSON.stringify({ tags: PLAN_REFRESH_TAGS })}::jsonb`);
   },
 
   /**

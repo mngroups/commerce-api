@@ -30,6 +30,7 @@ export type BuildResult = { created: number; updated: number; skipped: number };
  * - `subscription`: only when the plan was active for the whole period, less the time an
  *   operator kept the shop closed (`openShare`);
  * - `setup`: when the subscription became active in the period.
+ * Both prices are the ones the shop agreed to, not the plan's of today.
  * A draft is recomputed (adjustments kept); anything issued or later is left alone.
  * A shop with nothing to bill and no invoice yet is skipped.
  */
@@ -64,7 +65,7 @@ export async function buildDrafts(
         const activated = sub.activatedAt;
         if (sub.status !== "trial" && activated && activated < range.start) {
           const share = openShare(await statusEventsFor(tx, shop.id, range), range);
-          const amount = Math.round(plan.monthlyPrice * share);
+          const amount = Math.round(sub.agreedMonthlyPrice * share);
           const days = (range.end.getTime() - range.start.getTime()) / DAY_MS;
           const prorated = share < 1 ? ` (${Math.round(share * days)} hari)` : "";
           if (amount !== 0) {
@@ -76,11 +77,12 @@ export async function buildDrafts(
             });
           }
         }
-        if (activated && activated >= range.start && activated < range.end) {
+        const activatedNow = activated && activated >= range.start && activated < range.end;
+        if (activatedNow && sub.agreedSetupPrice !== 0) {
           lines.push({
             kind: "setup",
             description: `Biaya setup ${plan.name}`,
-            amount: plan.setupPrice,
+            amount: sub.agreedSetupPrice,
             quantity: 1,
           });
         }

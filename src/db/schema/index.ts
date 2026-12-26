@@ -11,6 +11,7 @@ export * from "./meta-ads.js";
 export * from "./money.js";
 export * from "./orders.js";
 export * from "./outbox.js";
+export * from "./plan-changes.js";
 export * from "./plans.js";
 export * from "./platform.js";
 export * from "./protection.js";

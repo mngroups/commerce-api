@@ -22,4 +22,6 @@ export const PERMISSIONS = {
   platformBillingManage: "platform.billing:manage",
   /** MN operators only: the add-on catalog and the queue of bought add-ons. */
   platformAddonManage: "platform.addon:manage",
+  /** MN operators only: plan prices and limits. */
+  platformPlanManage: "platform.plan:manage",
 } as const;

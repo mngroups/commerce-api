@@ -14,10 +14,10 @@ import {
   orgWideCount,
   shopRestrictedCount,
 } from "../shop-access/repository.js";
-import { plansRepository as repo } from "./repository.js";
+import { createPlanEditService } from "./edit.js";
+import { PLAN_REFRESH_TAGS, plansRepository as repo } from "./repository.js";
 import type {
   ChangeSubscriptionBody,
-  PlanView,
   PublicPlan,
   ShopBrand,
   ShopPlan,
@@ -46,6 +46,7 @@ export const MESSAGES_PLANS = {
   aiVisibility: "Info toko dan visibilitas AI tersedia mulai paket Tumbuh",
   adsReport: "Laporan iklan tersedia mulai paket Tumbuh",
   noPlan: "Paket tidak ditemukan",
+  offSale: "Paket ini sudah tidak dijual",
   badTransition: "Status langganan tidak bisa diubah ke sini",
 } as const;
 
@@ -255,11 +256,14 @@ async function queuePlanRefresh(
   await enqueue(tx, {
     shopId,
     topic: "storefront.changed",
-    payload: { tags: ["config", "products"] },
+    payload: { tags: PLAN_REFRESH_TAGS },
   });
 }
 
-/** Cancels the current subscription (if any) and starts a new one-period subscription. */
+/**
+ * Cancels the current subscription (if any) and starts a new one-period subscription. A plan
+ * off sale is refused, except to the shop that is on it now.
+ */
 export async function startSubscription(
   tx: Db,
   p: {
@@ -271,11 +275,17 @@ export async function startSubscription(
     now: Date;
     /** Whether monexa-auth enforces staff limits for this deployment. */
     syncStaff: boolean;
+    /** What the shop agreed to pay; each missing price is the plan's. `annual: null` = none. */
+    prices?: { monthly?: number; annual?: number | null; setup?: number };
   }
 ): Promise<ShopSubscriptionRow> {
-  if (!(await repo.byCode(tx, p.planCode))) throw new AppError(404, MESSAGES_PLANS.noPlan);
+  const plan = await repo.byCode(tx, p.planCode);
+  if (!plan) throw new AppError(404, MESSAGES_PLANS.noPlan);
   await repo.lockShop(tx, p.shopId);
   const current = await repo.current(tx, p.shopId);
+  if (!plan.active && current?.plan.code !== p.planCode) {
+    throw new AppError(422, MESSAGES_PLANS.offSale);
+  }
   if (current) await repo.updateSubscription(tx, current.sub.id, { status: "cancelled" });
   if (p.syncStaff) await queueStaffLimit(tx, p.shopId);
   const before = current?.plan.code ?? (await fallbackPlan(tx))?.code ?? null;
@@ -288,6 +298,9 @@ export async function startSubscription(
     // A plan change keeps the first activation, so setup is billed once.
     activatedAt: p.status === "active" ? (current?.sub.activatedAt ?? p.now) : null,
     mallFeeBpsOverride: p.override,
+    agreedMonthlyPrice: p.prices?.monthly ?? plan.monthlyPrice,
+    agreedAnnualPrice: p.prices?.annual === undefined ? plan.annualPrice : p.prices.annual,
+    agreedSetupPrice: p.prices?.setup ?? plan.setupPrice,
     createdBy: p.actor,
   });
 }
@@ -334,16 +347,6 @@ export async function changeSubscription(
   return Object.keys(values).length ? repo.updateSubscription(tx, sub.id, values) : sub;
 }
 
-const toPlanView = (p: PlanRow): PlanView => ({
-  code: p.code,
-  name: p.name,
-  monthly_price: p.monthlyPrice,
-  setup_price: p.setupPrice,
-  mall_fee_bps: p.mallFeeBps,
-  limits: p.limits,
-  active: p.active,
-});
-
 async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<SubscriptionView> {
   const plan = (await repo.byCode(tx, sub.planCode)) as PlanRow;
   return {
@@ -353,6 +356,11 @@ async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<Sub
     current_period_start: sub.currentPeriodStart.toISOString(),
     current_period_end: sub.currentPeriodEnd.toISOString(),
     activated_at: sub.activatedAt?.toISOString() ?? null,
+    agreed_monthly_price: sub.agreedMonthlyPrice,
+    agreed_annual_price: sub.agreedAnnualPrice,
+    agreed_setup_price: sub.agreedSetupPrice,
+    billing_cycle: sub.billingCycle,
+    prepaid_until: sub.prepaidUntil?.toISOString() ?? null,
     mall_fee_bps_override: sub.mallFeeBpsOverride,
     effective_mall_fee_bps: sub.mallFeeBpsOverride ?? plan.mallFeeBps,
     created_by: sub.createdBy,
@@ -360,10 +368,16 @@ async function toSubscriptionView(tx: Db, sub: ShopSubscriptionRow): Promise<Sub
   };
 }
 
-/** What the public pricing page may see of a plan: limits and catalog features, no money. */
-const toPublicPlan = (p: PlanRow): PublicPlan => ({
+/** What the public pricing page may see of a plan: list prices, limits and catalog features. */
+const toPublicPlan = (p: PlanRow, annualPrices: boolean): PublicPlan => ({
   code: p.code,
   name: p.name,
+  monthly_price: p.monthlyPrice,
+  annual_price: annualPrices ? p.annualPrice : null,
+  setup_price: p.setupPrice,
+  price_from: p.priceFrom,
+  setup_from: p.setupFrom,
+  recommended: p.recommended,
   max_products: p.limits.max_products ?? null,
   max_staff: p.limits.max_staff ?? null,
   themes: p.limits.themes ?? null,
@@ -376,16 +390,24 @@ const toPublicPlan = (p: PlanRow): PublicPlan => ({
 });
 
 /** The active plans in price order, for the public pricing page. */
-export async function listPublicPlans(db: Db): Promise<PublicPlan[]> {
+export async function listPublicPlans(
+  db: Db,
+  opts: { annualPrices: boolean }
+): Promise<PublicPlan[]> {
   // system: plans is a platform table, and only what is public leaves this function.
   const rows = await withSystem(db, (tx) => repo.listPlans(tx));
-  return rows.filter((p) => p.active).map(toPublicPlan);
+  return rows.filter((p) => p.active).map((p) => toPublicPlan(p, opts.annualPrices));
 }
 
 /** MN operators: plans and each shop's subscription. */
 export function createPlatformPlansService(
   db: Db,
-  opts: { syncStaff: boolean; auth?: Pick<AuthService, "listMembers"> }
+  opts: {
+    syncStaff: boolean;
+    auth?: Pick<AuthService, "listMembers">;
+    /** Whether the public pricing page may show yearly prices. */
+    annualPrices?: boolean;
+  }
 ) {
   /** Leaving Multi-channel is refused while someone holds this shop and another one. */
   async function assertMayLeaveMultichannel(shopId: string, to: PlanCode): Promise<void> {
@@ -412,13 +434,9 @@ export function createPlatformPlansService(
   }
 
   return {
-    listPublic: () => listPublicPlans(db),
+    ...createPlanEditService(db, opts),
 
-    async listPlans(): Promise<{ items: PlanView[] }> {
-      // system: plans is a platform table, read by operators.
-      const rows = await withSystem(db, (tx) => repo.listPlans(tx));
-      return { items: rows.map(toPlanView) };
-    },
+    listPublic: () => listPublicPlans(db, { annualPrices: opts.annualPrices === true }),
 
     getSubscription(shopId: string): Promise<SubscriptionView | null> {
       // system: operators manage any shop's subscription; every query names the shop.
@@ -441,6 +459,11 @@ export function createPlatformPlansService(
           planCode: body.plan_code,
           status: body.status,
           override: body.mall_fee_bps_override,
+          prices: {
+            monthly: body.agreed_monthly_price,
+            annual: body.agreed_annual_price,
+            setup: body.agreed_setup_price,
+          },
           actor,
           now: new Date(),
           syncStaff: opts.syncStaff,
@@ -485,7 +508,11 @@ export function createPlansService(
         const all = await repo.listPlans(tx);
         return {
           plan: ent
-            ? { code: ent.plan.code, name: ent.plan.name, monthly_price: ent.plan.monthlyPrice }
+            ? {
+                code: ent.plan.code,
+                name: ent.plan.name,
+                monthly_price: ent.sub.agreedMonthlyPrice,
+              }
             : null,
           status: ent?.sub.status ?? null,
           current_period_end: ent?.sub.currentPeriodEnd.toISOString() ?? null,
